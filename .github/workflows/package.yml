@@ -1,0 +1,82 @@
+# [WAFL] LLM Commander - compile, teste et empaquette le mod et le pont.
+# Archive : WAFL_LLMCommander_vN-SNAPSHOT.aaaammjj+SHA (branches, PR)
+#           WAFL_LLMCommander_vN (tag vN : version validée, publiée en Release)
+name: package
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Outils (Rust, cible Windows, MinGW, lupa)
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add x86_64-pc-windows-gnu
+          sudo apt-get update -q && sudo apt-get install -y -q gcc-mingw-w64-x86-64 zip
+          python3 -m pip install --quiet lupa
+
+      - name: Tests unitaires du pont
+        working-directory: bridge
+        run: cargo test --release
+
+      - name: Compilation Linux et Windows
+        working-directory: bridge
+        run: |
+          cargo build --release
+          cargo build --release --target x86_64-pc-windows-gnu
+
+      - name: Test de bout en bout hors jeu
+        run: tools/e2e.sh bridge/target/release/wafl-llm-bridge
+
+      - name: Nom de l'archive
+        id: name
+        run: |
+          N=$(sed -n 's/^version = \([0-9]*\).*/\1/p' mod/WAFL_LLMCommander/mod_info.lua)
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            SUFFIX=""
+          else
+            SHA=$(git rev-parse --short HEAD)
+            if [ "${{ github.event_name }}" = "pull_request" ]; then SHA=$(git rev-parse --short "${{ github.event.pull_request.head.sha }}"); fi
+            SUFFIX="-SNAPSHOT.$(date -u +%Y%m%d)+$SHA"
+          fi
+          echo "pkg=WAFL_LLMCommander_v$N$SUFFIX" >> "$GITHUB_OUTPUT"
+          echo "suffix=$SUFFIX" >> "$GITHUB_OUTPUT"
+
+      - name: Assemblage
+        run: |
+          P="dist/${{ steps.name.outputs.pkg }}"
+          mkdir -p "$P/bin"
+          cp -r mod/WAFL_LLMCommander "$P/"
+          rm -f "$P"/WAFL_LLMCommander/inbox/b*.lua
+          cp bridge/target/release/wafl-llm-bridge "$P/bin/wafl-llm-bridge-linux${{ steps.name.outputs.suffix }}"
+          cp bridge/target/x86_64-pc-windows-gnu/release/wafl-llm-bridge.exe "$P/bin/wafl-llm-bridge-windows${{ steps.name.outputs.suffix }}.exe"
+          cp launcher/wafl-llm-run.sh launcher/env.example "$P/bin/"
+          chmod +x "$P"/bin/wafl-llm-bridge-linux* "$P/bin/wafl-llm-run.sh"
+          cp README.md "$P/LISEZMOI.md"
+          (cd dist && zip -qr "${{ steps.name.outputs.pkg }}.zip" "${{ steps.name.outputs.pkg }}")
+
+      # L'artefact garde les droits d'exécution grâce au zip intérieur.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.name.outputs.pkg }}
+          path: dist/${{ steps.name.outputs.pkg }}.zip
+          retention-days: 30
+
+      - name: Release (tag vN seulement)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "dist/${{ steps.name.outputs.pkg }}.zip" \
+            --title "${{ steps.name.outputs.pkg }}" --notes "Version validée en partie. Auteur : Wafèlmolt."
