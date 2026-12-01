@@ -1,0 +1,112 @@
+//! Écriture des lots d'ordres dans `WAFL_LLMBridge/inbox/bNNNNNN.lua`.
+//! Le jeu lit ces fichiers avec `doscript` : on écrit donc une table Lua,
+//! que le moteur décode nativement, sans parseur à écrire côté jeu.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Debug)]
+pub enum Action {
+    /// Une IA parle dans le chat.
+    Say { army: i64, text: String, group: &'static str },
+    /// Aller-retour de mesure.
+    Ping { id: String },
+    /// Demande d'un résumé d'état immédiat (prévu pour l'étape 2).
+    #[allow(dead_code)]
+    State,
+}
+
+/// Chaîne Lua 5.0 : on échappe guillemets, antislash et caractères de contrôle.
+/// Les octets UTF-8 passent tels quels (le chat de FA est en UTF-8).
+fn lua_str(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => {}
+            '\t' => out.push(' '),
+            c if (c as u32) < 32 || c as u32 == 127 => {
+                out.push_str(&format!("\\{:03}", c as u32));
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+pub fn render(seq: u64, actions: &[Action]) -> String {
+    let mut s = String::new();
+    s.push_str("-- ecrit par wafl-llm-bridge, ne pas modifier\n");
+    s.push_str(&format!("Batch = {{\n  seq = {seq},\n  actions = {{\n"));
+    for a in actions {
+        match a {
+            Action::Say { army, text, group } => s.push_str(&format!(
+                "    {{ type = \"say\", army = {army}, group = {}, text = {} }},\n",
+                lua_str(group),
+                lua_str(text)
+            )),
+            Action::Ping { id } => {
+                s.push_str(&format!("    {{ type = \"ping\", id = {} }},\n", lua_str(id)))
+            }
+            Action::State => s.push_str("    { type = \"state\" },\n"),
+        }
+    }
+    s.push_str("  },\n}\n");
+    s
+}
+
+pub struct Inbox {
+    dir: PathBuf,
+}
+
+impl Inbox {
+    pub fn new(dir: PathBuf) -> Self {
+        Inbox { dir }
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// Écriture atomique : fichier temporaire puis renommage, pour que le jeu
+    /// ne lise jamais un fichier à moitié écrit.
+    pub fn write(&self, seq: u64, actions: &[Action]) -> io::Result<PathBuf> {
+        let name = format!("b{seq:06}.lua");
+        let tmp = self.dir.join(format!("b{seq:06}.tmp"));
+        let path = self.dir.join(&name);
+        fs::write(&tmp, render(seq, actions))?;
+        fs::rename(&tmp, &path)?;
+        Ok(path)
+    }
+
+    /// Vide les lots d'une partie précédente (ne touche qu'à bNNNNNN.lua / .tmp).
+    pub fn clean(&self) -> io::Result<usize> {
+        let mut n = 0;
+        for e in fs::read_dir(&self.dir)?.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            let ours = name.len() == 11
+                && name.starts_with('b')
+                && (name.ends_with(".lua") || name.ends_with(".tmp"))
+                && name[1..7].chars().all(|c| c.is_ascii_digit());
+            if ours && fs::remove_file(e.path()).is_ok() {
+                n += 1;
+            }
+        }
+        Ok(n)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn escapes() {
+        assert_eq!(lua_str("a\"b\\c\nd"), "\"a\\\"b\\\\c\\nd\"");
+        assert_eq!(lua_str("é\u{1}"), "\"é\\001\"");
+    }
+}

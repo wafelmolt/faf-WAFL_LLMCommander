@@ -1,0 +1,548 @@
+//! wafl-llm-bridge : pont entre une partie FAF (mod [WAFL] LLM Bridge) et un LLM.
+//!
+//! Jeu -> pont : le mod écrit des lignes `WAFLLLM {json}` dans le log de la partie.
+//! Pont -> jeu : le pont dépose des lots `inbox/bNNNNNN.lua` que le jeu lit et
+//! applique en commande synchronisée (SimCallback), donc sans désynchro.
+//! Régulation : un seul lot en attente à la fois ; on attend l'accusé (ack)
+//! du sim avant d'écrire le suivant, les messages en attente sont regroupés.
+
+mod follow;
+mod inbox;
+mod llm;
+
+use follow::LogEvent;
+use inbox::{Action, Inbox};
+use serde_json::Value;
+use std::collections::{HashMap, VecDeque};
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::thread;
+use std::time::{Duration, Instant};
+
+const MAX_ACTIONS: usize = 16;
+const READ_TIMEOUT: Duration = Duration::from_secs(10);
+const ACK_TIMEOUT: Duration = Duration::from_secs(5);
+const HISTORY: usize = 12;
+
+#[derive(PartialEq, Clone, Copy)]
+enum Mode {
+    Echo,
+    Claude,
+}
+
+struct Config {
+    mode: Mode,
+    model: String,
+    effort: String,
+    logs: PathBuf,
+    mods: PathBuf,
+    all_chat: bool,
+    from_start: bool,
+    api_key: String,
+}
+
+fn home() -> PathBuf {
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+fn default_mods() -> PathBuf {
+    let base = if cfg!(windows) { home().join("Documents") } else { home() };
+    base.join("My Games")
+        .join("Gas Powered Games")
+        .join("Supreme Commander Forged Alliance")
+        .join("mods")
+}
+
+const USAGE: &str = "wafl-llm-bridge [options]
+  --mode echo|claude   echo : répond sans LLM (test du pont, par défaut)
+                       claude : réponses de l'IA par l'API Claude en streaming
+  --model ID           modèle Claude (défaut : claude-haiku-5-5)
+  --effort NIVEAU      low|medium|high (défaut : low, le plus rapide)
+  --logs DOSSIER       dossier des logs FAF (défaut : ~/.faforever/logs)
+  --mods DOSSIER       dossier des mods FA (défaut : ~/My Games/.../mods)
+  --all-chat           répondre à tous les messages des alliés humains
+                       (sinon seulement à « ia ... », « !ia ... » ou au pseudo de l'IA)
+  --from-start         relire le log en cours depuis le début
+Clé API : variable d'environnement ANTHROPIC_API_KEY (mode claude).";
+
+fn parse_args() -> Result<Config, String> {
+    let mut c = Config {
+        mode: Mode::Echo,
+        model: "claude-haiku-5-5".into(),
+        effort: "low".into(),
+        logs: home().join(".faforever").join("logs"),
+        mods: default_mods(),
+        all_chat: false,
+        from_start: false,
+        api_key: String::new(),
+    };
+    let mut args = std::env::args().skip(1);
+    while let Some(a) = args.next() {
+        let mut val = || args.next().ok_or(format!("{a} attend une valeur"));
+        match a.as_str() {
+            "--mode" => {
+                c.mode = match val()?.as_str() {
+                    "echo" => Mode::Echo,
+                    "claude" => Mode::Claude,
+                    m => return Err(format!("mode inconnu : {m}")),
+                }
+            }
+            "--model" => c.model = val()?,
+            "--effort" => c.effort = val()?,
+            "--logs" => c.logs = PathBuf::from(val()?),
+            "--mods" => c.mods = PathBuf::from(val()?),
+            "--all-chat" => c.all_chat = true,
+            "--from-start" => c.from_start = true,
+            "-h" | "--help" => return Err(USAGE.into()),
+            _ => return Err(format!("option inconnue : {a}\n\n{USAGE}")),
+        }
+    }
+    if c.mode == Mode::Claude {
+        c.api_key = std::env::var("ANTHROPIC_API_KEY").unwrap_or_default();
+        if c.api_key.is_empty() {
+            return Err("mode claude : définis la variable ANTHROPIC_API_KEY".into());
+        }
+    }
+    Ok(c)
+}
+
+enum Ev {
+    Log(LogEvent),
+    Llm { army: i64, chunk: llm::Chunk },
+}
+
+/// Un lot écrit dans l'inbox, en attente de lecture puis d'accusé.
+struct InFlight {
+    seq: u64,
+    written: Instant,
+    read: Option<Instant>,
+    /// instant où l'on a lu dans le log le message qui a déclenché ce lot
+    origin: Option<Instant>,
+}
+
+struct Bridge {
+    cfg: Config,
+    inbox: Inbox,
+    tx: Sender<Ev>,
+    armies: Vec<Value>,
+    game_tick: i64,
+    history: VecDeque<String>,
+    next_seq: Option<u64>,
+    in_flight: Option<InFlight>,
+    pending: Vec<Action>,
+    pending_origin: Option<Instant>,
+    warned_unread: bool,
+    pings: HashMap<String, Instant>,
+    ping_counter: u64,
+    /// appels LLM en cours, par IA ; le message suivant attend son tour
+    busy: HashMap<i64, Option<(String, String)>>,
+}
+
+impl Bridge {
+    fn army(&self, pred: impl Fn(&Value) -> bool) -> Option<&Value> {
+        self.armies.iter().find(|a| pred(a))
+    }
+
+    fn nick(&self, i: i64) -> String {
+        self.army(|a| a["i"] == i)
+            .and_then(|a| a["nick"].as_str())
+            .unwrap_or("?")
+            .to_string()
+    }
+
+    /// L'IA vivante alliée au joueur qui parle (à défaut, la première IA vivante).
+    fn ai_for(&self, player: &str) -> Option<i64> {
+        let is_ai = |a: &Value| a["human"] == false && a["dead"] != true;
+        if let Some(p) = self.army(|a| a["nick"] == player) {
+            if let Some(allies) = p["allies"].as_array() {
+                for j in allies {
+                    if self.army(|a| &a["i"] == j && is_ai(a)).is_some() {
+                        return j.as_i64();
+                    }
+                }
+            }
+        }
+        self.army(is_ai).and_then(|a| a["i"].as_i64())
+    }
+
+    fn queue(&mut self, a: Action, origin: Option<Instant>) {
+        if self.pending.is_empty() {
+            self.pending_origin = origin;
+        }
+        self.pending.push(a);
+    }
+
+    fn say(&mut self, army: i64, text: impl Into<String>, origin: Option<Instant>) {
+        self.queue(Action::Say { army, text: text.into(), group: "allies" }, origin);
+    }
+
+    /// Écrit le prochain lot si rien n'est en attente côté jeu (backpressure).
+    fn flush(&mut self) {
+        if self.in_flight.is_some() || self.pending.is_empty() {
+            return;
+        }
+        let Some(seq) = self.next_seq else { return };
+        let n = self.pending.len().min(MAX_ACTIONS);
+        let batch: Vec<Action> = self.pending.drain(..n).collect();
+        match self.inbox.write(seq, &batch) {
+            Ok(_) => {
+                println!("[pont] → lot {seq} écrit ({n} action(s))");
+                self.in_flight = Some(InFlight {
+                    seq,
+                    written: Instant::now(),
+                    read: None,
+                    origin: self.pending_origin.take(),
+                });
+                self.next_seq = Some(seq + 1);
+                self.warned_unread = false;
+            }
+            Err(e) => {
+                eprintln!("[pont] écriture du lot {seq} impossible : {e}");
+                // on remet les actions en tête pour réessayer
+                let mut rest = batch;
+                rest.append(&mut self.pending);
+                self.pending = rest;
+            }
+        }
+    }
+
+    fn check_timeouts(&mut self) {
+        let Some(f) = &self.in_flight else { return };
+        if f.read.is_none() && f.written.elapsed() > READ_TIMEOUT && !self.warned_unread {
+            self.warned_unread = true;
+            eprintln!(
+                "[pont] ⚠ le jeu n'a pas lu b{:06}.lua après {} s.\n\
+                 [pont]   Soit la partie n'a pas démarré / le mod n'est pas actif,\n\
+                 [pont]   soit le jeu ne voit pas les fichiers créés après son lancement.\n\
+                 [pont]   Regarde la ligne « poll » suivante : files = nombre de .lua vus par le jeu.",
+                f.seq,
+                READ_TIMEOUT.as_secs()
+            );
+        }
+        if let Some(read) = f.read {
+            if read.elapsed() > ACK_TIMEOUT {
+                eprintln!("[pont] ⚠ lot {} lu mais jamais accusé par le sim : on passe au suivant", f.seq);
+                self.in_flight = None;
+            }
+        }
+    }
+
+    fn on_new_game(&mut self, path: PathBuf) {
+        println!("\n[pont] === partie : {} ===", path.display());
+        self.armies.clear();
+        self.history.clear();
+        self.pending.clear();
+        self.in_flight = None;
+        self.next_seq = None;
+        self.busy.clear();
+        match self.inbox.clean() {
+            Ok(n) if n > 0 => println!("[pont] inbox vidée ({n} ancien(s) lot(s))"),
+            Ok(_) => {}
+            Err(e) => eprintln!("[pont] inbox {} : {e}", self.inbox.dir().display()),
+        }
+    }
+
+    fn on_line(&mut self, v: Value, at: Instant) {
+        let k = v["k"].as_str().unwrap_or("");
+        match k {
+            "ui_hello" => {
+                if v["observer"] == true {
+                    println!("[pont] tu es observateur : le pont ne peut pas envoyer d'ordres");
+                } else {
+                    self.next_seq = v["next"].as_u64();
+                    println!("[pont] jeu prêt (UI), prochain lot attendu : {:?}", self.next_seq);
+                }
+            }
+            "sim_hello" => println!("[pont] jeu prêt (sim)"),
+            "poll" => {
+                if self.next_seq.is_none() {
+                    self.next_seq = v["next"].as_u64();
+                    println!("[pont] reprise en cours de partie, prochain lot : {:?}", self.next_seq);
+                }
+                if let Some(f) = &self.in_flight {
+                    if f.read.is_none() {
+                        println!(
+                            "[pont] diagnostic : le jeu attend le lot {}, voit {} fichier(s) .lua dans l'inbox",
+                            v["next"], v["files"]
+                        );
+                    }
+                }
+            }
+            "state" => {
+                self.game_tick = v["tick"].as_i64().unwrap_or(0);
+                if let Some(a) = v["armies"].as_array() {
+                    let first = self.armies.is_empty();
+                    self.armies = a.clone();
+                    if first {
+                        for a in &self.armies {
+                            println!(
+                                "[pont]   armée {} : {} ({})",
+                                a["i"],
+                                a["nick"].as_str().unwrap_or("?"),
+                                if a["human"] == true { "humain" } else { "IA" }
+                            );
+                        }
+                    }
+                }
+            }
+            "sent" => {
+                let seq = v["seq"].as_u64();
+                if let Some(f) = self.in_flight.as_mut() {
+                    if Some(f.seq) == seq {
+                        f.read = Some(at);
+                        println!(
+                            "[pont] ← lot {} lu par le jeu en {} ms",
+                            f.seq,
+                            at.duration_since(f.written).as_millis()
+                        );
+                    }
+                }
+            }
+            "bad_batch" => {
+                eprintln!("[pont] ⚠ lot {} refusé par le jeu : {}", v["seq"], v["err"]);
+                self.in_flight = None;
+            }
+            "ack" => {
+                let seq = v["seq"].as_u64();
+                if let Some(f) = &self.in_flight {
+                    if Some(f.seq) == seq {
+                        let total = f.origin.map(|o| at.duration_since(o).as_millis());
+                        match total {
+                            Some(ms) => println!("[pont] ✓ lot {} appliqué (message → chat de l'IA : {ms} ms)", f.seq),
+                            None => println!("[pont] ✓ lot {} appliqué", f.seq),
+                        }
+                        if let Some(errs) = v["errors"].as_array() {
+                            for e in errs {
+                                eprintln!("[pont]   erreur action {} : {}", e["n"], e["err"]);
+                            }
+                        }
+                        self.in_flight = None;
+                    }
+                }
+            }
+            "pong" => {
+                let id = v["id"].as_str().unwrap_or("").to_string();
+                if let Some(t) = self.pings.remove(&id) {
+                    println!("[pont] pong {id} : aller-retour {} ms", at.duration_since(t).as_millis());
+                }
+            }
+            "master" => println!("[pont] pont maître enregistré par le sim (source {})", v["source"]),
+            "ignored" => eprintln!("[pont] ⚠ un autre joueur fait tourner un pont : ses ordres sont ignorés"),
+            "err" => eprintln!("[pont] erreur dans le jeu ({}) : {}", v["where"], v["msg"]),
+            "chat" => self.on_chat(v, at),
+            _ => {}
+        }
+    }
+
+    fn on_chat(&mut self, v: Value, at: Instant) {
+        let from = v["from"].as_str().unwrap_or("?").to_string();
+        let text = v["text"].as_str().unwrap_or("").trim().to_string();
+        let ai = v["ai"] == true;
+        println!("[chat] {from}{} : {text}", if ai { " (IA)" } else { "" });
+        self.history.push_back(format!("{from} : {text}"));
+        while self.history.len() > HISTORY {
+            self.history.pop_front();
+        }
+        if ai || text.is_empty() {
+            return;
+        }
+        let Some(army) = self.ai_for(&from) else {
+            if self.armies.is_empty() {
+                println!("[pont] (pas encore d'état de partie, message ignoré)");
+            }
+            return;
+        };
+        let ai_nick = self.nick(army).to_lowercase();
+        let lower = text.to_lowercase();
+        let mut question = text.clone();
+        let mut addressed = self.cfg.all_chat;
+        for p in ["!ia", "@ia", "ia,", "ia:", "ia "] {
+            if lower.starts_with(p) {
+                addressed = true;
+                question = text[p.len()..].trim().to_string();
+                break;
+            }
+        }
+        if !ai_nick.is_empty() && lower.contains(&ai_nick) {
+            addressed = true;
+        }
+        if !addressed {
+            return;
+        }
+        if question.eq_ignore_ascii_case("ping") {
+            self.ping_counter += 1;
+            let id = format!("p{}", self.ping_counter);
+            self.pings.insert(id.clone(), at);
+            self.queue(Action::Ping { id }, Some(at));
+            self.say(army, "pong", Some(at));
+            return;
+        }
+        match self.cfg.mode {
+            Mode::Echo => {
+                let short: String = question.chars().take(120).collect();
+                self.say(army, format!("Reçu, {from} : « {short} »"), Some(at));
+            }
+            Mode::Claude => self.ask_llm(army, from, question),
+        }
+    }
+
+    fn describe_state(&self, me: i64) -> String {
+        let mine = self.army(|a| a["i"] == me);
+        let allies: Vec<i64> = mine
+            .and_then(|a| a["allies"].as_array())
+            .map(|v| v.iter().filter_map(|x| x.as_i64()).collect())
+            .unwrap_or_default();
+        let secs = self.game_tick / 10;
+        let mut s = format!(
+            "Temps de jeu : {}:{:02}.\nÉtat des armées (masse/s, énergie/s, stock masse, terre, air, mer, ing, bât, exp) :\n",
+            secs / 60,
+            secs % 60
+        );
+        for a in &self.armies {
+            let i = a["i"].as_i64().unwrap_or(-1);
+            let role = if i == me {
+                "toi"
+            } else if allies.contains(&i) {
+                "allié"
+            } else {
+                "ennemi"
+            };
+            let kind = if a["human"] == true { "humain" } else { "IA" };
+            let nick = a["nick"].as_str().unwrap_or("?");
+            if a["dead"] == true {
+                s.push_str(&format!("- {nick} ({role}, {kind}) : éliminé\n"));
+            } else {
+                s.push_str(&format!(
+                    "- {nick} ({role}, {kind}) : {} {} {} {} {} {} {} {} {}\n",
+                    a["m_in"], a["e_in"], a["m_st"], a["land"], a["air"], a["naval"], a["eng"], a["struct"], a["exp"]
+                ));
+            }
+        }
+        s
+    }
+
+    fn ask_llm(&mut self, army: i64, from: String, question: String) {
+        if let Some(slot) = self.busy.get_mut(&army) {
+            // l'IA réfléchit déjà : on garde seulement la dernière question
+            *slot = Some((from, question));
+            return;
+        }
+        self.busy.insert(army, None);
+        let nick = self.nick(army);
+        let history: Vec<String> = self.history.iter().cloned().collect();
+        let user_content = format!(
+            "Tu es {nick}.\n{}\nDerniers messages du chat :\n{}\n\nMessage de {from} : {question}",
+            self.describe_state(army),
+            history.join("\n")
+        );
+        let req = llm::Request {
+            api_key: self.cfg.api_key.clone(),
+            model: self.cfg.model.clone(),
+            effort: self.cfg.effort.clone(),
+            user_content,
+        };
+        let tx = self.tx.clone();
+        println!("[llm] {nick} réfléchit…");
+        thread::spawn(move || {
+            llm::stream(&req, |chunk| {
+                let _ = tx.send(Ev::Llm { army, chunk });
+            });
+        });
+    }
+
+    fn on_llm(&mut self, army: i64, chunk: llm::Chunk) {
+        match chunk {
+            llm::Chunk::Sentence(s) => {
+                println!("[llm] {} : {s}", self.nick(army));
+                self.say(army, s, None);
+            }
+            llm::Chunk::Error(e) => eprintln!("[llm] erreur : {e}"),
+            llm::Chunk::Done { first_ms, total_ms, stop } => {
+                println!(
+                    "[llm] fini ({stop}) : premier texte {} ms, total {total_ms} ms",
+                    first_ms.map_or("-".into(), |m| m.to_string())
+                );
+                if stop == "refusal" {
+                    self.say(army, "(je ne peux pas répondre à ça)", None);
+                }
+                if let Some(Some((from, q))) = self.busy.remove(&army) {
+                    self.ask_llm(army, from, q);
+                }
+            }
+        }
+    }
+}
+
+fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
+    let inbox = Inbox::new(cfg.mods.join("WAFL_LLMBridge").join("inbox"));
+    let mut b = Bridge {
+        cfg,
+        inbox,
+        tx,
+        armies: Vec::new(),
+        game_tick: 0,
+        history: VecDeque::new(),
+        next_seq: None,
+        in_flight: None,
+        pending: Vec::new(),
+        pending_origin: None,
+        warned_unread: false,
+        pings: HashMap::new(),
+        ping_counter: 0,
+        busy: HashMap::new(),
+    };
+    loop {
+        match rx.recv_timeout(Duration::from_millis(100)) {
+            Ok(Ev::Log(LogEvent::NewGame(p))) => b.on_new_game(p),
+            Ok(Ev::Log(LogEvent::Line(v, at))) => b.on_line(v, at),
+            Ok(Ev::Llm { army, chunk }) => b.on_llm(army, chunk),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
+        b.check_timeouts();
+        b.flush();
+    }
+}
+
+fn main() {
+    let cfg = match parse_args() {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(2);
+        }
+    };
+    let inbox_dir = cfg.mods.join("WAFL_LLMBridge").join("inbox");
+    println!("[WAFL] pont LLM v{} — auteur Wafèlmolt", env!("CARGO_PKG_VERSION"));
+    println!("  mode   : {}", if cfg.mode == Mode::Claude { format!("claude ({}, effort {})", cfg.model, cfg.effort) } else { "echo".into() });
+    println!("  logs   : {}", cfg.logs.display());
+    println!("  inbox  : {}", inbox_dir.display());
+    let mut ok = true;
+    if !cfg.logs.is_dir() {
+        eprintln!("  ✗ dossier des logs introuvable (option --logs)");
+        ok = false;
+    }
+    if !inbox_dir.is_dir() {
+        eprintln!("  ✗ inbox introuvable : le mod WAFL_LLMBridge est-il installé ? (option --mods)");
+        ok = false;
+    }
+    if !ok {
+        std::process::exit(1);
+    }
+    println!("En attente d'une partie… Dans le chat : « ia ping » pour mesurer, « ia <message> » pour parler à l'IA.");
+    let (tx, rx) = mpsc::channel::<Ev>();
+    let (ltx, lrx) = mpsc::channel::<LogEvent>();
+    follow::spawn(cfg.logs.clone(), cfg.from_start, ltx);
+    let fwd = tx.clone();
+    thread::spawn(move || {
+        for e in lrx {
+            if fwd.send(Ev::Log(e)).is_err() {
+                break;
+            }
+        }
+    });
+    run(cfg, rx, tx);
+}
