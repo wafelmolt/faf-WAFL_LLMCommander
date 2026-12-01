@@ -16,12 +16,14 @@ Règles :\n\
 - Réponds en français, comme un coéquipier : 1 à 3 phrases courtes, sans markdown ni listes.\n\
 - Appuie-toi uniquement sur l'état de la partie fourni (économie, nombre d'unités par type). \
 N'invente ni position, ni unité, ni information que l'état ne contient pas.\n\
+- Pour comparer les camps, reprends les totaux et rapports déjà calculés : ne refais aucune addition.\n\
 - Dans cette version, tu ne commandes pas encore tes unités : si on te demande une action, \
 dis franchement que tu ne peux pas encore l'exécuter, puis donne ton avis tactique.\n\
 - Revenu de masse/énergie en unités par seconde. 'terre', 'air', 'mer' = unités mobiles \
 de combat, 'ing' = ingénieurs, 'bât' = bâtiments, 'exp' = expérimentales.";
 
 const MAX_TOKENS: u32 = 1024;
+const MAX_ATTEMPTS: u32 = 3;
 const ANTHROPIC_VERSION: &str = "2026-10-21";
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -187,6 +189,8 @@ pub enum Chunk {
     /// Fin : temps jusqu'au premier texte, temps total, raison d'arrêt.
     Done { first_ms: Option<u128>, total_ms: u128, stop: String },
     Error(String),
+    /// Refus temporaire du serveur : nouvel essai après `wait_ms`.
+    Retry { code: u16, wait_ms: u64 },
 }
 
 /// Raisons d'arrêt qui signifient un refus du modèle, selon l'API.
@@ -219,16 +223,32 @@ fn take_sentence(buf: &mut String, min_len: usize) -> Option<String> {
 
 pub fn stream(p: &Provider, system: &str, user: &str, mut emit: impl FnMut(Chunk)) {
     let start = Instant::now();
-    let resp = match p.request().send_json(p.body(system, user)) {
-        Ok(r) => r,
-        Err(ureq::Error::Status(code, r)) => {
-            let text = r.into_string().unwrap_or_default();
-            emit(Chunk::Error(format!("HTTP {code} : {text}")));
-            return;
-        }
-        Err(e) => {
-            emit(Chunk::Error(format!("réseau : {e}")));
-            return;
+    // Nouvel essai sur 429 (débit limité, fréquent en gratuit) et erreurs 5xx,
+    // avant tout texte reçu : on respecte Retry-After s'il est court.
+    let body = p.body(system, user);
+    let mut attempt = 0;
+    let resp = loop {
+        attempt += 1;
+        match p.request().send_json(body.clone()) {
+            Ok(r) => break r,
+            Err(ureq::Error::Status(code, r)) if (code == 429 || code >= 500) && attempt < MAX_ATTEMPTS => {
+                let wait = r
+                    .header("retry-after")
+                    .and_then(|v| v.trim().parse::<f64>().ok())
+                    .map(|s| s.clamp(0.5, 5.0))
+                    .unwrap_or(attempt as f64);
+                emit(Chunk::Retry { code, wait_ms: (wait * 1000.0) as u64 });
+                std::thread::sleep(std::time::Duration::from_secs_f64(wait));
+            }
+            Err(ureq::Error::Status(code, r)) => {
+                let text = r.into_string().unwrap_or_default();
+                emit(Chunk::Error(format!("HTTP {code} : {text}")));
+                return;
+            }
+            Err(e) => {
+                emit(Chunk::Error(format!("réseau : {e}")));
+                return;
+            }
         }
     };
     let mut buf = String::new();
