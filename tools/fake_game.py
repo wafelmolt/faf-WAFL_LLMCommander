@@ -124,6 +124,14 @@ function Brain:GetArmyStat(name, d) return {Value = 4000} end
 function Brain:SendChatToAllies(fmt, args) _event("chat moteur : " .. string.format((string.gsub(string.gsub(fmt, "<LOC [^>]*>", ""), "%%d", "%%.0f")), args[1], args[2], args[3])) end
 -- faux DarkLegacyAI : PingOrder trace l'ordre ; DLAIBrain = vraies tables de phases
 -- (extrait) + notre hook, pour tester WAFL_SetPhase
+MODS["/lua/ai/sorianutilities.lua"] = { AISendPing = function(pos, kind, army)
+  _event(string.format("SIGNAL %s de l'armée %d en (%.0f, %.0f)", kind, army, pos[1], pos[3])) end }
+local PingId = {}
+MODS["/lua/simping.lua"] = {
+  SpawnPing = function(d) PingId[d.Owner] = (PingId[d.Owner] or 0) + 1
+    _event(string.format("MARQUEUR « %s » de l'armée %d en (%.0f, %.0f)", d.Name, d.Owner + 1, d.Location[1], d.Location[3])) end,
+  GetPingID = function(o) return (PingId[o] or 0) + 1 end,
+  UpdateMarker = function(d) end }
 MODS["/mods/darklegacyai/lua/ai/dlaiattack.lua"] = { PingOrder = function(b, pos, kind)
   _event(string.format("DLAI %s : %s vers (%.0f, %.0f)", b.Nickname, kind, pos[1], pos[3])); return true end }
 do

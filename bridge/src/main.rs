@@ -25,6 +25,8 @@ const MAX_ACTIONS: usize = 16;
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
 const ACK_TIMEOUT: Duration = Duration::from_secs(5);
 const HISTORY: usize = 12;
+/// Phrases dites au plus par réponse du LLM : le chat doit rester lisible.
+const MAX_SENTENCES: usize = 2;
 
 #[derive(PartialEq, Clone, Copy)]
 enum Mode {
@@ -268,6 +270,12 @@ struct Bridge {
     alert_at: HashMap<(i64, i64), Instant>,
     /// dernier point stratégique autonome, par IA
     review_at: HashMap<i64, Instant>,
+    /// phrases d'un point stratégique, dites seulement s'il décide un changement
+    review_text: HashMap<i64, Vec<String>>,
+    /// un levier a été accepté pendant la requête en cours
+    acted: HashSet<i64>,
+    /// phrases déjà dites pour la requête en cours (au-delà de MAX_SENTENCES, on se tait)
+    said: HashMap<i64, usize>,
     /// IA qui ont déjà dit au moins une phrase pour la requête en cours
     spoke: HashSet<i64>,
     /// dépense cumulée ($), requêtes envoyées, coût inconnu signalé
@@ -373,6 +381,8 @@ impl Bridge {
         println!("\n[pont] === partie : {} ===", path.display());
         self.armies.clear();
         self.intel.clear();
+        self.review_text.clear();
+        self.acted.clear();
         self.current.clear();
         self.alert_at.clear();
         self.review_at.clear();
@@ -522,7 +532,19 @@ impl Bridge {
     fn on_chat(&mut self, v: Value, at: Instant) {
         let from = v["from"].as_str().unwrap_or("?").to_string();
         let text = v["text"].as_str().unwrap_or("").trim().to_string();
-        let ai = v["ai"] == true;
+        let mut ai = v["ai"] == true;
+        let mut text = text;
+        if text.starts_with("<LOC") {
+            // ligne du moteur (don de ressources…) relayée telle quelle : ce n'est pas un joueur
+            ai = true;
+            text = if text.contains("mass") {
+                "(a envoyé de la masse)".to_string()
+            } else if text.contains("energy") {
+                "(a envoyé de l'énergie)".to_string()
+            } else {
+                "(message du jeu)".to_string()
+            };
+        }
         println!("[chat] {from}{} : {text}", if ai { " (IA)" } else { "" });
         self.history.push_back(format!("{from} : {text}"));
         while self.history.len() > HISTORY {
@@ -706,8 +728,9 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
                 .to_string()
         };
         let mut s = String::from(
-            "Ennemis repérés par notre équipe (vue, radar, sonar), carte en 3x3 (NO, N, NE, O, C, E, SO, S, SE). \
-Évolution = unités mobiles en plus ou en moins depuis le relevé précédent (5 s avant) :\n",
+            "Ennemis repérés par notre équipe (vue, radar, sonar), carte en 3x3 (NO, N, NE, O, C, E, SO, S, SE) : \
+unités mobiles vues depuis moins de 30 s (à leur dernière position connue) et bâtiments connus. \
+Évolution = unités mobiles en plus ou en moins sur les 15 dernières secondes :\n",
         );
         let zones = intel["zones"].as_array().cloned().unwrap_or_default();
         if zones.is_empty() {
@@ -810,6 +833,7 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
             }
         );
         self.current.insert(army, ask);
+        self.said.remove(&army);
         thread::spawn(move || {
             llm::stream(&provider, llm::SYSTEM_PROMPT, &user_content, |chunk| {
                 let _ = tx.send(Ev::Llm { army, chunk });
@@ -822,9 +846,18 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
         let (text, tags) = levers::extract(&s);
         let nick = self.nick(army);
         let quiet = text.trim_matches(|c: char| !c.is_alphanumeric()).eq_ignore_ascii_case("ras");
+        let review = self.current.get(&army).is_some_and(|a| a.scope == Scope::Review);
         if quiet {
             println!("[llm] {nick} : RAS");
+        } else if review && !text.is_empty() {
+            // point stratégique : on ne parle que s'il change quelque chose (voir fin de flux)
+            println!("[llm] {nick} (point stratégique, en attente) : {text}");
+            self.review_text.entry(army).or_default().push(text);
+        } else if !text.is_empty() && *self.said.get(&army).unwrap_or(&0) >= MAX_SENTENCES {
+            println!("[llm] {nick} (coupé, réponse trop longue) : {text}");
         } else if !text.is_empty() {
+            *self.said.entry(army).or_default() += 1;
+            self.mark_zones(army, &text);
             println!("[llm] {nick} : {text}");
             self.spoke.insert(army);
             self.say(army, text, None);
@@ -837,7 +870,12 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
         for tag in tags {
             match levers::parse(&tag, army, requester, scope) {
                 Ok(t) => {
+                    if let Some(why) = self.already_active(army, &t.action) {
+                        println!("[levier] {nick} → {} : ignoré ({why})", t.label);
+                        continue;
+                    }
                     println!("[levier] {nick} → {}", t.label);
+                    self.acted.insert(army);
                     self.queue(t.action, None);
                 }
                 Err(e) => {
@@ -846,6 +884,50 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
                 }
             }
         }
+    }
+
+    /// Marqueur texte sur chaque zone citée (« zone N ») : ce qu'on y sait de l'ennemi.
+    fn mark_zones(&mut self, army: i64, text: &str) {
+        let zones = levers::zones_in(text);
+        let team_zones: Vec<Value> = self
+            .intel
+            .iter()
+            .find(|t| t["army"] == army)
+            .and_then(|t| t["zones"].as_array().cloned())
+            .unwrap_or_default();
+        for z in zones.into_iter().take(2) {
+            let label = match team_zones.iter().find(|t| t["z"] == z) {
+                Some(t) => {
+                    let mut parts = Vec::new();
+                    for (k, l) in [("land", "terre"), ("air", "air"), ("naval", "mer"), ("exp", "exp"), ("struct", "bât")] {
+                        let n = ival(t, k);
+                        if n > 0 {
+                            parts.push(format!("{n} {l}"));
+                        }
+                    }
+                    let d = ival(t, "d");
+                    let tr = if d > 0 { format!(" (+{d})") } else if d < 0 { format!(" ({d})") } else { String::new() };
+                    if parts.is_empty() { format!("{z} : rien de vu") } else { format!("{z} : {}{tr}", parts.join(" ")) }
+                }
+                None => format!("{z} : rien de vu"),
+            };
+            self.queue(Action::Lever { army, kind: "mark", fields: vec![("zone", z.to_string()), ("text", label)] }, None);
+        }
+    }
+
+    /// Une orientation de production ou une posture identique est déjà en cours (plus d'1 min) :
+    /// le point stratégique ne la renouvelle pas sans arrêt.
+    fn already_active(&self, army: i64, action: &Action) -> Option<String> {
+        let Action::Lever { kind, fields, .. } = action else { return None };
+        let lv = self.intel.iter().find(|t| t["army"] == army).map(|t| &t["levers"])?;
+        let field = |k: &str| fields.iter().find(|(f, _)| *f == k).map(|(_, v)| v.as_str());
+        let (cur, left) = match *kind {
+            "focus" => (lv["focus"].as_str(), ival(lv, "focus_s")),
+            "posture" => (lv["phase"].as_str(), ival(lv, "phase_s")),
+            _ => return None,
+        };
+        let wanted = field(if *kind == "focus" { "focus" } else { "phase" })?;
+        (cur == Some(wanted) && left > 60).then(|| format!("déjà en cours, encore {left} s"))
     }
 
     /// Point stratégique autonome : une IA alliée libre revoit sa production et sa posture.
@@ -905,6 +987,15 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
             return;
         };
         self.alert_at.insert((ai, base), Instant::now());
+        // signal Alerte + marqueur sur la base menacée, sans attendre le LLM
+        self.queue(
+            Action::Lever {
+                army: ai,
+                kind: "mark",
+                fields: vec![("base", base.to_string()), ("signal", "alert".into()), ("text", format!("Menace : {n} ennemis (+{d})"))],
+            },
+            None,
+        );
         let who = self.nick(base);
         println!("[alerte] {n} ennemis près de la base de {who} (zone {zone}, +{d}) : {} est prévenue", self.nick(ai));
         let question = format!(
@@ -939,6 +1030,15 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
                 if first_ms.is_none() && (stop == "length" || stop == "max_tokens") {
                     eprintln!("[llm] ⚠ réponse vide : le modèle a tout dépensé en réflexion. Désactive le raisonnement \
                                (OpenRouter : --extra-body '{{\"reasoning\":{{\"enabled\":false}}}}').");
+                }
+                let acted = self.acted.remove(&army);
+                let held = self.review_text.remove(&army).unwrap_or_default();
+                if acted {
+                    // le point stratégique a décidé un changement : on l'annonce (2 phrases au plus)
+                    for t in held.into_iter().rev().take(MAX_SENTENCES).collect::<Vec<_>>().into_iter().rev() {
+                        self.mark_zones(army, &t);
+                        self.say(army, t, None);
+                    }
                 }
                 let spoke = self.spoke.remove(&army);
                 let auto = self.current.remove(&army).is_some_and(|a| a.scope != Scope::Request);
@@ -1040,6 +1140,9 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         current: HashMap::new(),
         alert_at: HashMap::new(),
         review_at: HashMap::new(),
+        review_text: HashMap::new(),
+        acted: HashSet::new(),
+        said: HashMap::new(),
         spoke: HashSet::new(),
         spent: 0.0,
         requests: 0,

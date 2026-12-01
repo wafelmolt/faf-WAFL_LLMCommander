@@ -136,6 +136,26 @@ pub fn parse(tag: &str, army: i64, requester: Option<i64>, scope: Scope) -> Resu
     }
 }
 
+/// Zones citées dans une phrase sous la forme « zone X » (dans l'ordre, sans doublon).
+pub fn zones_in(text: &str) -> Vec<&'static str> {
+    let words: Vec<String> = text
+        .split(|c: char| !c.is_alphanumeric() && c != '-')
+        .filter(|w| !w.is_empty())
+        .map(|w| w.to_string())
+        .collect();
+    let mut out = Vec::new();
+    for pair in words.windows(2) {
+        if pair[0].eq_ignore_ascii_case("zone") || pair[0].eq_ignore_ascii_case("zones") {
+            if let Some(z) = ZONES.iter().find(|z| **z == pair[1].as_str()) {
+                if !out.contains(z) {
+                    out.push(*z);
+                }
+            }
+        }
+    }
+    out
+}
+
 /// Mode d'emploi des leviers, ajouté au message envoyé au modèle.
 pub fn help(scope: Scope) -> &'static str {
     match scope {
@@ -146,14 +166,17 @@ par exemple [[defendre SO]]. Balises possibles :\n\
 - [[donner masse N]] ou [[donner energie N]] : don au joueur qui te parle (N facultatif).\n\
 - [[production terre|air|mer|tech|rush|defense|normale MINUTES]] : oriente tes usines (10 min au plus).\n\
 - [[posture rush|tech|tortue|contre MINUTES]] : ton attitude générale (10 min au plus).\n\
-N'utilise un levier que si le joueur le demande ou l'approuve clairement ; annonce ce que tu fais en une phrase. \
-Sans demande d'action, ne mets aucune balise.",
+Une balise est exécutée tout de suite : ne l'écris que pour une action que tu fais maintenant, \
+jamais pour une proposition (« si tu veux… ») ni une condition. N'utilise un levier que si le joueur \
+le demande ou l'approuve clairement ; annonce ce que tu fais en une phrase. Sans demande d'action, \
+ne mets aucune balise.",
         Scope::Review => "POINT STRATÉGIQUE PÉRIODIQUE : personne ne t'a parlé. Décide si tu changes ta production \
 ou ta posture au vu de l'état (menaces, rapport de force par catégorie, ce qu'on sait de l'ennemi) :\n\
 - [[production terre|air|mer|tech|rush|defense|normale MINUTES]] (10 min au plus)\n\
 - [[posture rush|tech|tortue|contre MINUTES]] (10 min au plus)\n\
-Si tu changes quelque chose, annonce-le en une phrase courte avec ta raison, puis la balise. \
-Si rien ne justifie un changement, réponds exactement « RAS » sans balise : rien ne sera dit dans le chat. \
+Si tu changes quelque chose, annonce-le en UNE phrase courte avec ta raison, puis la balise. \
+Si rien ne justifie un changement, réponds seulement « RAS », sans balise ni commentaire : \
+rien ne sera dit dans le chat. Une orientation déjà en cours (voir « Tes leviers ») n'a pas à être renouvelée. \
 Ne change pas d'avis sans fait nouveau par rapport à tes décisions récentes (voir le chat).",
         Scope::Alert => "ALERTE AUTOMATIQUE : personne ne t'a parlé. Préviens tes alliés en une phrase courte. \
 Si la menace est réelle, tu peux envoyer ton groupe la défendre avec [[defendre ZONE]] ou [[defendre base]] \
@@ -173,6 +196,12 @@ mod tests {
         let (t, tags) = extract("Rien à faire [[ouvert");
         assert_eq!(t, "Rien à faire [[ouvert");
         assert!(tags.is_empty());
+    }
+
+    #[test]
+    fn finds_zones() {
+        assert_eq!(zones_in("Menace en zone N et zone SO, rien en zone N."), vec!["N", "SO"]);
+        assert!(zones_in("Le nord bouge, zone x").is_empty());
     }
 
     #[test]
