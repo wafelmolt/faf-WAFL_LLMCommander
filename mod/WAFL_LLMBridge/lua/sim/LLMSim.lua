@@ -161,6 +161,7 @@ local function UpdateKnown(i, brain, visibleUnits, now, prevTick)
     return out
 end
 local LastScanTick = {} -- army -> tick du releve precedent
+local Centroid = {}     -- army -> { zone -> {x, z} } des ennemis mobiles vus (cible d'une frappe)
 local LastNear = {}    -- army -> { base -> unites mobiles ennemies pres de la base }
 
 --- Ce que l'equipe de l'IA `i` voit de l'ennemi, par zone, et pres de chaque base alliee.
@@ -198,6 +199,8 @@ local function TeamIntel(i, brain)
                 zt[kind] = zt[kind] + 1
                 if kind ~= 'struct' then
                     zt.mob = zt.mob + 1
+                    zt.sx = (zt.sx or 0) + pos[1]
+                    zt.sz = (zt.sz or 0) + pos[3]
                     for _, b in ipairs(bases) do
                         local dx, dz = pos[1] - b.x, pos[3] - b.z
                         if dx * dx + dz * dz <= near2 then b.n = b.n + 1 end
@@ -210,8 +213,14 @@ local function TeamIntel(i, brain)
     local prev = LastIntel[i] or {}
     local cur = {}
     local out = {}
+    Centroid[i] = {}
     for _, zn in ipairs(order) do
         local zt = zones[zn]
+        if zt.mob > 0 then
+            Centroid[i][zn] = { zt.sx / zt.mob, zt.sz / zt.mob }
+        end
+        zt.sx = nil
+        zt.sz = nil
         cur[zn] = zt.mob
         zt.d = zt.mob - (prev[zn] or 0)
         table.insert(out, zt)
@@ -233,7 +242,9 @@ local function TeamIntel(i, brain)
     local now = GetGameTick()
     local seen = UpdateKnown(i, brain, visible, now, LastScanTick[i] or 0)
     LastScanTick[i] = now
-    return { army = i, zones = out, near = near, enemies = seen }
+    local lv = {}
+    if LeverState then lv = LeverState(i) end
+    return { army = i, zones = out, near = near, enemies = seen, levers = lv }
 end
 
 local function CountUnits(brain, cat)
@@ -303,12 +314,16 @@ function EmitState()
     Json.Emit('state', { tick = GetGameTick(), armies = armies, intel = intel })
 end
 
+local LeverTick  -- defini plus bas, avec les leviers
+
 local function StateThread()
     WaitSeconds(2)
     Json.Emit('sim_hello', { proto = PROTOCOL, tick = GetGameTick() })
     while true do
         local ok, err = pcall(EmitState)
         if not ok then Json.Emit('err', { where = 'state', msg = tostring(err) }) end
+        local ok2, err2 = pcall(LeverTick)
+        if not ok2 then Json.Emit('err', { where = 'levers', msg = tostring(err2) }) end
         WaitSeconds(STATE_PERIOD)
     end
 end
@@ -353,6 +368,205 @@ end
 Actions.state = function(a)
     EmitState()
     return nil
+end
+
+
+--------------------------------------------------------------------------------
+-- Leviers (etape 3) : l'IA agit sur elle-meme, via ce que DarkLegacyAI sait deja
+-- faire pour obeir a ses allies humains. Chaque action arrive par SimCallback :
+-- identique chez tous les joueurs et dans le replay.
+--------------------------------------------------------------------------------
+local DLAI = '/mods/DarkLegacyAI/lua/AI/'
+local ORDER_COOLDOWN = 30     -- s entre deux ordres de combat d'une meme IA
+local GIVE_COOLDOWN = 45      -- s entre deux dons d'une IA au meme joueur (par ressource)
+local MAX_MINUTES = 10        -- duree max d'une orientation de production ou d'une posture
+
+local LastOrder = {}          -- army -> secondes de jeu du dernier ordre
+local LastGift = {}           -- 'ia:joueur:res' -> secondes de jeu
+local Focus = {}              -- army -> { orig = {flag -> valeur}, untilTick, name }
+local Posture = {}            -- army -> { phase, untilTick }
+
+local FOCUS_FLAGS = {
+    land = 'M28PersLand', air = 'M28PersAir', navy = 'M28PersNavy',
+    tech = 'M28PersHighTech', rush = 'M28PesLowTech', defence = 'M28PersDef',
+}
+local ALL_FLAGS = { 'M28PersLand', 'M28PersAir', 'M28PersNavy', 'M28PersHighTech', 'M28PesLowTech', 'M28PersDef' }
+
+local function TryImport(path)
+    local ok, m = pcall(import, path)
+    if ok then return m end
+    return nil
+end
+
+local function Lever(a, ok, why)
+    Json.Emit('lever', { army = a.army, type = a.type, arg = a.kind or a.focus or a.phase or a.res,
+        target = a.zone or a.to, ok = ok and true or false, why = why or '', tick = GetGameTick() })
+    if ok then return nil end
+    return why
+end
+
+local function ZoneCenter(zn)
+    local w, h = MapSize()
+    for r = 1, 3 do
+        for c = 1, 3 do
+            if ZONE_NAMES[r][c] == zn then
+                return (c - 0.5) * w / 3, (r - 0.5) * h / 3
+            end
+        end
+    end
+    return nil, nil
+end
+
+local function ArmyIndexOf(brain)
+    for i, b in ipairs(ArmyBrains) do
+        if b == brain then return i end
+    end
+    return nil
+end
+
+-- Frapper / tenir / defendre une zone (ou la base d'un allie) : DLAIAttack.PingOrder,
+-- la fonction qui execute les signaux Attaque / Deplacement / Alerte des joueurs.
+Actions.order = function(a)
+    local brain = FindAIBrain(a.army)
+    if not brain then return Lever(a, false, 'armee inconnue') end
+    local kind = a.kind
+    if kind ~= 'strike' and kind ~= 'hold' and kind ~= 'defend' then return Lever(a, false, 'ordre inconnu') end
+    local now = GetGameTimeSeconds()
+    local i = ArmyIndexOf(brain)
+    if now - (LastOrder[i] or -1000) < ORDER_COOLDOWN then
+        return Lever(a, false, 'délai : un ordre toutes les ' .. ORDER_COOLDOWN .. ' s')
+    end
+    local x, z
+    local base = tonumber(a.base)
+    if base and ArmyBrains[base] and (base == i or IsAlly(i, base)) then
+        x, z = StartPos(ArmyBrains[base])
+    elseif type(a.zone) == 'string' then
+        local c = kind == 'strike' and Centroid[i] and Centroid[i][a.zone]
+        if c then x, z = c[1], c[2] else x, z = ZoneCenter(a.zone) end
+    end
+    if not x then return Lever(a, false, 'cible inconnue') end
+    local Attack = TryImport(DLAI .. 'DLAIAttack.lua')
+    if not Attack or not Attack.PingOrder then return Lever(a, false, 'DarkLegacyAI absent') end
+    local pos = { x, GetSurfaceHeight(x, z), z }
+    local ok, sent = pcall(Attack.PingOrder, brain, pos, kind)
+    if not ok then return Lever(a, false, tostring(sent)) end
+    if not sent then return Lever(a, false, 'aucune force disponible') end
+    LastOrder[i] = now
+    return Lever(a, true)
+end
+
+-- Don de masse ou d'energie a un joueur humain allie (meme transfert que DarkLegacyAI).
+Actions.give = function(a)
+    local brain = FindAIBrain(a.army)
+    if not brain then return Lever(a, false, 'armee inconnue') end
+    local i = ArmyIndexOf(brain)
+    local to = tonumber(a.to)
+    local player = to and ArmyBrains[to]
+    if not player or player.BrainType ~= 'Human' or not IsAlly(i, to) or player:IsDefeated() then
+        return Lever(a, false, 'joueur inconnu ou non allié')
+    end
+    local key, stat = 'MASS', 'Economy_MaxStorage_Mass'
+    if a.res == 'energy' then key, stat = 'ENERGY', 'Economy_MaxStorage_Energy'
+    elseif a.res ~= 'mass' then return Lever(a, false, 'ressource inconnue') end
+    local now = GetGameTimeSeconds()
+    local k = i .. ':' .. to .. ':' .. key
+    if now - (LastGift[k] or -1000) < GIVE_COOLDOWN then
+        return Lever(a, false, 'délai : un don toutes les ' .. GIVE_COOLDOWN .. ' s')
+    end
+    local stored = brain:GetEconomyStored(key) or 0
+    local free = 0
+    pcall(function() free = (player:GetArmyStat(stat, 0).Value or 0) - (player:GetEconomyStored(key) or 0) end)
+    local amount = math.floor(math.min(tonumber(a.amount) or stored * 0.3, stored * 0.5, math.max(free, 0)))
+    if amount < 1 then
+        if free <= 0 then return Lever(a, false, 'stock du joueur plein') end
+        return Lever(a, false, 'rien à donner')
+    end
+    local taken = brain:TakeResource(key, amount) or 0
+    if taken < 1 then return Lever(a, false, 'rien à donner') end
+    player:GiveResource(key, taken)
+    LastGift[k] = now
+    pcall(function()
+        if key == 'MASS' then
+            brain:SendChatToAllies("<LOC chat_resources_received_mass>%s sent %s %d mass.",
+                { brain.Nickname, player.Nickname, math.floor(taken) }, nil, 'ReceiveResources')
+        else
+            brain:SendChatToAllies("<LOC chat_resources_received_energy>%s sent %s %d energy.",
+                { brain.Nickname, player.Nickname, math.floor(taken) }, nil, 'ReceiveResources')
+        end
+    end)
+    return Lever(a, true, tostring(math.floor(taken)))
+end
+
+local function RestoreFocus(i)
+    local f = Focus[i]
+    local brain = ArmyBrains[i]
+    if not f then return end
+    if brain then
+        for _, flag in ipairs(ALL_FLAGS) do brain[flag] = f.orig[flag] end
+    end
+    Focus[i] = nil
+    Json.Emit('lever', { army = i, type = 'focus', arg = 'normal', ok = true, why = 'fin', tick = GetGameTick() })
+end
+
+-- Orientation de la production : drapeaux de personnalite de M28, relus en continu
+-- par ses usines et ingenieurs. Valeurs d'origine retablies a l'expiration.
+Actions.focus = function(a)
+    local brain = FindAIBrain(a.army)
+    if not brain or not brain.M28AI then return Lever(a, false, 'pas une IA M28') end
+    local i = ArmyIndexOf(brain)
+    if a.focus == 'none' then
+        RestoreFocus(i)
+        return Lever(a, true)
+    end
+    local flag = FOCUS_FLAGS[a.focus or '']
+    if not flag then return Lever(a, false, 'orientation inconnue') end
+    local minutes = math.max(1, math.min(MAX_MINUTES, tonumber(a.minutes) or 5))
+    if not Focus[i] then
+        local orig = {}
+        for _, f in ipairs(ALL_FLAGS) do orig[f] = brain[f] end
+        Focus[i] = { orig = orig }
+    end
+    for _, f in ipairs(ALL_FLAGS) do brain[f] = nil end
+    brain[flag] = true
+    Focus[i].untilTick = GetGameTick() + minutes * 600
+    Focus[i].name = a.focus
+    return Lever(a, true, minutes .. ' min')
+end
+
+-- Posture : phase adaptative de DarkLegacyAI (RUSH, TECH, TURTLE, COUNTER), tenue
+-- pendant la duree demandee (hook WAFL_SetPhase sur DLAIBrain.lua).
+Actions.posture = function(a)
+    local brain = FindAIBrain(a.army)
+    if not brain then return Lever(a, false, 'armee inconnue') end
+    local B = TryImport(DLAI .. 'DLAIBrain.lua')
+    if not B or not B.WAFL_SetPhase then return Lever(a, false, 'DarkLegacyAI absent') end
+    local minutes = math.max(1, math.min(MAX_MINUTES, tonumber(a.minutes) or 5))
+    local ok, done, why = pcall(B.WAFL_SetPhase, brain, a.phase, minutes * 60)
+    if not ok then return Lever(a, false, tostring(done)) end
+    if not done then return Lever(a, false, why or 'refusé') end
+    Posture[ArmyIndexOf(brain)] = { phase = a.phase, untilTick = GetGameTick() + minutes * 600 }
+    return Lever(a, true, minutes .. ' min')
+end
+
+--- Etat des leviers d'une IA, pour que le modele sache ce qui est possible et en cours.
+function LeverState(i)
+    local now = GetGameTick()
+    local st = {}
+    local cd = ORDER_COOLDOWN - (GetGameTimeSeconds() - (LastOrder[i] or -1000))
+    if cd > 0 then st.order_cd = math.ceil(cd) end
+    local f = Focus[i]
+    if f and f.untilTick > now then st.focus = f.name; st.focus_s = math.ceil((f.untilTick - now) / 10) end
+    local p = Posture[i]
+    if p and p.untilTick > now then st.phase = p.phase; st.phase_s = math.ceil((p.untilTick - now) / 10) end
+    return st
+end
+
+LeverTick = function()
+    local now = GetGameTick()
+    for i = 1, table.getn(ArmyBrains) do
+        local f = Focus[i]
+        if f and (now >= f.untilTick or ArmyBrains[i]:IsDefeated()) then RestoreFocus(i) end
+    end
 end
 
 --- Point d'entree du SimCallback 'WAFL_LLM'. data = { seq = n, actions = {...} }

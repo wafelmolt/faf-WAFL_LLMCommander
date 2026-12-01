@@ -38,6 +38,29 @@ cette version, elle ne commande pas encore ses unités.
   des bâtiments repérés. Le pont ne donne jamais au modèle l'économie ni les effectifs réels de l'ennemi
   (ils restent dans le log pour l'analyse).
 
+## Leviers de l'IA (étape 3, mod v5)
+L'IA agit sur elle-même en ajoutant des balises à sa réponse ; le pont les retire du chat,
+vérifie qu'elles sont permises, et les envoie au mod (SimCallback : identique chez tous, et au replay).
+- `[[defendre ZONE]]`, `[[tenir ZONE]]`, `[[frapper ZONE]]`, `[[defendre base]]` : groupe d'attaque de
+  DarkLegacyAI (`DLAIAttack.PingOrder`, comme les signaux Attaque/Déplacement/Alerte). Un ordre / 30 s.
+  Une frappe vise le centre des ennemis vus dans la zone.
+- `[[donner masse|energie N]]` : don au joueur qui parle (au plus la moitié du stock, un don / 45 s).
+- `[[production terre|air|mer|tech|rush|defense|normale MIN]]` : drapeaux de personnalité de M28
+  (`M28PersLand`…), valeurs d'origine rétablies à l'expiration (10 min au plus).
+- `[[posture rush|tech|tortue|contre MIN]]` : phase adaptative de DarkLegacyAI, tenue pendant la durée
+  (hook `WAFL_SetPhase` sur `DLAIBrain.lua`), puis DLAI reprend la main.
+
+Quand l'IA peut agir (choix de Wafèlmolt, 01/12) :
+- **sur demande** d'un joueur humain : tous les leviers ;
+- **alerte automatique** (≥ 8 ennemis mobiles près d'une base alliée, en hausse ; une par base / 2 min) :
+  elle prévient, et peut seulement défendre ou tenir ;
+- **point stratégique** toutes les 3 min : elle peut changer sa production et sa posture d'elle-même,
+  en l'annonçant ; sinon elle répond « RAS » et ne dit rien.
+Options : `--no-alerts`, `--alert-min N`, `--alert-cooldown S`, `--review MIN` (0 = jamais).
+Le modèle voit ses délais et leviers en cours (« Tes leviers : … »). Un refus du jeu est dit dans le chat.
+
+Attention : le minimum naval de [WAFL] DarkLegacyAI Coop Patch change aussi `M28PersNavy`.
+
 ## Installation
 1. Copier `WAFL_LLMBridge` dans le dossier `mods/` (AzKite aussi : c'est un mod sim,
    à activer au lobby). Il charge après tous les mods WAFL. Il n'est pas dans

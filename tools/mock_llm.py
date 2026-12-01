@@ -4,11 +4,29 @@ Répond en streaming SSE au format OpenAI (/chat/completions) ou Anthropic
 (/messages). Usage : python3 mock_llm.py [port]  (défaut 8765)
 MOCK_429=N : refuse les N premières requêtes en HTTP 429 (test des nouveaux essais).
 MOCK_DAILY=1 : refuse tout en 429 « quota journalier » (comme OpenRouter gratuit).
-MOCK_SHOW_PROMPT=1 : affiche le message utilisateur reçu."""
+MOCK_SHOW_PROMPT=1 : affiche le message utilisateur reçu.
+Réponses avec balises de leviers selon le message : point stratégique, alerte,
+« défends », « donne », « frappe », « tortue » (pour tester l'étape 3)."""
 import json, os, sys, time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 REPLY = "Bien reçu, je garde un œil sur la mer. Ton flanc nord me paraît léger, renforce-le avec de l'anti-air."
+
+def reply_for(prompt):
+    last = prompt.strip().split('\n')[-1].lower()
+    if 'fais ton point stratégique' in last:
+        return "Je passe en production air, leur aviation grossit au centre. [[production air 4]]"
+    if 'alerte automatique' in last:
+        return "Attention, grosse attaque au sud-ouest, j'envoie mon groupe. [[defendre base]]"
+    if 'défends' in last:
+        return "J'arrive pour défendre le sud-ouest. [[defendre SO]]"
+    if 'donne' in last:
+        return "Je t'envoie de la masse. [[donner masse 300]]"
+    if 'frappe' in last:
+        return "Je frappe leurs extracteurs au nord-est. [[frapper NE]] [[frapper XX]]"
+    if 'tortue' in last:
+        return "Je me mets en défense pour 3 minutes. [[posture tortue 3]]"
+    return REPLY
 
 REFUSE = [int(os.environ.get('MOCK_429', '0'))]
 
@@ -16,6 +34,7 @@ class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers['content-length'])))
+        msgs = body.get('messages', [])
         sys.stderr.write(f"[mock] {self.path} modèle={body.get('model')} auth={'oui' if self.headers.get('authorization') or self.headers.get('x-api-key') else 'non'}\n")
         if os.environ.get('MOCK_DAILY'):
             sys.stderr.write("[mock] → 429 quota journalier\n")
@@ -27,12 +46,11 @@ class H(BaseHTTPRequestHandler):
             self.send_response(429); self.send_header('retry-after', '1'); self.end_headers()
             self.wfile.write(b'{"error":{"message":"rate limited"}}'); return
         if os.environ.get('MOCK_SHOW_PROMPT'):
-            msgs = body.get('messages', [])
             sys.stderr.write("[mock] prompt :\n" + msgs[-1]['content'] + "\n")
         self.send_response(200)
         self.send_header('content-type', 'text/event-stream')
         self.end_headers()
-        words = REPLY.split(' ')
+        words = reply_for(msgs[-1]['content'] if msgs else '').split(' ')
         anthropic = self.path.endswith('/messages')
         if anthropic:
             self.wfile.write(b'data: {"type":"message_start","message":{"usage":{"input_tokens":1500,"output_tokens":1}}}\n\n')
