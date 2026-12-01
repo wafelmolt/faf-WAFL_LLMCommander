@@ -47,7 +47,8 @@ fn minutes(w: Option<&&str>) -> String {
 
 /// Traduit une balise en action. `requester` = joueur humain qui a parlé (cible
 /// d'un don, base à défendre). Err = raison du refus, à montrer dans le terminal.
-pub fn parse(tag: &str, army: i64, requester: Option<i64>, scope: Scope) -> Result<Tag, String> {
+/// `players` = joueurs à qui l'IA peut donner : (pseudo, armée), pour « donner masse 500 AzKite ».
+pub fn parse(tag: &str, army: i64, requester: Option<i64>, scope: Scope, players: &[(String, i64)]) -> Result<Tag, String> {
     let lower = tag.to_lowercase();
     let w: Vec<&str> = lower.split_whitespace().collect();
     let verb = *w.first().ok_or("balise vide")?;
@@ -94,12 +95,34 @@ pub fn parse(tag: &str, army: i64, requester: Option<i64>, scope: Scope) -> Resu
                 Some("energie") | Some("énergie") => "energy",
                 _ => return Err("ressource inconnue (masse ou energie)".into()),
             };
-            let to = requester.ok_or("don à qui ? (pas de demandeur)")?;
+            let mut amount = None;
+            let mut named = None;
+            for word in &w[2..] {
+                if let Ok(n) = word.parse::<u32>() {
+                    amount = Some(n);
+                } else if !matches!(*word, "à" | "a" | "pour" | "au" | "joueur") {
+                    let found = players.iter().find(|(nick, _)| {
+                        let nick = nick.to_lowercase();
+                        nick == *word || nick.starts_with(word) && word.chars().count() >= 3
+                    });
+                    match found {
+                        Some((_, i)) => named = Some(*i),
+                        None => return Err(format!("joueur inconnu : {word}")),
+                    }
+                }
+            }
+            let to = named.or(requester).ok_or("don à qui ? (pas de demandeur)")?;
             let mut fields = vec![("res", res.to_string()), ("to", to.to_string())];
-            if let Some(n) = w.get(2).and_then(|n| n.parse::<u32>().ok()) {
+            if let Some(n) = amount {
                 fields.push(("amount", n.to_string()));
             }
-            Ok(Tag { action: Action::Lever { army, kind: "give", fields }, label: format!("donner {}", w[1..].join(" ")) })
+            let who = players.iter().find(|(_, i)| *i == to).map(|(n, _)| n.as_str()).unwrap_or("?");
+            let what = if res == "mass" { "masse" } else { "energie" };
+            let label = match amount {
+                Some(n) => format!("donner {what} {n} à {who}"),
+                None => format!("donner {what} à {who}"),
+            };
+            Ok(Tag { action: Action::Lever { army, kind: "give", fields }, label })
         }
         "production" => {
             let focus = match w.get(1).copied() {
@@ -163,7 +186,8 @@ pub fn help(scope: Scope) -> &'static str {
 par exemple [[defendre SO]]. Balises possibles :\n\
 - [[defendre ZONE]], [[tenir ZONE]], [[frapper ZONE]] : envoie ton groupe d'attaque (ZONE = NO, N, NE, O, C, E, SO, S, SE) ; \
 [[defendre base]] = la base du joueur qui te parle. Un ordre toutes les 30 s au plus.\n\
-- [[donner masse N]] ou [[donner energie N]] : don au joueur qui te parle (N facultatif).\n\
+- [[donner masse N PSEUDO]] ou [[donner energie N PSEUDO]] : don à un joueur humain allié (N et PSEUDO facultatifs ; \
+sans PSEUDO, le don va au joueur qui te parle). Un don par joueur et par ressource toutes les 45 s.\n\
 - [[production terre|air|mer|tech|rush|defense|normale MINUTES]] : oriente tes usines (10 min au plus).\n\
 - [[posture rush|tech|tortue|contre MINUTES]] : ton attitude générale (10 min au plus).\n\
 Une balise est exécutée tout de suite : ne l'écris que pour une action que tu fais maintenant, \
@@ -206,21 +230,29 @@ mod tests {
 
     #[test]
     fn parses_and_gates() {
-        let t = parse("défendre so", 2, Some(1), Scope::Alert).unwrap();
+        let p = vec![("Wafls".to_string(), 1), ("AzKite".to_string(), 3)];
+        let t = parse("défendre so", 2, Some(1), Scope::Alert, &p).unwrap();
         assert!(matches!(t.action, Action::Lever { kind: "order", .. }));
-        assert!(parse("frapper C", 2, Some(1), Scope::Alert).is_err());
-        assert!(parse("production air 3", 2, Some(1), Scope::Alert).is_err());
-        let t = parse("production air 30", 2, Some(1), Scope::Request).unwrap();
+        assert!(parse("frapper C", 2, Some(1), Scope::Alert, &p).is_err());
+        assert!(parse("production air 3", 2, Some(1), Scope::Alert, &p).is_err());
+        let t = parse("production air 30", 2, Some(1), Scope::Request, &p).unwrap();
         assert_eq!(t.label, "production air (10 min)");
-        let t = parse("donner masse 500", 2, Some(1), Scope::Request).unwrap();
+        let t = parse("donner masse 500", 2, Some(1), Scope::Request, &p).unwrap();
         match t.action {
             Action::Lever { fields, .. } => assert!(fields.contains(&("to", "1".to_string()))),
             _ => panic!(),
         }
-        assert!(parse("defendre XX", 2, Some(1), Scope::Request).is_err());
-        assert!(parse("posture tortue", 2, None, Scope::Request).is_ok());
-        assert!(parse("posture tortue 4", 2, None, Scope::Review).is_ok());
-        assert!(parse("defendre SO", 2, None, Scope::Review).is_err());
-        assert!(parse("donner masse", 2, Some(1), Scope::Review).is_err());
+        let t = parse("donner masse 1000 azkite", 2, Some(1), Scope::Request, &p).unwrap();
+        assert_eq!(t.label, "donner masse 1000 à AzKite");
+        match t.action {
+            Action::Lever { fields, .. } => assert!(fields.contains(&("to", "3".to_string()))),
+            _ => panic!(),
+        }
+        assert!(parse("donner energie à Inconnu", 2, Some(1), Scope::Request, &p).is_err());
+        assert!(parse("defendre XX", 2, Some(1), Scope::Request, &p).is_err());
+        assert!(parse("posture tortue", 2, None, Scope::Request, &p).is_ok());
+        assert!(parse("posture tortue 4", 2, None, Scope::Review, &p).is_ok());
+        assert!(parse("defendre SO", 2, None, Scope::Review, &p).is_err());
+        assert!(parse("donner masse", 2, Some(1), Scope::Review, &p).is_err());
     }
 }

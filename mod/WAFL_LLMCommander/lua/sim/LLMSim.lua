@@ -655,6 +655,17 @@ function LeverState(i)
     if f and f.untilTick > now then st.focus = f.name; st.focus_s = math.ceil((f.untilTick - now) / 10) end
     local p = Posture[i]
     if p and p.untilTick > now then st.phase = p.phase; st.phase_s = math.ceil((p.untilTick - now) / 10) end
+    -- dons en attente de delai, par joueur et ressource
+    local t = GetGameTimeSeconds()
+    for to = 1, table.getn(ArmyBrains) do
+        for _, key in ipairs({ 'MASS', 'ENERGY' }) do
+            local left = GIVE_COOLDOWN - (t - (LastGift[i .. ':' .. to .. ':' .. key] or -1000))
+            if left > 0 then
+                st.gift_cd = st.gift_cd or {}
+                table.insert(st.gift_cd, { to = to, res = (key == 'MASS') and 'mass' or 'energy', s = math.ceil(left) })
+            end
+        end
+    end
     return st
 end
 
