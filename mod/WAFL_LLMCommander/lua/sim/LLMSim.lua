@@ -1,12 +1,12 @@
 --------------------------------------------------------------------------------
--- [WAFL] LLM Bridge - partie simulation.
+-- [WAFL] LLM Commander - partie simulation.
 -- 1) Toutes les STATE_PERIOD secondes, loggue un resume compact de chaque armee.
 -- 2) Recoit les lots d'ordres du pont (SimCallback 'WAFL_LLM') et les applique.
 --    Ces lots arrivent chez tous les joueurs au meme tick : on peut agir sur le
 --    sim sans desync. Le log, lui, n'a aucun effet sur la partie.
 --------------------------------------------------------------------------------
 
-local Json = import('/mods/WAFL_LLMBridge/lua/Json.lua')
+local Json = import('/mods/WAFL_LLMCommander/lua/Json.lua')
 
 local STATE_PERIOD = 5       -- secondes de jeu entre deux resumes
 local NEAR_BASE = 0.2        -- rayon "pres de la base", en part de la taille de carte

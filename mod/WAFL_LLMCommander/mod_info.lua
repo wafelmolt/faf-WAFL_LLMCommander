@@ -1,6 +1,6 @@
-name = "[WAFL] LLM Bridge (prototype)"
-uid = "4e8d1c72-a913-wafl-5b06-7f2e9d3cv6"
-version = 6
+name = "[WAFL] LLM Commander (prototype)"
+uid = "4e8d1c72-a913-wafl-5b06-7f2e9d3cv7"
+version = 7
 copyright = ""
 description = "Prototype : pont entre la partie et un programme externe (LLM). Loggue le chat et un resume de l'etat, lit les ordres deposes dans inbox/ et les applique en commande synchronisee (SimCallback). Seul le joueur qui lance le pont a besoin du programme ; les autres n'ont besoin que du mod."
 author = "Wafèlmolt"
