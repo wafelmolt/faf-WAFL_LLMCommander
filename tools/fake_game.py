@@ -54,7 +54,7 @@ function doscript(path, env)
 end
 categories = setmetatable({}, {__index = function(t, k) return {k} end,})
 local cm = {__mul = function(a, b) return a end, __sub = function(a, b) return a end}
-for _, k in ipairs({"LAND","MOBILE","ENGINEER","AIR","NAVAL","STRUCTURE","EXPERIMENTAL"}) do
+for _, k in ipairs({"LAND","MOBILE","ENGINEER","AIR","NAVAL","STRUCTURE","EXPERIMENTAL","ALLUNITS","WALL"}) do
   categories[k] = setmetatable({k}, cm)
 end
 local Brain = {}
@@ -63,10 +63,59 @@ function Brain:IsDefeated() return false end
 function Brain:GetEconomyIncome(r) return r == "MASS" and 4.2 or 61 end
 function Brain:GetEconomyStored(r) return 350 end
 function Brain:GetListOfUnits(c, b) return {1, 2, 3} end
+function Brain:GetEconomyRequested(r) return r == "MASS" and 1.0 or 50 end
+function Brain:GetEconomyStoredRatio(r) return r == "MASS" and (self.BrainType == "Human" and 0.92 or 0.3) or 0.05 end
+function Brain:GetArmyStartPos() return self.sx, self.sz end
+local Blip = {}
+Blip.__index = Blip
+function Blip:IsSeenNow(a) return self.seen end
+function Blip:IsOnRadar(a) return false end
+function Blip:IsOnSonar(a) return false end
+function Blip:IsOnOmni(a) return false end
+local Unit = {}
+Unit.__index = Unit
+function Unit:GetBlip(a) return setmetatable({seen = self.seen}, Blip) end
+function Unit:GetPosition() return self.pos end
+function Unit:GetEntityId() return self.id end
+function Unit:GetArmy() return 3 end
+function Unit:BeenDestroyed() return self.Dead or false end
+function Unit:GetBlueprint()
+  if self.kind == "STRUCTURE" then return {Economy = {ProductionPerSecondMass = 2, ProductionPerSecondEnergy = 0}} end
+  return {Economy = {}}
+end
+local NextId = 0
+local function U(kind, x, z, seen)
+  NextId = NextId + 1
+  return setmetatable({id = NextId, kind = kind, pos = {x, 0, z}, seen = seen}, Unit)
+end
+-- unites ennemies persistantes : terrestres au sud-ouest (pres de la base 1, une de
+-- plus toutes les 5 s, une detruite a la vue a 10 s), 4 avions au centre dont
+-- 1 hors de vue, 2 extracteurs au nord-est
+local Pool = {}
+for k = 1, 6 do table.insert(Pool, U("LAND", 60 + k, 450, true)) end
+for k = 1, 4 do table.insert(Pool, U("AIR", 256, 256, k ~= 4)) end
+table.insert(Pool, U("STRUCTURE", 450, 50, true))
+table.insert(Pool, U("STRUCTURE", 460, 60, true))
+local Added = 0
+function Brain:GetUnitsAroundPoint(c, p, r, who)
+  if who == "Ally" then return {} end
+  local want = math.floor(GetGameTick() / 50)
+  while Added < want do Added = Added + 1; table.insert(Pool, U("LAND", 70 + Added, 455, true)) end
+  if GetGameTick() >= 100 then Pool[1].Dead = true end
+  local t = {}
+  for _, u in ipairs(Pool) do if not u.Dead then table.insert(t, u) end end
+  return t
+end
+function EntityCategoryContains(c, u)
+  local k = c[1]
+  if k == "MOBILE" then return u.kind ~= "STRUCTURE" end
+  return u.kind == k
+end
+ScenarioInfo = { size = {512, 512} }
 ArmyBrains = {
-  setmetatable({Nickname = "Wafèlmolt", BrainType = "Human"}, Brain),
-  setmetatable({Nickname = "M28 Allié", BrainType = "AI"}, Brain),
-  setmetatable({Nickname = "M28 Ennemi", BrainType = "AI"}, Brain),
+  setmetatable({Nickname = "Wafèlmolt", BrainType = "Human", sx = 50, sz = 460}, Brain),
+  setmetatable({Nickname = "M28 Allié", BrainType = "AI", sx = 100, sz = 300}, Brain),
+  setmetatable({Nickname = "M28 Ennemi", BrainType = "AI", sx = 460, sz = 50}, Brain),
 }
 MODS = {}
 function import(p)
@@ -114,7 +163,10 @@ while time.time() - start < deadline:
     t = time.time() - start
     if i < len(messages) and t >= next_msg:
         chat('Wafèlmolt', messages[i]); i += 1; next_msg = t + 2.0
-    # une itération de la boucle de l'UI toutes les 0,5 s
-    if tick[0] % 5 == 0:
+    # une itération de la boucle de l'UI toutes les 0,3 s
+    if tick[0] % 3 == 0:
         ui.PollOnce()
+    # résumé d'état du sim toutes les 5 s
+    if tick[0] % 50 == 0:
+        sim.EmitState()
 logfile.close()

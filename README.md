@@ -11,19 +11,32 @@ cette version, elle ne commande pas encore ses unités.
 
 ## Fonctionnement
 - **Jeu → pont** : le mod écrit des lignes `WAFLLLM {json}` dans le log de la partie :
-  `ui_hello`, `sim_hello`, `chat`, `state` (toutes les 15 s), `sent`, `ack`, `pong`,
+  `ui_hello`, `sim_hello`, `chat`, `state` (toutes les 5 s, avec `intel`), `sent`, `ack`, `pong`,
   `poll` (diagnostic toutes les 15 s), `master`, `ignored`, `err`.
 - **Pont → jeu** : le pont écrit `inbox/bNNNNNN.lua` (`Batch = { seq, actions = {...} }`).
-  L'UI liste l'inbox toutes les 0,5 s (`DiskFindFiles` : `DiskGetFileInfo` ne voit pas les fichiers créés après le lancement), lit `b<next>.lua`
+  L'UI liste l'inbox toutes les 0,3 s (`DiskFindFiles` : `DiskGetFileInfo` ne voit pas les fichiers créés après le lancement), lit `b<next>.lua`
   (`doscript`) et l'envoie par `SimCallback{Func='WAFL_LLM'}`. Il arrive donc chez tous
   les joueurs au même tick, sans désynchro.
 - **Actions** : `say` (l'IA parle via `SimSyncUtils.SyncAIChat`), `ping`, `state`.
-- **Backpressure** : un seul lot en attente ; le suivant part après l'`ack` du sim.
+- **Backpressure** : un seul lot non lu à la fois ; le suivant part dès que le jeu a lu le précédent (`sent`).
   Les messages en attente sont regroupés dans le lot suivant (16 actions au plus).
 - **Pont maître** : le premier joueur dont le pont envoie un lot est retenu par le sim,
   et les lots des autres joueurs sont ignorés.
 - **Chat capté** : enveloppe de `ChatController.OnReceive`, qui reçoit aussi les
   messages d'IA (`ai = true`). Dédoublonné par `msg.Id`.
+
+## Ce que l'IA sait (état, mod v4)
+- Par armée : revenus, stocks (et % de remplissage), dépense, unités par type, zone de départ.
+- Totaux par camp et rapports **précalculés** par le pont (les petits modèles se trompent en addition).
+- Alertes économiques de notre camp, calculées par le pont : masse qui déborde, masse ou énergie à sec.
+- **Ennemis repérés** par l'équipe de l'IA : carte en 3x3 (NO … SE), unités par type et par zone,
+  tendance depuis le relevé précédent, et menaces près de chaque base alliée (20 % de la carte).
+  Seulement ce que l'équipe voit (vue, radar, sonar, omni via `GetBlip`) : pas de triche par le brouillard.
+- **Ennemis estimés par observation** (v4) : chaque unité ennemie repérée est notée à sa découverte
+  et retirée quand sa destruction est vue (vue au relevé précédent, ou épave près d'une de nos unités) ;
+  une unité mobile non revue depuis 3 min est oubliée. Économie ennemie = minimum d'après la production
+  des bâtiments repérés. Le pont ne donne jamais au modèle l'économie ni les effectifs réels de l'ennemi
+  (ils restent dans le log pour l'analyse).
 
 ## Installation
 1. Copier `WAFL_LLMBridge` dans le dossier `mods/` (AzKite aussi : c'est un mod sim,
