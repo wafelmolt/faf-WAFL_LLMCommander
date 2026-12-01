@@ -113,7 +113,11 @@ while time.time() - start < deadline:
     tick[0] += 1
     t = time.time() - start
     if i < len(messages) and t >= next_msg:
+<<<<<<< ours
         chat("Wafèlmolt", messages[i]); i += 1; next_msg = t + 2.0
+=======
+        chat('Wafèlmolt', messages[i]); i += 1; next_msg = t + 2.0
+>>>>>>> theirs
     # une itération de la boucle de l'UI toutes les 0,5 s
     if tick[0] % 5 == 0:
         ui.PollOnce()
