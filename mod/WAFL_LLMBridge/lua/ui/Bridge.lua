@@ -9,7 +9,7 @@
 local Json = import('/mods/WAFL_LLMBridge/lua/Json.lua')
 
 local INBOX = '/mods/WAFL_LLMBridge/inbox/'
-local POLL_SECONDS = 0.5     -- verification de l'inbox (une seule lecture de fichier)
+local POLL_SECONDS = 0.3     -- verification de l'inbox (une seule lecture de fichier)
 local DIAG_SECONDS = 15      -- ligne de diagnostic (fichiers vus par le jeu)
 local MAX_ACTIONS = 16
 local PROTOCOL = 1
