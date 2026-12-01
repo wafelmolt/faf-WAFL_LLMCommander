@@ -66,8 +66,6 @@ function Brain:GetListOfUnits(c, b) return {1, 2, 3} end
 function Brain:GetEconomyRequested(r) return r == "MASS" and 1.0 or 50 end
 function Brain:GetEconomyStoredRatio(r) return r == "MASS" and (self.BrainType == "Human" and 0.92 or 0.3) or 0.05 end
 function Brain:GetArmyStartPos() return self.sx, self.sz end
--- unites ennemies : 6 terrestres vues au sud-ouest (pres de la base 1), 4 avions
--- au centre dont 1 hors de vue, 2 batiments au nord-est
 local Blip = {}
 Blip.__index = Blip
 function Blip:IsSeenNow(a) return self.seen end
@@ -78,14 +76,34 @@ local Unit = {}
 Unit.__index = Unit
 function Unit:GetBlip(a) return setmetatable({seen = self.seen}, Blip) end
 function Unit:GetPosition() return self.pos end
-local function U(kind, x, z, seen) return setmetatable({kind = kind, pos = {x, 0, z}, seen = seen}, Unit) end
+function Unit:GetEntityId() return self.id end
+function Unit:GetArmy() return 3 end
+function Unit:BeenDestroyed() return self.Dead or false end
+function Unit:GetBlueprint()
+  if self.kind == "STRUCTURE" then return {Economy = {ProductionPerSecondMass = 2, ProductionPerSecondEnergy = 0}} end
+  return {Economy = {}}
+end
+local NextId = 0
+local function U(kind, x, z, seen)
+  NextId = NextId + 1
+  return setmetatable({id = NextId, kind = kind, pos = {x, 0, z}, seen = seen}, Unit)
+end
+-- unites ennemies persistantes : terrestres au sud-ouest (pres de la base 1, une de
+-- plus toutes les 5 s, une detruite a la vue a 10 s), 4 avions au centre dont
+-- 1 hors de vue, 2 extracteurs au nord-est
+local Pool = {}
+for k = 1, 6 do table.insert(Pool, U("LAND", 60 + k, 450, true)) end
+for k = 1, 4 do table.insert(Pool, U("AIR", 256, 256, k ~= 4)) end
+table.insert(Pool, U("STRUCTURE", 450, 50, true))
+table.insert(Pool, U("STRUCTURE", 460, 60, true))
+local Added = 0
 function Brain:GetUnitsAroundPoint(c, p, r, who)
-  local n = 6 + math.floor(GetGameTick() / 50)
+  if who == "Ally" then return {} end
+  local want = math.floor(GetGameTick() / 50)
+  while Added < want do Added = Added + 1; table.insert(Pool, U("LAND", 70 + Added, 455, true)) end
+  if GetGameTick() >= 100 then Pool[1].Dead = true end
   local t = {}
-  for k = 1, n do table.insert(t, U("LAND", 60 + k, 450, true)) end
-  for k = 1, 4 do table.insert(t, U("AIR", 256, 256, k ~= 4)) end
-  table.insert(t, U("STRUCTURE", 450, 50, true))
-  table.insert(t, U("STRUCTURE", 460, 60, true))
+  for _, u in ipairs(Pool) do if not u.Dead then table.insert(t, u) end end
   return t
 end
 function EntityCategoryContains(c, u)

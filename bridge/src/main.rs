@@ -537,6 +537,8 @@ puis unités terre, air, mer, ing, bât, exp) :\n",
         let mut ours = [0i64; 8];
         let mut theirs = [0i64; 8];
         let mut alerts = Vec::new();
+        // Ce que notre équipe sait de l'ennemi : seulement l'observation, jamais l'état réel.
+        let observed = self.team_intel(me, &allies).and_then(|t| t["enemies"].as_array().cloned()).unwrap_or_default();
         for a in &self.armies {
             let i = a["i"].as_i64().unwrap_or(-1);
             let role = if i == me {
@@ -553,18 +555,32 @@ puis unités terre, air, mer, ing, bât, exp) :\n",
                 continue;
             }
             let home = a["home"].as_str().map(|h| format!(", base {h}")).unwrap_or_default();
+            if role == "ennemi" {
+                let Some(o) = observed.iter().find(|o| o["army"] == i) else {
+                    s.push_str(&format!("- {nick} ({role}, {kind}{home}) : rien d'observé pour l'instant\n"));
+                    continue;
+                };
+                s.push_str(&format!(
+                    "- {nick} ({role}, {kind}{home}) : ESTIMATION par observation (minimum connu) : \
+masse ≥ {}/s et énergie ≥ {}/s d'après ses bâtiments repérés ; terre {}, air {}, mer {}, ing {}, bât {}, exp {}{}\n",
+                    o["m_est"], o["e_est"], o["land"], o["air"], o["naval"], o["eng"], o["struct"], o["exp"],
+                    match ival(o, "killed") { 0 => String::new(), k => format!(" ; {k} unité(s) vue(s) détruite(s) depuis le relevé précédent") }
+                ));
+                let est = [ival(o, "m_est"), ival(o, "e_est"), ival(o, "land"), ival(o, "air"), ival(o, "naval"), ival(o, "eng"), ival(o, "struct"), ival(o, "exp")];
+                for n in 0..8 {
+                    theirs[n] += est[n];
+                }
+                continue;
+            }
             s.push_str(&format!(
                 "- {nick} ({role}, {kind}{home}) : masse {}/s (stock {}, {}%), énergie {}/s (stock {}%) ; \
 terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
                 a["m_in"], a["m_st"], ival(a, "m_pct"), a["e_in"], ival(a, "e_pct"),
                 a["land"], a["air"], a["naval"], a["eng"], a["struct"], a["exp"]
             ));
-            if role != "ennemi" {
-                alerts.extend(eco_alerts(nick, a));
-            }
-            let side = if role == "ennemi" { &mut theirs } else { &mut ours };
+            alerts.extend(eco_alerts(nick, a));
             for (n, (key, _)) in FIELDS.iter().enumerate() {
-                side[n] += a[*key].as_i64().unwrap_or(0);
+                ours[n] += a[*key].as_i64().unwrap_or(0);
             }
         }
         s.push_str(&totals_line(&FIELDS, &ours, &theirs));
@@ -578,14 +594,17 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
         s
     }
 
-    /// Ennemis vus par notre équipe (vue, radar, sonar), par zone et près de nos bases.
-    fn describe_intel(&self, me: i64, allies: &[i64]) -> String {
+    /// Relevé de renseignement de notre équipe (fourni par une IA de l'équipe).
+    fn team_intel(&self, me: i64, allies: &[i64]) -> Option<&Value> {
         let team: Vec<i64> = std::iter::once(me).chain(allies.iter().copied()).collect();
-        let Some(intel) = self
-            .intel
+        self.intel
             .iter()
             .find(|t| t["army"].as_i64().is_some_and(|a| team.contains(&a)))
-        else {
+    }
+
+    /// Ennemis vus par notre équipe (vue, radar, sonar), par zone et près de nos bases.
+    fn describe_intel(&self, me: i64, allies: &[i64]) -> String {
+        let Some(intel) = self.team_intel(me, allies) else {
             return String::new();
         };
         let nick_of = |i: i64| {
@@ -775,19 +794,23 @@ fn eco_alerts(nick: &str, a: &Value) -> Vec<String> {
 
 fn totals_line(fields: &[(&str, &str)], ours: &[i64], theirs: &[i64]) -> String {
     let mut parts = Vec::new();
-    for (n, (_, label)) in fields.iter().enumerate() {
+    for (n, (key, label)) in fields.iter().enumerate() {
         let (a, b) = (ours[n], theirs[n]);
-        let ratio = if b > 0 {
+        // Économie ennemie = minimum d'après les bâtiments vus : un rapport serait trompeur.
+        let eco = matches!(*key, "m_in" | "e_in");
+        let ratio = if eco {
+            " (eux : minimum observé)".to_string()
+        } else if b > 0 {
             format!(" (x{:.1})", a as f64 / b as f64)
         } else if a > 0 {
-            " (eux : aucun)".to_string()
+            " (eux : aucun repéré)".to_string()
         } else {
             String::new()
         };
         parts.push(format!("{label} {a} contre {b}{ratio}"));
     }
     format!(
-        "Totaux déjà calculés, nous (toi + alliés) contre ennemis, rapport entre parenthèses :\n{}\n",
+        "Totaux déjà calculés, nous (toi + alliés, chiffres exacts) contre ennemis (estimation par observation, souvent sous-estimée), rapport entre parenthèses :\n{}\n",
         parts.join(", ")
     )
 }
@@ -887,11 +910,12 @@ mod tests {
     use super::totals_line;
     #[test]
     fn totals() {
-        let f = [("m_in", "masse/s"), ("exp", "exp")];
-        let l = totals_line(&f, &[90, 0], &[45, 1]);
-        assert!(l.contains("masse/s 90 contre 45 (x2.0)"), "{l}");
+        let f = [("m_in", "masse/s"), ("land", "terre"), ("exp", "exp")];
+        let l = totals_line(&f, &[90, 12, 0], &[45, 6, 1]);
+        assert!(l.contains("masse/s 90 contre 45 (eux : minimum observé)"), "{l}");
+        assert!(l.contains("terre 12 contre 6 (x2.0)"), "{l}");
         assert!(l.contains("exp 0 contre 1"), "{l}");
-        let l = totals_line(&f, &[10, 2], &[0, 0]);
-        assert!(l.contains("masse/s 10 contre 0 (eux : aucun)"), "{l}");
+        let l = totals_line(&f, &[10, 2, 0], &[0, 0, 0]);
+        assert!(l.contains("terre 2 contre 0 (eux : aucun repéré)"), "{l}");
     }
 }
