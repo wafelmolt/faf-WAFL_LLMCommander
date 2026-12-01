@@ -66,6 +66,7 @@ function Brain:GetListOfUnits(c, b) return {1, 2, 3} end
 function Brain:GetEconomyRequested(r) return r == "MASS" and 1.0 or 50 end
 function Brain:GetEconomyStoredRatio(r) return r == "MASS" and (self.BrainType == "Human" and 0.92 or 0.3) or 0.05 end
 function Brain:GetArmyStartPos() return self.sx, self.sz end
+function Brain:GetArmyIndex() for i, b in ipairs(ArmyBrains) do if b == self then return i end end end
 local Blip = {}
 Blip.__index = Blip
 function Blip:IsSeenNow(a) return self.seen end
@@ -112,12 +113,34 @@ function EntityCategoryContains(c, u)
   return u.kind == k
 end
 ScenarioInfo = { size = {512, 512} }
+MODS = {}
+function GetGameTimeSeconds() return GetGameTick() / 10 end
+function GetSurfaceHeight(x, z) return 10 end
+function ForkThread(f, ...) end
+function WaitSeconds(s) end
+function Brain:TakeResource(k, n) local s = self.stock or 350; local t = math.min(s, n); self.stock = s - t; return t end
+function Brain:GiveResource(k, n) _event("don reçu par " .. self.Nickname .. " : " .. n .. " " .. k) end
+function Brain:GetArmyStat(name, d) return {Value = 4000} end
+function Brain:SendChatToAllies(fmt, args) _event("chat moteur : " .. string.format((string.gsub(string.gsub(fmt, "<LOC [^>]*>", ""), "%%d", "%%.0f")), args[1], args[2], args[3])) end
+-- faux DarkLegacyAI : PingOrder trace l'ordre ; DLAIBrain = vraies tables de phases
+-- (extrait) + notre hook, pour tester WAFL_SetPhase
+MODS["/mods/darklegacyai/lua/ai/dlaiattack.lua"] = { PingOrder = function(b, pos, kind)
+  _event(string.format("DLAI %s : %s vers (%.0f, %.0f)", b.Nickname, kind, pos[1], pos[3])); return true end }
+do
+  local src = "local tPhases = { TURTLE = { bDefenseCreep = true, fAttackRatio = 0.8 }, RUSH = { fAttackRatio = 0.35 } }\\n"
+    .. "local tPhasesEasy = tPhases\\nlocal tAdaptState = { [2] = { phase = 'RUSH', nextAt = 0 } }\\n"
+    .. _read("/mods/WAFL_LLMBridge/hook/mods/DarkLegacyAI/lua/AI/DLAIBrain.lua")
+  local m = setmetatable({}, {__index = _G})
+  assert(load(src, "DLAIBrain.lua", "t", m))()
+  MODS["/mods/darklegacyai/lua/ai/dlaibrain.lua"] = m
+  _G.DLAIState = m
+end
 ArmyBrains = {
   setmetatable({Nickname = "Wafèlmolt", BrainType = "Human", sx = 50, sz = 460}, Brain),
-  setmetatable({Nickname = "M28 Allié", BrainType = "AI", sx = 100, sz = 300}, Brain),
+  setmetatable({Nickname = "M28 Allié", BrainType = "AI", sx = 100, sz = 300, M28AI = true, DLAICfg = {}, M28PersNavy = true}, Brain),
   setmetatable({Nickname = "M28 Ennemi", BrainType = "AI", sx = 460, sz = 50}, Brain),
 }
-MODS = {}
+MODS = MODS or {}
 function import(p)
   p = string.lower(p)
   if MODS[p] then return MODS[p] end
@@ -135,6 +158,10 @@ function SimCallback(cb, sel)
   import("/mods/WAFL_LLMBridge/lua/sim/LLMSim.lua").OnCallback(cb.Args)
 end
 ''')
+def event(t):
+    print(f'  [jeu] {t}')
+g._event = event
+
 def aichat(sender, text):
     print(f'  [jeu] chat IA affiché : {sender} : {text}')
     ui.OnChat(sender, lua.table_from({'text': text, 'to': 'allies', 'aisender': sender}))
