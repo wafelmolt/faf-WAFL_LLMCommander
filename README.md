@@ -41,6 +41,11 @@ cette version, elle ne commande pas encore ses unités.
    - Clé : lue dans `--api-key-env` (défaut `OPENAI_API_KEY` / `ANTHROPIC_API_KEY`),
      facultative pour un serveur local. `--effort` n'est envoyé que s'il est donné
      (`reasoning_effort` côté OpenAI).
+   - OpenRouter (gratuit) : `--base-url https://openrouter.ai/api/v1 --api-key-env OPENROUTER_API_KEY
+     --model particle-ai/particle-1:free` (meilleur du banc du 01/12 : premier mot 0,3 s, faits justes).
+     Pour un modèle qui raisonne (Nemotron, ERNIE), ajouter
+     `--extra-body '{"reasoning":{"enabled":false}}'`, sinon il peut tout dépenser en réflexion
+     et répondre vide.
    - Options : `--logs`, `--mods` si les chemins par défaut ne sont pas les bons, `--all-chat`.
 3. Dans le chat de la partie : `ia ping`, puis `ia <message>` (ou le pseudo de l'IA).
 

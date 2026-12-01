@@ -69,6 +69,9 @@ pub struct Provider {
     pub model: String,
     /// Niveau d'effort / de raisonnement, envoyé seulement s'il est défini.
     pub effort: Option<String>,
+    /// Champs JSON ajoutés tels quels au corps de la requête (options propres à un
+    /// serveur, ex. OpenRouter : `{"reasoning": {"enabled": false}}`).
+    pub extra_body: Option<Value>,
 }
 
 impl Provider {
@@ -81,6 +84,16 @@ impl Provider {
     }
 
     fn body(&self, system: &str, user: &str) -> Value {
+        let mut b = self.base_body(system, user);
+        if let (Some(Value::Object(extra)), Value::Object(obj)) = (&self.extra_body, &mut b) {
+            for (k, v) in extra {
+                obj.insert(k.clone(), v.clone());
+            }
+        }
+        b
+    }
+
+    fn base_body(&self, system: &str, user: &str) -> Value {
         match self.kind {
             Kind::OpenAi => {
                 let mut b = json!({
@@ -271,6 +284,7 @@ mod tests {
             api_key: String::new(),
             model: "m".into(),
             effort: None,
+            extra_body: None,
         }
     }
 
@@ -298,6 +312,16 @@ mod tests {
         let b = p.body("sys", "u");
         assert_eq!(b["messages"][0]["role"], "system");
         assert!(b.get("reasoning_effort").is_none());
+    }
+
+    #[test]
+    fn extra_body_merged() {
+        let mut p = provider(Kind::OpenAi);
+        p.extra_body = Some(serde_json::from_str(r#"{"reasoning":{"enabled":false},"max_tokens":300}"#).unwrap());
+        let b = p.body("sys", "u");
+        assert_eq!(b["reasoning"]["enabled"], false);
+        assert_eq!(b["max_tokens"], 300);
+        assert_eq!(b["model"], "m");
     }
 
     #[test]

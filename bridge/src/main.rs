@@ -69,6 +69,9 @@ const USAGE: &str = "wafl-llm-bridge [options]
                          (défaut : OPENAI_API_KEY ou ANTHROPIC_API_KEY ; facultative en local)
   --effort NIVEAU        effort de raisonnement, envoyé seulement s'il est donné
                          (openai : reasoning_effort ; anthropic : défaut low)
+  --extra-body JSON      champs ajoutés au corps de la requête, pour les options propres
+                         à un serveur. OpenRouter, modèles qui raisonnent :
+                         --extra-body '{\"reasoning\":{\"enabled\":false}}'
   --logs DOSSIER         dossier des logs FAF (défaut : ~/.faforever/logs)
   --mods DOSSIER         dossier des mods FA (défaut : ~/My Games/.../mods)
   --all-chat             répondre à tous les messages des alliés humains
@@ -89,6 +92,7 @@ fn parse_args() -> Result<Config, String> {
     };
     let mut kind = llm::Kind::OpenAi;
     let (mut base_url, mut model, mut key_env, mut effort) = (None, None, None, None);
+    let mut extra_body: Option<Value> = None;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         let mut val = || args.next().ok_or(format!("{a} attend une valeur"));
@@ -113,6 +117,13 @@ fn parse_args() -> Result<Config, String> {
             "--model" => model = Some(val()?),
             "--api-key-env" => key_env = Some(val()?),
             "--effort" => effort = Some(val()?),
+            "--extra-body" => {
+                let v: Value = serde_json::from_str(&val()?).map_err(|e| format!("--extra-body : JSON invalide ({e})"))?;
+                if !v.is_object() {
+                    return Err("--extra-body attend un objet JSON {...}".into());
+                }
+                extra_body = Some(v);
+            }
             "--logs" => c.logs = PathBuf::from(val()?),
             "--mods" => c.mods = PathBuf::from(val()?),
             "--all-chat" => c.all_chat = true,
@@ -137,7 +148,7 @@ fn parse_args() -> Result<Config, String> {
         if api_key.is_empty() && !local {
             return Err(format!("mode llm : la variable {key_env} est vide (clé API)"));
         }
-        c.llm = Some(llm::Provider { kind, base_url, api_key, model, effort });
+        c.llm = Some(llm::Provider { kind, base_url, api_key, model, effort, extra_body });
     }
     Ok(c)
 }
@@ -493,6 +504,10 @@ impl Bridge {
                     "[llm] fini ({stop}) : premier texte {} ms, total {total_ms} ms",
                     first_ms.map_or("-".into(), |m| m.to_string())
                 );
+                if first_ms.is_none() && (stop == "length" || stop == "max_tokens") {
+                    eprintln!("[llm] ⚠ réponse vide : le modèle a tout dépensé en réflexion. Désactive le raisonnement \
+                               (OpenRouter : --extra-body '{{\"reasoning\":{{\"enabled\":false}}}}').");
+                }
                 if llm::is_refusal(&stop) {
                     self.say(army, "(je ne peux pas répondre à ça)", None);
                 }
