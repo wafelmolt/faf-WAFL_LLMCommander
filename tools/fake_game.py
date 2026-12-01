@@ -64,7 +64,7 @@ function Brain:GetEconomyIncome(r) return r == "MASS" and 4.2 or 61 end
 function Brain:GetEconomyStored(r) return 350 end
 function Brain:GetListOfUnits(c, b) return {1, 2, 3} end
 ArmyBrains = {
-  setmetatable({Nickname = "Thibaud", BrainType = "Human"}, Brain),
+  setmetatable({Nickname = "Wafèlmolt", BrainType = "Human"}, Brain),
   setmetatable({Nickname = "M28 Allié", BrainType = "AI"}, Brain),
   setmetatable({Nickname = "M28 Ennemi", BrainType = "AI"}, Brain),
 }
@@ -113,7 +113,7 @@ while time.time() - start < deadline:
     tick[0] += 1
     t = time.time() - start
     if i < len(messages) and t >= next_msg:
-        chat('Thibaud', messages[i]); i += 1; next_msg = t + 2.0
+        chat('Wafèlmolt', messages[i]); i += 1; next_msg = t + 2.0
     # une itération de la boucle de l'UI toutes les 0,5 s
     if tick[0] % 5 == 0:
         ui.PollOnce()

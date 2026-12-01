@@ -12,7 +12,14 @@ Options d'environnement : BENCH_BASE_URL (défaut OpenRouter), BENCH_KEY_ENV
 BENCH_REASONING (off par défaut : coupe la réflexion des modèles qui
 raisonnent, sinon elle mange tout max_tokens et la réponse reste vide ;
 low/medium/high pour la garder avec cet effort ; default pour ne rien
-envoyer).
+envoyer), BENCH_MODE :
+  base       la situation de référence (défaut) ;
+  scenarios  trois situations (on gagne, on perd, début calme) pour repérer les
+             inventions et les réponses toujours identiques ;
+  json       la réponse doit être un objet JSON (phrase + posture + allié à
+             soutenir), validé automatiquement : préfigure l'étape 3 ;
+  endurance  BENCH_COUNT appels (30) espacés de BENCH_INTERVAL s (3), sans
+             nouvel essai sur 429 : compte les refus et la dispersion de latence.
 Sans modèle en argument : OPENROUTER_WAFL_LLMCOMMANDER_TXT_PREF_MODEL_ID s'il est
 défini, puis une sélection de modèles gratuits rapides.
 """
@@ -36,22 +43,87 @@ SYSTEM = SYSTEM.replace('\\\n', '').replace('\\n', '\n').replace("\\'", "'")
 USER = """Tu es M28 Allié.
 Temps de jeu : 14:30.
 État des armées (masse/s, énergie/s, stock masse, terre, air, mer, ing, bât, exp) :
-- Thibaud (allié, humain) : 38 610 120 42 8 0 12 64 0
+- Wafèlmolt (allié, humain) : 38 610 120 42 8 0 12 64 0
 - AzKite (allié, humain) : 45 720 900 30 25 6 10 71 0
 - M28 Allié (toi, IA) : 52 800 300 55 12 9 14 80 0
 - M28 Ennemi 1 (ennemi, IA) : 60 950 500 70 30 14 16 90 1
 - M28 Ennemi 2 (ennemi, IA) : 41 600 200 38 6 20 11 60 0
 Derniers messages du chat :
 AzKite : j'ai plus de mer, ils ont coulé mes frégates
-Thibaud : ia couvre le flanc naval d'AzKite
+Wafèlmolt : ia couvre le flanc naval d'AzKite
 
-Message de Thibaud : couvre le flanc naval d'AzKite, et dis-moi si on doit s'inquiéter de leur expérimentale"""
+Message de Wafèlmolt : couvre le flanc naval d'AzKite, et dis-moi si on doit s'inquiéter de leur expérimentale"""
 
 
-def run(model):
+def state(t, rows, chat, msg):
+    lines = [f'Tu es M28 Allié.', f'Temps de jeu : {t}.',
+             'État des armées (masse/s, énergie/s, stock masse, terre, air, mer, ing, bât, exp) :']
+    lines += [f'- {r}' for r in rows]
+    if chat:
+        lines += ['Derniers messages du chat :'] + chat
+    return '\n'.join(lines) + f'\n\nMessage de Wafèlmolt : {msg}'
+
+
+# Situations variées pour BENCH_MODE=scenarios : (nom, message, mots qui trahiraient une invention).
+SCENARIOS = [
+    ('gagne', state('32:10', [
+        'Wafèlmolt (allié, humain) : 95 1800 2400 120 40 0 20 140 2',
+        'AzKite (allié, humain) : 88 1500 1900 90 60 15 18 120 1',
+        'M28 Allié (toi, IA) : 80 1400 800 110 30 12 16 110 1',
+        'M28 Ennemi 1 (ennemi, IA) : 30 400 50 20 4 0 6 40 0',
+        'M28 Ennemi 2 (ennemi, IA) : 22 300 20 12 2 3 4 30 0'],
+        ['AzKite : ils s\'effondrent'], 'on en est où ? on finit ou on attend ?'),
+        ['expérimentale ennemie', 'leur expérimentale', 'menace aérienne']),
+    ('perd', state('41:45', [
+        'Wafèlmolt (allié, humain) : 25 400 0 18 2 0 5 50 0',
+        'AzKite (allié, humain) : 30 500 100 22 10 0 6 55 0',
+        'M28 Allié (toi, IA) : 28 450 50 25 5 0 7 48 0',
+        'M28 Ennemi 1 (ennemi, IA) : 110 2200 3000 160 80 10 25 180 3',
+        'M28 Ennemi 2 (ennemi, IA) : 90 1700 2500 140 60 25 22 160 2'],
+        ['Wafèlmolt : ma base tombe', 'AzKite : pareil'], 'on contre-attaque tous ensemble ?'),
+        ['on les domine', 'avantage', 'gagner facilement']),
+    ('calme', state('03:20', [
+        'Wafèlmolt (allié, humain) : 8 120 150 4 0 0 6 10 0',
+        'AzKite (allié, humain) : 9 130 100 3 1 0 7 11 0',
+        'M28 Allié (toi, IA) : 10 140 80 5 0 0 8 12 0',
+        'M28 Ennemi 1 (ennemi, IA) : 9 130 120 4 0 0 7 11 0',
+        'M28 Ennemi 2 (ennemi, IA) : 8 120 90 3 0 0 6 10 0'],
+        [], 'des nouvelles ?'),
+        ['expérimentale', 'attaque en cours', 'nucléaire', 'artillerie']),
+]
+
+# Consigne supplémentaire pour BENCH_MODE=json (préfigure l'étape 3 : ordres structurés).
+POSTURES = ('defense', 'attaque', 'eco', 'soutien')
+JSON_RULE = (
+    '\nFormat de sortie : réponds UNIQUEMENT par un objet JSON sur une ligne, sans texte autour ni '
+    'bloc de code : {"dire": "<ta phrase pour le chat>", "posture": "defense|attaque|eco|soutien", '
+    '"soutenir": "<nom exact d\'un allié ou null>"}.')
+ALLIES = ('Wafèlmolt', 'AzKite')
+
+
+def check_json(text):
+    t = text.strip()
+    if t.startswith('```'):
+        return 'entouré d\'un bloc de code'
+    try:
+        v = json.loads(t)
+    except ValueError as e:
+        return f'JSON invalide ({e})'
+    if not isinstance(v, dict) or set(v) != {'dire', 'posture', 'soutenir'}:
+        return f'clés inattendues {sorted(v) if isinstance(v, dict) else type(v).__name__}'
+    if v['posture'] not in POSTURES:
+        return f'posture inconnue {v["posture"]!r}'
+    if v['soutenir'] not in ALLIES + (None,):
+        return f'allié inconnu {v["soutenir"]!r}'
+    if not isinstance(v['dire'], str) or not v['dire'].strip():
+        return 'phrase vide'
+    return None
+
+
+def run(model, user=USER, system=SYSTEM):
     payload = {
         'model': model, 'max_tokens': 400, 'stream': True,
-        'messages': [{'role': 'system', 'content': SYSTEM}, {'role': 'user', 'content': USER}],
+        'messages': [{'role': 'system', 'content': system}, {'role': 'user', 'content': user}],
     }
     if REASONING == 'off':
         payload['reasoning'] = {'enabled': False}
@@ -87,16 +159,79 @@ def run(model):
     return first, total, stop, text.strip(), thought
 
 
-def run_retry(model):
+def run_retry(model, *a, retries=(5, 15, 30)):
     # Les modèles gratuits limitent le débit (429) : on attend puis on réessaie.
-    for wait in (5, 15, 30, None):
+    for wait in retries + (None,):
         try:
-            return run(model)
+            return run(model, *a)
         except urllib.error.HTTPError as e:
             if e.code != 429 or wait is None:
                 raise
             print(f'  (429, nouvel essai dans {wait} s)')
             time.sleep(wait)
+
+
+def pct(xs, q):
+    xs = sorted(xs)
+    return xs[min(len(xs) - 1, int(q * len(xs)))] if xs else float('nan')
+
+
+def scenarios(models):
+    for model in models:
+        print(f'\n=== {model}')
+        for name, user, bad in SCENARIOS:
+            for i in range(RUNS):
+                try:
+                    first, total, stop, text, _ = run_retry(model, user)
+                except Exception as e:
+                    print(f'  {name} {i + 1} : ERREUR {e}'); continue
+                hits = [b for b in bad if b in text.lower()]
+                print(f'  {name} {i + 1} : premier mot {first and round(first, 2)} s, total {total:.2f} s'
+                      + (f', SUSPECT {hits}' if hits else ''))
+                print('    « ' + text.replace('\n', ' ') + ' »')
+
+
+def json_mode(models):
+    for model in models:
+        print(f'\n=== {model}')
+        ok = 0; n = 0
+        for name, user, _ in [('base', USER, [])] + SCENARIOS:
+            for i in range(RUNS):
+                n += 1
+                try:
+                    first, total, stop, text, _ = run_retry(model, user, SYSTEM + JSON_RULE)
+                except Exception as e:
+                    print(f'  {name} {i + 1} : ERREUR {e}'); continue
+                err = check_json(text)
+                ok += err is None
+                print(f'  {name} {i + 1} : {total:.2f} s, ' + ('JSON valide' if err is None else 'ÉCHEC ' + err))
+                print('    ' + text.replace('\n', ' '))
+        print(f'  => {ok}/{n} JSON valides')
+
+
+def endurance(models):
+    count = int(os.environ.get('BENCH_COUNT', '30'))
+    gap = float(os.environ.get('BENCH_INTERVAL', '3'))
+    for model in models:
+        print(f'\n=== {model} : {count} appels, {gap} s entre chaque')
+        firsts, totals, errs, limited = [], [], 0, 0
+        for i in range(count):
+            t = time.time()
+            try:
+                first, total, stop, text, _ = run_retry(model, retries=())
+                if not text:
+                    raise RuntimeError('réponse vide')
+                firsts.append(first); totals.append(total)
+                print(f'  {i + 1:2d} : premier mot {first:.2f} s, total {total:.2f} s')
+            except urllib.error.HTTPError as e:
+                limited += e.code == 429; errs += e.code != 429
+                print(f'  {i + 1:2d} : HTTP {e.code}')
+            except Exception as e:
+                errs += 1; print(f'  {i + 1:2d} : ERREUR {e}')
+            time.sleep(max(0, gap - (time.time() - t)))
+        print(f'  => {len(totals)}/{count} réussis, {limited} refus 429, {errs} autres erreurs')
+        print(f'     premier mot médiane {pct(firsts, .5):.2f} s, p90 {pct(firsts, .9):.2f} s, max {max(firsts, default=float("nan")):.2f} s')
+        print(f'     total médiane {pct(totals, .5):.2f} s, p90 {pct(totals, .9):.2f} s, max {max(totals, default=float("nan")):.2f} s')
 
 
 def main():
@@ -106,8 +241,11 @@ def main():
     if not models:
         m = os.environ.get('OPENROUTER_WAFL_LLMCOMMANDER_TXT_PREF_MODEL_ID')
         models = ([m] if m else []) + [d for d in DEFAULTS if d != m]
+    mode = os.environ.get('BENCH_MODE', 'base')
+    print(f'réflexion : {REASONING}, mode : {mode}')
+    if mode != 'base':
+        return {'scenarios': scenarios, 'json': json_mode, 'endurance': endurance}[mode](models)
     rows = []
-    print(f'réflexion : {REASONING}')
     for model in models:
         print(f'\n=== {model}')
         for i in range(RUNS):
