@@ -685,6 +685,19 @@ puis unités terre, air, mer, ing, bât, exp) :\n",
         let mut alerts = Vec::new();
         // Ce que notre équipe sait de l'ennemi : seulement l'observation, jamais l'état réel.
         let observed = self.team_intel(me, &allies).and_then(|t| t["enemies"].as_array().cloned()).unwrap_or_default();
+        // Calibrage : rapport production réelle / production des plans pour NOTRE camp
+        // (mêmes mods, recherche et améliorations), appliqué aux bâtiments ennemis vus.
+        let team: Vec<&Value> = self
+            .armies
+            .iter()
+            .filter(|a| a["dead"] != true && a["i"].as_i64().is_some_and(|i| i == me || allies.contains(&i)))
+            .collect();
+        let calib = |real: &str, bp: &str| {
+            let r: i64 = team.iter().map(|a| ival(a, real)).sum();
+            let t: i64 = team.iter().map(|a| ival(a, bp)).sum();
+            if t >= 10 { (r as f64 / t as f64).clamp(1.0, 50.0) } else { 1.0 }
+        };
+        let (cm, ce) = (calib("m_in", "m_bp"), calib("e_in", "e_bp"));
         for a in &self.armies {
             let i = a["i"].as_i64().unwrap_or(-1);
             let role = if i == me {
@@ -706,13 +719,15 @@ puis unités terre, air, mer, ing, bât, exp) :\n",
                     s.push_str(&format!("- {nick} ({role}, {kind}{home}) : rien d'observé pour l'instant\n"));
                     continue;
                 };
+                let m_est = (ival(o, "m_est") as f64 * cm).round() as i64;
+                let e_est = (ival(o, "e_est") as f64 * ce).round() as i64;
                 s.push_str(&format!(
-                    "- {nick} ({role}, {kind}{home}) : ESTIMATION par observation (minimum connu) : \
-masse ≥ {}/s et énergie ≥ {}/s d'après ses bâtiments repérés ; terre {}, air {}, mer {}, ing {}, bât {}, exp {}{}\n",
-                    o["m_est"], o["e_est"], o["land"], o["air"], o["naval"], o["eng"], o["struct"], o["exp"],
+                    "- {nick} ({role}, {kind}{home}) : VU PAR NOTRE ÉQUIPE (minimum, le réel est sans doute bien plus grand) : \
+masse ≥ {m_est}/s et énergie ≥ {e_est}/s d'après {} bâtiment(s) repéré(s) ; au moins terre {}, air {}, mer {}, ing {}, exp {}{}\n",
+                    o["struct"], o["land"], o["air"], o["naval"], o["eng"], o["exp"],
                     match ival(o, "killed") { 0 => String::new(), k => format!(" ; {k} unité(s) vue(s) détruite(s) depuis le relevé précédent") }
                 ));
-                let est = [ival(o, "m_est"), ival(o, "e_est"), ival(o, "land"), ival(o, "air"), ival(o, "naval"), ival(o, "eng"), ival(o, "struct"), ival(o, "exp")];
+                let est = [m_est, e_est, ival(o, "land"), ival(o, "air"), ival(o, "naval"), ival(o, "eng"), ival(o, "struct"), ival(o, "exp")];
                 for n in 0..8 {
                     theirs[n] += est[n];
                 }
@@ -1200,24 +1215,15 @@ fn mask_numbers(text: &str) -> String {
 }
 
 fn totals_line(fields: &[(&str, &str)], ours: &[i64], theirs: &[i64]) -> String {
-    let mut parts = Vec::new();
-    for (n, (key, label)) in fields.iter().enumerate() {
-        let (a, b) = (ours[n], theirs[n]);
-        // Économie ennemie = minimum d'après les bâtiments vus : un rapport serait trompeur.
-        let eco = matches!(*key, "m_in" | "e_in");
-        let ratio = if eco {
-            " (eux : minimum observé)".to_string()
-        } else if b > 0 {
-            format!(" (x{:.1})", a as f64 / b as f64)
-        } else if a > 0 {
-            " (eux : aucun repéré)".to_string()
-        } else {
-            String::new()
-        };
-        parts.push(format!("{label} {a} contre {b}{ratio}"));
-    }
+    // Côté ennemi, seulement ce qui a été vu : aucun rapport de force calculé, il serait trompeur.
+    let parts: Vec<String> = fields
+        .iter()
+        .enumerate()
+        .map(|(n, (_, label))| format!("{label} {} contre ≥ {}", ours[n], theirs[n]))
+        .collect();
     format!(
-        "Totaux déjà calculés, nous (toi + alliés, chiffres exacts) contre ennemis (estimation par observation, souvent sous-estimée), rapport entre parenthèses :\n{}\n",
+        "Totaux, nous (toi + alliés, chiffres exacts) contre ennemis (seulement ce que nous avons vu : un minimum, \
+jamais une preuve de supériorité) :\n{}\n",
         parts.join(", ")
     )
 }
@@ -1336,10 +1342,8 @@ mod tests {
     fn totals() {
         let f = [("m_in", "masse/s"), ("land", "terre"), ("exp", "exp")];
         let l = totals_line(&f, &[90, 12, 0], &[45, 6, 1]);
-        assert!(l.contains("masse/s 90 contre 45 (eux : minimum observé)"), "{l}");
-        assert!(l.contains("terre 12 contre 6 (x2.0)"), "{l}");
-        assert!(l.contains("exp 0 contre 1"), "{l}");
-        let l = totals_line(&f, &[10, 2, 0], &[0, 0, 0]);
-        assert!(l.contains("terre 2 contre 0 (eux : aucun repéré)"), "{l}");
+        assert!(l.contains("masse/s 90 contre ≥ 45"), "{l}");
+        assert!(l.contains("terre 12 contre ≥ 6,"), "{l}");
+        assert!(!l.contains("(x"), "{l}");
     }
 }
