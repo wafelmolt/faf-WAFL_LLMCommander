@@ -14,7 +14,7 @@ cette version, elle ne commande pas encore ses unités.
   `ui_hello`, `sim_hello`, `chat`, `state` (toutes les 15 s), `sent`, `ack`, `pong`,
   `poll` (diagnostic toutes les 15 s), `master`, `ignored`, `err`.
 - **Pont → jeu** : le pont écrit `inbox/bNNNNNN.lua` (`Batch = { seq, actions = {...} }`).
-  L'UI vérifie toutes les 0,5 s si `b<next>.lua` existe (`DiskGetFileInfo`), le lit
+  L'UI liste l'inbox toutes les 0,5 s (`DiskFindFiles` : `DiskGetFileInfo` ne voit pas les fichiers créés après le lancement), lit `b<next>.lua`
   (`doscript`) et l'envoie par `SimCallback{Func='WAFL_LLM'}`. Il arrive donc chez tous
   les joueurs au même tick, sans désynchro.
 - **Actions** : `say` (l'IA parle via `SimSyncUtils.SyncAIChat`), `ping`, `state`.

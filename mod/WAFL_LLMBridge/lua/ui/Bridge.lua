@@ -71,16 +71,45 @@ local function SanitizeActions(actions)
     return out
 end
 
+local ReadFails = 0
+local MAX_READ_TRIES = 3
+
+local function BaseName(f)
+    local b = string.gsub(f, '^.*[/\\]', '')
+    return string.lower(b)
+end
+
+--- Cherche b<seq>.lua dans la liste du repertoire. DiskGetFileInfo ne voit pas
+--- les fichiers crees apres le lancement, mais DiskFindFiles si (test du 01/12).
+local function FindBatch(seq)
+    local want = string.format('b%06d.lua', seq)
+    local files = DiskFindFiles(INBOX, '*.lua') or {}
+    for _, f in ipairs(files) do
+        if BaseName(f) == want then
+            if string.find(f, '/', 1, true) then return f end
+            return INBOX .. f
+        end
+    end
+    return nil
+end
+
 local function Poll()
-    local path = InboxPath(NextSeq)
-    if not DiskGetFileInfo(path) then return end
+    local path = FindBatch(NextSeq)
+    if not path then return end
     local batch, err = ReadBatch(path)
     local seq = NextSeq
-    NextSeq = NextSeq + 1
     if not batch then
-        Json.Emit('bad_batch', { seq = seq, err = err })
+        -- fichier peut-etre en cours d'ecriture : on reessaie avant d'abandonner
+        ReadFails = ReadFails + 1
+        Json.Emit('read_err', { seq = seq, err = err, path = path, try = ReadFails })
+        if ReadFails < MAX_READ_TRIES then return end
+        ReadFails = 0
+        NextSeq = NextSeq + 1
+        Json.Emit('bad_batch', { seq = seq, err = err, path = path })
         return
     end
+    ReadFails = 0
+    NextSeq = NextSeq + 1
     SimCallback({ Func = 'WAFL_LLM', Args = { seq = seq, actions = SanitizeActions(batch.actions) } }, false)
     Json.Emit('sent', { seq = seq, tick = GameTick(), next = NextSeq })
 end
@@ -90,7 +119,10 @@ function PollOnce() return Poll() end
 
 local function Diag()
     local files = DiskFindFiles(INBOX, '*.lua') or {}
-    Json.Emit('poll', { next = NextSeq, files = table.getn(files), tick = GameTick() })
+    local names = {}
+    for i = 1, math.min(table.getn(files), 5) do table.insert(names, tostring(files[i])) end
+    Json.Emit('poll', { next = NextSeq, files = table.getn(files), list = table.concat(names, ' '),
+        found = FindBatch(NextSeq) or '', tick = GameTick() })
 end
 
 local function Run()
