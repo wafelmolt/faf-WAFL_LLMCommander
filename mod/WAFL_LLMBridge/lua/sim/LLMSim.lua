@@ -67,7 +67,7 @@ local function Kind(unit)
     return nil
 end
 
-local LastIntel = {}   -- army -> { zone -> unites mobiles vues }, pour la tendance
+local LastIntel = {}   -- army -> derniers releves { zone -> unites mobiles }, pour la tendance
 local Known = {}       -- army -> { entityId -> fiche d'une unite ennemie deja reperee }
 local LOST_MOBILE = 1800   -- ticks (3 min) sans revoir une unite mobile : on l'oublie
 local CHECK_RADIUS = 40    -- une unite alliee a moins de 40 de l'epave : sa destruction est vue
@@ -162,15 +162,31 @@ local function UpdateKnown(i, brain, visibleUnits, now, prevTick)
 end
 local LastScanTick = {} -- army -> tick du releve precedent
 local Centroid = {}     -- army -> { zone -> {x, z} } des ennemis mobiles vus (cible d'une frappe)
-local LastNear = {}    -- army -> { base -> unites mobiles ennemies pres de la base }
+local LastNear = {}    -- army -> derniers releves { base -> unites mobiles ennemies pres de la base }
 
 --- Ce que l'equipe de l'IA `i` voit de l'ennemi, par zone, et pres de chaque base alliee.
+local RECENT = 300      -- ticks (30 s) : une unite mobile compte dans sa zone si vue depuis moins longtemps
+local TREND_SCANS = 3   -- tendance calculee sur 3 releves (15 s), pour lisser le scintillement de la vision
+
+--- Ce que l'equipe de l'IA `i` sait de l'ennemi, par zone, et pres de chaque base alliee.
+--- On part de la comptabilite des unites reperees (derniere position connue) plutot que
+--- de la seule vue instantanee : un eclaireur qui passe ne fait plus varier les zones de 40 unites.
 local function TeamIntel(i, brain)
     local w, h = MapSize()
     local center = { w / 2, 0, h / 2 }
     local radius = math.sqrt(w * w + h * h) / 2 + 10
     local units = brain:GetUnitsAroundPoint(categories.ALLUNITS - categories.WALL, center, radius, 'Enemy') or {}
-    local zones, order = {}, {}
+    local visible = {}
+    local scanned = 0
+    for _, u in ipairs(units) do
+        if scanned >= MAX_SCAN then break end
+        scanned = scanned + 1
+        if not u.Dead and Visible(u, i) then table.insert(visible, u) end
+    end
+    local now = GetGameTick()
+    local seen = UpdateKnown(i, brain, visible, now, LastScanTick[i] or 0)
+    LastScanTick[i] = now
+
     local bases = {}
     for j, other in ipairs(ArmyBrains) do
         if (j == i or IsAlly(i, j)) and not ArmyIsCivilian(j) and not other:IsDefeated() then
@@ -179,69 +195,65 @@ local function TeamIntel(i, brain)
         end
     end
     local near2 = (math.max(w, h) * NEAR_BASE) ^ 2
-    local scanned = 0
-    local visible = {}
-    for _, u in ipairs(units) do
-        if scanned >= MAX_SCAN then break end
-        scanned = scanned + 1
-        if not u.Dead and Visible(u, i) then
-            table.insert(visible, u)
-            local kind = Kind(u)
-            if kind then
-                local pos = u:GetPosition()
-                local zn = ZoneOf(pos[1], pos[3])
-                local zt = zones[zn]
-                if not zt then
-                    zt = { z = zn, land = 0, air = 0, naval = 0, eng = 0, struct = 0, exp = 0, mob = 0 }
-                    zones[zn] = zt
-                    table.insert(order, zn)
-                end
-                zt[kind] = zt[kind] + 1
-                if kind ~= 'struct' then
-                    zt.mob = zt.mob + 1
-                    zt.sx = (zt.sx or 0) + pos[1]
-                    zt.sz = (zt.sz or 0) + pos[3]
-                    for _, b in ipairs(bases) do
-                        local dx, dz = pos[1] - b.x, pos[3] - b.z
-                        if dx * dx + dz * dz <= near2 then b.n = b.n + 1 end
-                    end
+    local zones, order = {}, {}
+    for _, f in pairs(Known[i] or {}) do
+        local kind = f.kind
+        local recent = kind == 'struct' or (now - f.seen <= RECENT)
+        if kind and f.pos and recent then
+            local pos = f.pos
+            local zn = ZoneOf(pos[1], pos[3])
+            local zt = zones[zn]
+            if not zt then
+                zt = { z = zn, land = 0, air = 0, naval = 0, eng = 0, struct = 0, exp = 0, mob = 0, sx = 0, sz = 0 }
+                zones[zn] = zt
+                table.insert(order, zn)
+            end
+            zt[kind] = zt[kind] + 1
+            if kind ~= 'struct' then
+                zt.mob = zt.mob + 1
+                zt.sx = zt.sx + pos[1]
+                zt.sz = zt.sz + pos[3]
+                for _, b in ipairs(bases) do
+                    local dx, dz = pos[1] - b.x, pos[3] - b.z
+                    if dx * dx + dz * dz <= near2 then b.n = b.n + 1 end
                 end
             end
         end
     end
     table.sort(order)
-    local prev = LastIntel[i] or {}
+    local hist = LastIntel[i] or {}
+    local prev = hist[1] or {}            -- releve d'il y a TREND_SCANS releves
     local cur = {}
     local out = {}
     Centroid[i] = {}
     for _, zn in ipairs(order) do
         local zt = zones[zn]
-        if zt.mob > 0 then
-            Centroid[i][zn] = { zt.sx / zt.mob, zt.sz / zt.mob }
-        end
+        if zt.mob > 0 then Centroid[i][zn] = { zt.sx / zt.mob, zt.sz / zt.mob } end
         zt.sx = nil
         zt.sz = nil
         cur[zn] = zt.mob
         zt.d = zt.mob - (prev[zn] or 0)
         table.insert(out, zt)
     end
-    -- zones videes depuis le dernier resume : l'ennemi en est parti (ou n'y est plus vu)
     for zn, n in pairs(prev) do
         if not cur[zn] and n > 0 then
             table.insert(out, { z = zn, land = 0, air = 0, naval = 0, eng = 0, struct = 0, exp = 0, mob = 0, d = -n })
         end
     end
-    LastIntel[i] = cur
-    local prevNear = LastNear[i] or {}
+    table.insert(hist, cur)
+    while table.getn(hist) > TREND_SCANS do table.remove(hist, 1) end
+    LastIntel[i] = hist
+    local nhist = LastNear[i] or {}
+    local prevNear = nhist[1] or {}
+    local curNear = {}
     local near = {}
-    LastNear[i] = {}
     for _, b in ipairs(bases) do
-        LastNear[i][b.army] = b.n
+        curNear[b.army] = b.n
         table.insert(near, { army = b.army, zone = ZoneOf(b.x, b.z), n = b.n, d = b.n - (prevNear[b.army] or 0) })
     end
-    local now = GetGameTick()
-    local seen = UpdateKnown(i, brain, visible, now, LastScanTick[i] or 0)
-    LastScanTick[i] = now
+    table.insert(nhist, curNear)
+    while table.getn(nhist) > TREND_SCANS do table.remove(nhist, 1) end
+    LastNear[i] = nhist
     local lv = {}
     if LeverState then lv = LeverState(i) end
     return { army = i, zones = out, near = near, enemies = seen, levers = lv }
@@ -424,6 +436,59 @@ local function ArmyIndexOf(brain)
     return nil
 end
 
+--------------------------------------------------------------------------------
+-- Signaux et marqueurs sur la carte, au nom de l'IA : visibles par ses allies
+-- seulement, comme les signaux d'un joueur. Les humains voient ou l'IA agit et de
+-- quelle zone elle parle sans lire le chat.
+--------------------------------------------------------------------------------
+local PING_GAP = 4            -- s mini entre deux signaux d'une meme IA (M28 se plaint des rafales)
+local MARK_SECONDS = 30       -- duree d'un marqueur texte
+local MARK_MAX = 40           -- caracteres d'un marqueur
+local LastPing = {}           -- army -> secondes de jeu du dernier signal
+local LastMark = {}           -- 'army:zone' -> secondes de jeu
+
+-- Donnees d'un marqueur texte, comme M28Chat.SendMessagePing (DLAI v29).
+local MARKER = { Type = 'Marker', Lifetime = 5, Ring = '/game/marker/ring_yellow02-blur.dds',
+    ArrowColor = 'yellow', Sound = 'UI_Main_IG_Click', Marker = true, Color = 'fffafa00' }
+
+local function SpawnPing(i, kind, x, z, name, seconds)
+    local pos = { x, GetSurfaceHeight(x, z), z }
+    local now = GetGameTimeSeconds()
+    if kind ~= 'marker' then
+        -- signal Alerte / Deplacement / Attaque : fonction d'IA standard de FAF
+        if now - (LastPing[i] or -1000) < PING_GAP then return false end
+        local Sorian = TryImport('/lua/AI/sorianutilities.lua')
+        if not Sorian or not Sorian.AISendPing then return false end
+        local ok = pcall(Sorian.AISendPing, pos, kind, i)
+        if ok then LastPing[i] = now end
+        return ok
+    end
+    local SimPing = TryImport('/lua/SimPing.lua')
+    if not SimPing or not SimPing.SpawnPing then return false end
+    -- jamais « engi » ni « smd » dans un marqueur : M28 les lit comme des demandes
+    local text = string.gsub(name or '', '[Ee][Nn][Gg][Ii]', 'ing')
+    text = string.gsub(text, '[Ss][Mm][Dd]', 'anti-nuke')
+    local data = { Owner = i - 1, Location = pos, Name = string.sub(text, 1, MARK_MAX) }
+    for k, v in pairs(MARKER) do data[k] = v end
+    if not pcall(SimPing.SpawnPing, data) then return false end
+    if SimPing.GetPingID and SimPing.UpdateMarker then
+        local okId, id = pcall(SimPing.GetPingID, data.Owner)
+        if okId and id then
+            ForkThread(function()
+                WaitSeconds(seconds or MARK_SECONDS)
+                pcall(SimPing.UpdateMarker, { Action = 'delete', Owner = data.Owner, ID = id - 1 })
+            end)
+        end
+    end
+    return true
+end
+
+local function ZonePoint(i, zn)
+    local c = Centroid[i] and Centroid[i][zn]
+    if c then return c[1], c[2] end
+    return ZoneCenter(zn)
+end
+
 -- Frapper / tenir / defendre une zone (ou la base d'un allie) : DLAIAttack.PingOrder,
 -- la fonction qui execute les signaux Attaque / Deplacement / Alerte des joueurs.
 Actions.order = function(a)
@@ -452,6 +517,8 @@ Actions.order = function(a)
     if not ok then return Lever(a, false, tostring(sent)) end
     if not sent then return Lever(a, false, 'aucune force disponible') end
     LastOrder[i] = now
+    local signal = { strike = 'attack', hold = 'move', defend = 'alert' }
+    SpawnPing(i, signal[kind], x, z)
     return Lever(a, true)
 end
 
@@ -497,6 +564,32 @@ Actions.give = function(a)
     return Lever(a, true, tostring(math.floor(taken)))
 end
 
+-- Marqueur texte sur une zone dont l'IA parle (ou sur sa base pour un changement
+-- de production / posture). Un marqueur par zone et par IA toutes les 30 s.
+Actions.mark = function(a)
+    local brain = FindAIBrain(a.army)
+    if not brain then return Lever(a, false, 'armee inconnue') end
+    local i = ArmyIndexOf(brain)
+    local x, z
+    local key
+    local base = tonumber(a.base)
+    if base and ArmyBrains[base] then
+        x, z = StartPos(ArmyBrains[base])
+        key = i .. ':b' .. base
+    elseif type(a.zone) == 'string' then
+        x, z = ZonePoint(i, a.zone)
+        key = i .. ':' .. a.zone
+    end
+    if not x then return 'cible inconnue' end
+    local now = GetGameTimeSeconds()
+    if now - (LastMark[key] or -1000) < MARK_SECONDS then return nil end
+    if a.signal == 'alert' or a.signal == 'attack' or a.signal == 'move' then
+        SpawnPing(i, a.signal, x, z)
+    end
+    if SpawnPing(i, 'marker', x, z, a.text, MARK_SECONDS) then LastMark[key] = now end
+    return nil
+end
+
 local function RestoreFocus(i)
     local f = Focus[i]
     local brain = ArmyBrains[i]
@@ -530,6 +623,8 @@ Actions.focus = function(a)
     brain[flag] = true
     Focus[i].untilTick = GetGameTick() + minutes * 600
     Focus[i].name = a.focus
+    local bx, bz = StartPos(brain)
+    if bx then SpawnPing(i, 'marker', bx, bz, 'Prod ' .. a.focus .. ' ' .. minutes .. ' min', 20) end
     return Lever(a, true, minutes .. ' min')
 end
 
@@ -545,6 +640,8 @@ Actions.posture = function(a)
     if not ok then return Lever(a, false, tostring(done)) end
     if not done then return Lever(a, false, why or 'refusé') end
     Posture[ArmyIndexOf(brain)] = { phase = a.phase, untilTick = GetGameTick() + minutes * 600 }
+    local bx, bz = StartPos(brain)
+    if bx then SpawnPing(ArmyIndexOf(brain), 'marker', bx, bz, 'Posture ' .. a.phase .. ' ' .. minutes .. ' min', 20) end
     return Lever(a, true, minutes .. ' min')
 end
 

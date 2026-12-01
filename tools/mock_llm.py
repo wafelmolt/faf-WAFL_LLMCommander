@@ -19,7 +19,7 @@ def reply_for(prompt):
     if 'alerte automatique' in last:
         return "Attention, grosse attaque au sud-ouest, j'envoie mon groupe. [[defendre base]]"
     if 'défends' in last:
-        return "J'arrive pour défendre le sud-ouest. [[defendre SO]]"
+        return "J'arrive en zone SO, ils sont nombreux. J'envoie tout mon groupe. Troisième phrase de trop. [[defendre SO]]"
     if 'donne' in last:
         return "Je t'envoie de la masse. [[donner masse 300]]"
     if 'frappe' in last:

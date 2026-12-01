@@ -38,6 +38,18 @@ cette version, elle ne commande pas encore ses unités.
   des bâtiments repérés. Le pont ne donne jamais au modèle l'économie ni les effectifs réels de l'ennemi
   (ils restent dans le log pour l'analyse).
 
+## Signaux et marqueurs (mod v6, demande de Wafèlmolt du 01/12)
+Pour suivre l'IA sans lire le chat, et vérifier que ses décisions collent au jeu :
+- chaque « zone X » citée par l'IA pose un **marqueur texte** (30 s) sur la zone, avec ce qu'on y sait
+  de l'ennemi (« N : 21 terre 4 mer (+3) ») ; une zone par IA toutes les 30 s ;
+- une action immédiate émet le **signal** du jeu au point visé : Alerte (défendre), Déplacement (tenir),
+  Attaque (frapper) — fonction standard `AISendPing` de FAF, visible des alliés seulement ;
+- une alerte automatique pose un signal Alerte et un marqueur « Menace » sur la base visée, sans
+  attendre le LLM ; un changement de production ou de posture pose un marqueur sur la base de l'IA.
+- Marqueurs : jamais « engi » ni « smd » (M28 les lit comme des demandes).
+Réponses courtes : une phrase (deux au plus dites dans le chat, le reste est coupé) ; le point
+stratégique ne parle que s'il change quelque chose.
+
 ## Leviers de l'IA (étape 3, mod v5)
 L'IA agit sur elle-même en ajoutant des balises à sa réponse ; le pont les retire du chat,
 vérifie qu'elles sont permises, et les envoie au mod (SimCallback : identique chez tous, et au replay).
