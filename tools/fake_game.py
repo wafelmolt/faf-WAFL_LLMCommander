@@ -36,7 +36,7 @@ def vfs(path):
 g.LOG = LOG
 g.WARN = lambda s: print('WARN', s)
 g.DiskGetFileInfo = lambda p: os.path.exists(vfs(p)) and lua.table() or False
-g.DiskFindFiles = lambda d, pat: lua.table(*[f for f in os.listdir(vfs(d)) if f.endswith('.lua')])
+g.DiskFindFiles = lambda d, pat: lua.table(*[d + f for f in os.listdir(vfs(d)) if f.endswith('.lua')])
 g.GameTick = lambda: tick[0]
 g.GetGameTick = lambda: tick[0]
 g.GetFocusArmy = lambda: 1
