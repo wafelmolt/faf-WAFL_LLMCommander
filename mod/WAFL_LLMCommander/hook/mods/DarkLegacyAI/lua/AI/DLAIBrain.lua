@@ -1,5 +1,5 @@
 --------------------------------------------------------------------------------
--- [WAFL] LLM Bridge - hook de DarkLegacyAI/lua/AI/DLAIBrain.lua (ajoute a la fin
+-- [WAFL] LLM Commander - hook de DarkLegacyAI/lua/AI/DLAIBrain.lua (ajoute a la fin
 -- du fichier d'origine : ses locales tPhases, tPhasesEasy et tAdaptState sont
 -- visibles ici).
 -- WAFL_SetPhase impose une phase adaptative (RUSH, TECH, TURTLE, COUNTER) pendant

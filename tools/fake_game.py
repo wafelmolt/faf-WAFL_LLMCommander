@@ -13,7 +13,7 @@ import os, sys, time
 from lupa import LuaRuntime
 
 logs, mods = sys.argv[1], sys.argv[2]
-MOD = os.path.join(mods, 'WAFL_LLMBridge')
+MOD = os.path.join(mods, 'WAFL_LLMCommander')
 logfile = open(os.path.join(logs, f'game_{int(time.time())}.log'), 'a', encoding='utf-8')
 tick = [0]
 
@@ -25,10 +25,10 @@ def LOG(s):
 
 def vfs(path):
     p = str(path)
-    assert p.lower().startswith('/mods/wafl_llmbridge/'), p
+    assert p.lower().startswith('/mods/wafl_llmcommander/'), p
     # le VFS de FA ignore la casse : on la retrouve composant par composant
     cur = MOD
-    for part in [x for x in p[len('/mods/wafl_llmbridge/'):].split('/') if x]:
+    for part in [x for x in p[len('/mods/wafl_llmcommander/'):].split('/') if x]:
         names = os.listdir(cur) if os.path.isdir(cur) else []
         cur = os.path.join(cur, next((n for n in names if n.lower() == part.lower()), part))
     return cur
@@ -137,7 +137,7 @@ MODS["/mods/darklegacyai/lua/ai/dlaiattack.lua"] = { PingOrder = function(b, pos
 do
   local src = "local tPhases = { TURTLE = { bDefenseCreep = true, fAttackRatio = 0.8 }, RUSH = { fAttackRatio = 0.35 } }\\n"
     .. "local tPhasesEasy = tPhases\\nlocal tAdaptState = { [2] = { phase = 'RUSH', nextAt = 0 } }\\n"
-    .. _read("/mods/WAFL_LLMBridge/hook/mods/DarkLegacyAI/lua/AI/DLAIBrain.lua")
+    .. _read("/mods/WAFL_LLMCommander/hook/mods/DarkLegacyAI/lua/AI/DLAIBrain.lua")
   local m = setmetatable({}, {__index = _G})
   assert(load(src, "DLAIBrain.lua", "t", m))()
   MODS["/mods/darklegacyai/lua/ai/dlaibrain.lua"] = m
@@ -163,7 +163,7 @@ function import(p)
   return m
 end
 function SimCallback(cb, sel)
-  import("/mods/WAFL_LLMBridge/lua/sim/LLMSim.lua").OnCallback(cb.Args)
+  import("/mods/WAFL_LLMCommander/lua/sim/LLMSim.lua").OnCallback(cb.Args)
 end
 ''')
 def event(t):
@@ -175,8 +175,8 @@ def aichat(sender, text):
     ui.OnChat(sender, lua.table_from({'text': text, 'to': 'allies', 'aisender': sender}))
 g._aichat = aichat
 
-ui = lua.eval('import("/mods/WAFL_LLMBridge/lua/ui/Bridge.lua")')
-sim = lua.eval('import("/mods/WAFL_LLMBridge/lua/sim/LLMSim.lua")')
+ui = lua.eval('import("/mods/WAFL_LLMCommander/lua/ui/Bridge.lua")')
+sim = lua.eval('import("/mods/WAFL_LLMCommander/lua/sim/LLMSim.lua")')
 
 def chat(sender, text):
     print(f'  [jeu] {sender} écrit : {text}')
@@ -184,6 +184,7 @@ def chat(sender, text):
 
 # démarrage
 LOG('WAFLLLM {"k":"ui_hello","proto":1,"next":1,"focus":1}')
+ui.Start(False)  # active l'UI (le fil Run n'est pas lancé : ForkThread est un bouchon)
 sim.EmitState()
 script = sys.argv[3] if len(sys.argv) > 3 else 'ia ping|ia couvre mon flanc naval|bonjour tout le monde|ia état ?'
 messages = script.split('|')

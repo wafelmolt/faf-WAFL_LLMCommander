@@ -1,4 +1,4 @@
-//! wafl-llm-bridge : pont entre une partie FAF (mod [WAFL] LLM Bridge) et un LLM.
+//! wafl-llm-bridge : pont entre une partie FAF (mod [WAFL] LLM Commander) et un LLM.
 //!
 //! Jeu -> pont : le mod écrit des lignes `WAFLLLM {json}` dans le log de la partie.
 //! Pont -> jeu : le pont dépose des lots `inbox/bNNNNNN.lua` que le jeu lit et
@@ -270,6 +270,9 @@ struct Bridge {
     alert_at: HashMap<(i64, i64), Instant>,
     /// dernier point stratégique autonome, par IA
     review_at: HashMap<i64, Instant>,
+    /// partie jouée en direct chez nous (signal ui_hello ou poll de l'UI) : sinon replay ou
+    /// observateur, et le pont ne fait rien (aucun appel au LLM)
+    live: bool,
     /// phrases d'un point stratégique, dites seulement s'il décide un changement
     review_text: HashMap<i64, Vec<String>>,
     /// un levier a été accepté pendant la requête en cours
@@ -381,6 +384,7 @@ impl Bridge {
         println!("\n[pont] === partie : {} ===", path.display());
         self.armies.clear();
         self.intel.clear();
+        self.live = false;
         self.review_text.clear();
         self.acted.clear();
         self.current.clear();
@@ -406,12 +410,14 @@ impl Bridge {
                 if v["observer"] == true {
                     println!("[pont] tu es observateur : le pont ne peut pas envoyer d'ordres");
                 } else {
+                    self.live = true;
                     self.next_seq = v["next"].as_u64();
                     println!("[pont] jeu prêt (UI), prochain lot attendu : {:?}", self.next_seq);
                 }
             }
             "sim_hello" => println!("[pont] jeu prêt (sim)"),
             "poll" => {
+                self.live = true;
                 if self.next_seq.is_none() {
                     self.next_seq = v["next"].as_u64();
                     println!("[pont] reprise en cours de partie, prochain lot : {:?}", self.next_seq);
@@ -551,6 +557,10 @@ impl Bridge {
             self.history.pop_front();
         }
         if ai || text.is_empty() {
+            return;
+        }
+        if !self.live {
+            println!("[pont] (replay ou observateur : message ignoré)");
             return;
         }
         let Some(army) = self.ai_for(&from) else {
@@ -953,7 +963,7 @@ unités mobiles vues depuis moins de 30 s (à leur dernière position connue) et
 
     /// Menace qui grossit près d'une base alliée : l'IA qui la voit prévient, et peut défendre.
     fn check_alerts(&mut self) {
-        if self.cfg.mode != Mode::Llm {
+        if self.cfg.mode != Mode::Llm || !self.live {
             return;
         }
         if !self.cfg.alerts.on {
@@ -1120,7 +1130,7 @@ fn totals_line(fields: &[(&str, &str)], ours: &[i64], theirs: &[i64]) -> String 
 }
 
 fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
-    let inbox = Inbox::new(cfg.mods.join("WAFL_LLMBridge").join("inbox"));
+    let inbox = Inbox::new(cfg.mods.join("WAFL_LLMCommander").join("inbox"));
     let mut b = Bridge {
         cfg,
         inbox,
@@ -1141,6 +1151,7 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         alert_at: HashMap::new(),
         review_at: HashMap::new(),
         review_text: HashMap::new(),
+        live: false,
         acted: HashSet::new(),
         said: HashMap::new(),
         spoke: HashSet::new(),
@@ -1170,7 +1181,7 @@ fn main() {
             std::process::exit(2);
         }
     };
-    let inbox_dir = cfg.mods.join("WAFL_LLMBridge").join("inbox");
+    let inbox_dir = cfg.mods.join("WAFL_LLMCommander").join("inbox");
     println!("[WAFL] pont LLM v{} — auteur Wafèlmolt", env!("CARGO_PKG_VERSION"));
     match &cfg.llm {
         Some(p) => {
@@ -1194,7 +1205,7 @@ fn main() {
         ok = false;
     }
     if !inbox_dir.is_dir() {
-        eprintln!("  ✗ inbox introuvable : le mod WAFL_LLMBridge est-il installé ? (option --mods)");
+        eprintln!("  ✗ inbox introuvable : le mod WAFL_LLMCommander est-il installé ? (option --mods)");
         ok = false;
     }
     if !ok {
