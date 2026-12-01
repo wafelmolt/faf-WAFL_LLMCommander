@@ -13,7 +13,7 @@ mod llm;
 use follow::LogEvent;
 use inbox::{Action, Inbox};
 use serde_json::Value;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
@@ -183,6 +183,8 @@ struct Bridge {
     ping_counter: u64,
     /// appels LLM en cours, par IA ; le message suivant attend son tour
     busy: HashMap<i64, Option<(String, String)>>,
+    /// IA qui ont déjà dit au moins une phrase pour la requête en cours
+    spoke: HashSet<i64>,
 }
 
 impl Bridge {
@@ -282,6 +284,7 @@ impl Bridge {
         self.in_flight = None;
         self.next_seq = None;
         self.busy.clear();
+        self.spoke.clear();
         match self.inbox.clean() {
             Ok(n) if n > 0 => println!("[pont] inbox vidée ({n} ancien(s) lot(s))"),
             Ok(_) => {}
@@ -512,6 +515,7 @@ impl Bridge {
         match chunk {
             llm::Chunk::Sentence(s) => {
                 println!("[llm] {} : {s}", self.nick(army));
+                self.spoke.insert(army);
                 self.say(army, s, None);
             }
             llm::Chunk::Error(e) => eprintln!("[llm] erreur : {e}"),
@@ -525,8 +529,12 @@ impl Bridge {
                     eprintln!("[llm] ⚠ réponse vide : le modèle a tout dépensé en réflexion. Désactive le raisonnement \
                                (OpenRouter : --extra-body '{{\"reasoning\":{{\"enabled\":false}}}}').");
                 }
+                let spoke = self.spoke.remove(&army);
                 if llm::is_refusal(&stop) {
                     self.say(army, "(je ne peux pas répondre à ça)", None);
+                } else if !spoke {
+                    // le joueur doit savoir que son message est arrivé, même sans réponse du LLM
+                    self.say(army, "(je n'arrive pas à réfléchir pour l'instant, réessaie plus tard)", None);
                 }
                 if let Some(Some((from, q))) = self.busy.remove(&army) {
                     self.ask_llm(army, from, q);
@@ -573,6 +581,7 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         pings: HashMap::new(),
         ping_counter: 0,
         busy: HashMap::new(),
+        spoke: HashSet::new(),
     };
     loop {
         match rx.recv_timeout(Duration::from_millis(100)) {

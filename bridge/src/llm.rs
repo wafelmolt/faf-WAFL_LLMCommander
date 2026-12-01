@@ -193,6 +193,25 @@ pub enum Chunk {
     Retry { code: u16, wait_ms: u64 },
 }
 
+/// Quota journalier épuisé (ex. OpenRouter gratuit) : inutile de réessayer.
+fn is_daily_limit(body: &str) -> bool {
+    let b = body.to_lowercase();
+    b.contains("per-day") || b.contains("per_day") || b.contains("daily")
+}
+
+/// Message d'erreur lisible : `error.message` du JSON s'il existe, sinon le début du corps.
+fn short_error(body: &str) -> String {
+    let msg = serde_json::from_str::<Value>(body)
+        .ok()
+        .and_then(|v| v["error"]["message"].as_str().map(str::to_string))
+        .unwrap_or_else(|| body.trim().to_string());
+    let mut out: String = msg.chars().take(200).collect();
+    if msg.chars().count() > 200 {
+        out.push('…');
+    }
+    out
+}
+
 /// Raisons d'arrêt qui signifient un refus du modèle, selon l'API.
 pub fn is_refusal(stop: &str) -> bool {
     matches!(stop, "refusal" | "content_filter")
@@ -231,22 +250,28 @@ pub fn stream(p: &Provider, system: &str, user: &str, mut emit: impl FnMut(Chunk
         attempt += 1;
         match p.request().send_json(body.clone()) {
             Ok(r) => break r,
-            Err(ureq::Error::Status(code, r)) if (code == 429 || code >= 500) && attempt < MAX_ATTEMPTS => {
-                let wait = r
-                    .header("retry-after")
-                    .and_then(|v| v.trim().parse::<f64>().ok())
-                    .map(|s| s.clamp(0.5, 5.0))
-                    .unwrap_or(attempt as f64);
-                emit(Chunk::Retry { code, wait_ms: (wait * 1000.0) as u64 });
-                std::thread::sleep(std::time::Duration::from_secs_f64(wait));
-            }
             Err(ureq::Error::Status(code, r)) => {
+                let retry_after = r.header("retry-after").and_then(|v| v.trim().parse::<f64>().ok());
                 let text = r.into_string().unwrap_or_default();
-                emit(Chunk::Error(format!("HTTP {code} : {text}")));
+                let retryable = (code == 429 || code >= 500) && !is_daily_limit(&text);
+                if retryable && attempt < MAX_ATTEMPTS {
+                    let wait = retry_after.map(|s| s.clamp(0.5, 5.0)).unwrap_or(attempt as f64);
+                    emit(Chunk::Retry { code, wait_ms: (wait * 1000.0) as u64 });
+                    std::thread::sleep(std::time::Duration::from_secs_f64(wait));
+                    continue;
+                }
+                let msg = if is_daily_limit(&text) {
+                    format!("quota journalier atteint (HTTP {code}) : {}", short_error(&text))
+                } else {
+                    format!("HTTP {code} : {}", short_error(&text))
+                };
+                emit(Chunk::Error(msg));
+                emit(Chunk::Done { first_ms: None, total_ms: start.elapsed().as_millis(), stop: "error".into() });
                 return;
             }
             Err(e) => {
                 emit(Chunk::Error(format!("réseau : {e}")));
+                emit(Chunk::Done { first_ms: None, total_ms: start.elapsed().as_millis(), stop: "error".into() });
                 return;
             }
         }
@@ -332,6 +357,15 @@ mod tests {
         let b = p.body("sys", "u");
         assert_eq!(b["messages"][0]["role"], "system");
         assert!(b.get("reasoning_effort").is_none());
+    }
+
+    #[test]
+    fn errors() {
+        let body = r#"{"error":{"message":"Rate limit exceeded: free-models-per-day. Add 10 credits","code":429}}"#;
+        assert!(is_daily_limit(body));
+        assert_eq!(short_error(body), "Rate limit exceeded: free-models-per-day. Add 10 credits");
+        assert!(!is_daily_limit(r#"{"error":{"message":"Rate limit exceeded, retry shortly"}}"#));
+        assert_eq!(short_error("oops"), "oops");
     }
 
     #[test]

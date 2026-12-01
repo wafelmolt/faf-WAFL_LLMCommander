@@ -3,6 +3,7 @@
 Répond en streaming SSE au format OpenAI (/chat/completions) ou Anthropic
 (/messages). Usage : python3 mock_llm.py [port]  (défaut 8765)
 MOCK_429=N : refuse les N premières requêtes en HTTP 429 (test des nouveaux essais).
+MOCK_DAILY=1 : refuse tout en 429 « quota journalier » (comme OpenRouter gratuit).
 MOCK_SHOW_PROMPT=1 : affiche le message utilisateur reçu."""
 import json, os, sys, time
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -16,6 +17,10 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers['content-length'])))
         sys.stderr.write(f"[mock] {self.path} modèle={body.get('model')} auth={'oui' if self.headers.get('authorization') or self.headers.get('x-api-key') else 'non'}\n")
+        if os.environ.get('MOCK_DAILY'):
+            sys.stderr.write("[mock] → 429 quota journalier\n")
+            self.send_response(429); self.end_headers()
+            self.wfile.write(b'{"error":{"message":"Rate limit exceeded: free-models-per-day.","code":429}}'); return
         if REFUSE[0] > 0:
             REFUSE[0] -= 1
             sys.stderr.write("[mock] → 429\n")
