@@ -1,4 +1,4 @@
-//! Écriture des lots d'ordres dans `WAFL_LLMBridge/inbox/bNNNNNN.lua`.
+//! Écriture des lots d'ordres dans `WAFL_LLMCommander/inbox/bNNNNNN.lua`.
 //! Le jeu lit ces fichiers avec `doscript` : on écrit donc une table Lua,
 //! que le moteur décode nativement, sans parseur à écrire côté jeu.
 

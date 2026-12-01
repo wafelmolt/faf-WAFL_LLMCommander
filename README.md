@@ -1,10 +1,10 @@
-# [WAFL] LLM Bridge — prototype (étape 1)
+# [WAFL] LLM Commander — prototype
 
 Pont entre une partie FAF et un LLM. Une IA alliée répond dans le chat. Dans
 cette version, elle ne commande pas encore ses unités.
 
 ## Contenu du dépôt
-- `mod/WAFL_LLMBridge/` : le mod (sim + UI), signé Wafèlmolt. À copier dans `mods/`.
+- `mod/WAFL_LLMCommander/` : le mod (sim + UI), signé Wafèlmolt. À copier dans `mods/`.
 - `bridge/` : programme pont en Rust (`cargo build --release` ; Windows : `--target x86_64-pc-windows-gnu`).
 - `tools/fake_game.py` : banc de test hors jeu (vrai Lua du mod + faux moteur, nécessite `pip install lupa`).
 - `tools/mock_llm.py` : faux serveur LLM local (flux OpenAI ou Anthropic) pour tester sans clé.
@@ -73,8 +73,23 @@ Le modèle voit ses délais et leviers en cours (« Tes leviers : … »). Un re
 
 Attention : le minimum naval de [WAFL] DarkLegacyAI Coop Patch change aussi `M28PersNavy`.
 
+## Build et paquet (CI GitHub, depuis la v7)
+Chaque push lance `.github/workflows/package.yml` : tests du pont, compilation Linux et Windows,
+test de bout en bout hors jeu (`tools/e2e.sh`), puis une archive téléchargeable dans l'onglet
+Actions du run : `WAFL_LLMCommander_vN-SNAPSHOT.aaaammjj+SHA.zip` (mod, binaires, lanceur).
+Un tag `vN` (version validée en partie) publie une Release sans le suffixe SNAPSHOT.
+
+## Lancement automatique avec le jeu (Linux)
+`bin/wafl-llm-run.sh` démarre le pont, lance le jeu, puis arrête le pont à la sortie. Dans le client
+FAF, Options de ligne de commande : `"/chemin/bin/wafl-llm-run.sh" "/chemin/faf-optimize.sh" %s`
+(ou `"/chemin/bin/wafl-llm-run.sh" %s`). Configuration : copier `bin/env.example` dans
+`~/.config/wafl-llm/env` (clé, modèle, options ; `chmod 600`). Journal : `~/.local/state/wafl-llm/bridge.log`.
+Replays et observateurs : le mod n'envoie rien et le pont n'appelle jamais le LLM.
+Limite : si la commande du jeu rend la main avant la fin de la partie (lanceur qui se détache),
+le pont s'arrête trop tôt.
+
 ## Installation
-1. Copier `WAFL_LLMBridge` dans le dossier `mods/` (AzKite aussi : c'est un mod sim,
+1. Copier `WAFL_LLMCommander` dans le dossier `mods/` (et supprimer l'ancien `WAFL_LLMBridge` s'il existe) (AzKite aussi : c'est un mod sim,
    à activer au lobby). Il charge après tous les mods WAFL. Il n'est pas dans
    `wafl_order.py` : c'est un prototype, et l'y ajouter obligerait à republier les autres.
 2. Lancer le pont **chez un seul joueur** :

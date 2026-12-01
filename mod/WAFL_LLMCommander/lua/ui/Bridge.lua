@@ -1,14 +1,14 @@
 --------------------------------------------------------------------------------
--- [WAFL] LLM Bridge - partie interface (UI), propre a chaque PC.
+-- [WAFL] LLM Commander - partie interface (UI), propre a chaque PC.
 -- 1) Loggue chaque message de chat recu (joueurs et IA).
 -- 2) Surveille inbox/ : le pont externe y depose bNNNNNN.lua (un lot d'ordres).
 --    Chaque lot est envoye a tous les joueurs par SimCallback, donc applique
 --    au meme tick partout. Seul le PC qui fait tourner le pont depose des lots.
 --------------------------------------------------------------------------------
 
-local Json = import('/mods/WAFL_LLMBridge/lua/Json.lua')
+local Json = import('/mods/WAFL_LLMCommander/lua/Json.lua')
 
-local INBOX = '/mods/WAFL_LLMBridge/inbox/'
+local INBOX = '/mods/WAFL_LLMCommander/inbox/'
 local POLL_SECONDS = 0.3     -- verification de l'inbox (une seule lecture de fichier)
 local DIAG_SECONDS = 15      -- ligne de diagnostic (fichiers vus par le jeu)
 local MAX_ACTIONS = 16
@@ -18,7 +18,11 @@ local NextSeq = 1
 local SeenIds = {}
 local SeenCount = 0
 
+local Active = false   -- vrai seulement dans une vraie partie, chez un joueur
+
 function OnChat(sender, msg)
+    -- en replay ou en observateur, rien ne part vers le pont (il appellerait le LLM pour rien)
+    if not Active then return end
     if type(msg) ~= 'table' or type(msg.text) ~= 'string' then return end
     if msg.to == 'notify' then return end
     -- un meme message arrive par deux chemins (reseau et sim) : dedoublonner
@@ -147,5 +151,6 @@ function Start(isReplay)
         Json.Emit('ui_hello', { proto = PROTOCOL, observer = true })
         return
     end
+    Active = true
     ForkThread(Run)
 end
