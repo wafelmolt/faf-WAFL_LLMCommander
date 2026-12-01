@@ -22,7 +22,6 @@ dis franchement que tu ne peux pas encore l'exécuter, puis donne ton avis tacti
 - Revenu de masse/énergie en unités par seconde. 'terre', 'air', 'mer' = unités mobiles \
 de combat, 'ing' = ingénieurs, 'bât' = bâtiments, 'exp' = expérimentales.";
 
-const MAX_TOKENS: u32 = 1024;
 const MAX_ATTEMPTS: u32 = 3;
 const ANTHROPIC_VERSION: &str = "2026-10-21";
 
@@ -74,6 +73,16 @@ pub struct Provider {
     /// Champs JSON ajoutés tels quels au corps de la requête (options propres à un
     /// serveur, ex. OpenRouter : `{"reasoning": {"enabled": false}}`).
     pub extra_body: Option<Value>,
+    /// Plafond de jetons générés par réponse (réflexion comprise).
+    pub max_tokens: u32,
+}
+
+/// Jetons facturés d'une réponse, et coût exact si le serveur le donne (OpenRouter).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Usage {
+    pub input: u64,
+    pub output: u64,
+    pub cost: Option<f64>,
 }
 
 impl Provider {
@@ -100,8 +109,10 @@ impl Provider {
             Kind::OpenAi => {
                 let mut b = json!({
                     "model": self.model,
-                    "max_tokens": MAX_TOKENS,
+                    "max_tokens": self.max_tokens,
                     "stream": true,
+                    // jetons consommés dans le dernier événement du flux (budget)
+                    "stream_options": { "include_usage": true },
                     "messages": [
                         { "role": "system", "content": system },
                         { "role": "user", "content": user },
@@ -115,7 +126,7 @@ impl Provider {
             Kind::Anthropic => {
                 let mut b = json!({
                     "model": self.model,
-                    "max_tokens": MAX_TOKENS,
+                    "max_tokens": self.max_tokens,
                     "stream": true,
                     "system": system,
                     "messages": [{ "role": "user", "content": user }],
@@ -173,6 +184,37 @@ impl Provider {
         }
     }
 
+    /// Relève les jetons facturés annoncés dans le flux.
+    fn read_usage(&self, v: &Value, u: &mut Usage) {
+        let n = |x: &Value| x.as_u64().unwrap_or(0);
+        match self.kind {
+            Kind::OpenAi => {
+                let us = &v["usage"];
+                if us.is_object() {
+                    u.input = n(&us["prompt_tokens"]);
+                    u.output = n(&us["completion_tokens"]);
+                    u.cost = us["cost"].as_f64().or(u.cost);
+                }
+            }
+            Kind::Anthropic => match v["type"].as_str() {
+                Some("message_start") => {
+                    let us = &v["message"]["usage"];
+                    u.input = n(&us["input_tokens"])
+                        + n(&us["cache_creation_input_tokens"])
+                        + n(&us["cache_read_input_tokens"]);
+                    u.output = n(&us["output_tokens"]);
+                }
+                Some("message_delta") => {
+                    let o = n(&v["usage"]["output_tokens"]);
+                    if o > 0 {
+                        u.output = o;
+                    }
+                }
+                _ => {}
+            },
+        }
+    }
+
     pub fn describe(&self) -> String {
         format!("{} ({}, {})", self.kind.name(), self.model, self.base_url)
     }
@@ -187,10 +229,29 @@ pub enum Chunk {
     /// Une phrase complète prête à être dite.
     Sentence(String),
     /// Fin : temps jusqu'au premier texte, temps total, raison d'arrêt.
-    Done { first_ms: Option<u128>, total_ms: u128, stop: String },
+    Done { first_ms: Option<u128>, total_ms: u128, stop: String, usage: Option<Usage> },
     Error(String),
     /// Refus temporaire du serveur : nouvel essai après `wait_ms`.
     Retry { code: u16, wait_ms: u64 },
+}
+
+/// Quota journalier épuisé (ex. OpenRouter gratuit) : inutile de réessayer.
+fn is_daily_limit(body: &str) -> bool {
+    let b = body.to_lowercase();
+    b.contains("per-day") || b.contains("per_day") || b.contains("daily")
+}
+
+/// Message d'erreur lisible : `error.message` du JSON s'il existe, sinon le début du corps.
+fn short_error(body: &str) -> String {
+    let msg = serde_json::from_str::<Value>(body)
+        .ok()
+        .and_then(|v| v["error"]["message"].as_str().map(str::to_string))
+        .unwrap_or_else(|| body.trim().to_string());
+    let mut out: String = msg.chars().take(200).collect();
+    if msg.chars().count() > 200 {
+        out.push('…');
+    }
+    out
 }
 
 /// Raisons d'arrêt qui signifient un refus du modèle, selon l'API.
@@ -231,22 +292,28 @@ pub fn stream(p: &Provider, system: &str, user: &str, mut emit: impl FnMut(Chunk
         attempt += 1;
         match p.request().send_json(body.clone()) {
             Ok(r) => break r,
-            Err(ureq::Error::Status(code, r)) if (code == 429 || code >= 500) && attempt < MAX_ATTEMPTS => {
-                let wait = r
-                    .header("retry-after")
-                    .and_then(|v| v.trim().parse::<f64>().ok())
-                    .map(|s| s.clamp(0.5, 5.0))
-                    .unwrap_or(attempt as f64);
-                emit(Chunk::Retry { code, wait_ms: (wait * 1000.0) as u64 });
-                std::thread::sleep(std::time::Duration::from_secs_f64(wait));
-            }
             Err(ureq::Error::Status(code, r)) => {
+                let retry_after = r.header("retry-after").and_then(|v| v.trim().parse::<f64>().ok());
                 let text = r.into_string().unwrap_or_default();
-                emit(Chunk::Error(format!("HTTP {code} : {text}")));
+                let retryable = (code == 429 || code >= 500) && !is_daily_limit(&text);
+                if retryable && attempt < MAX_ATTEMPTS {
+                    let wait = retry_after.map(|s| s.clamp(0.5, 5.0)).unwrap_or(attempt as f64);
+                    emit(Chunk::Retry { code, wait_ms: (wait * 1000.0) as u64 });
+                    std::thread::sleep(std::time::Duration::from_secs_f64(wait));
+                    continue;
+                }
+                let msg = if is_daily_limit(&text) {
+                    format!("quota journalier atteint (HTTP {code}) : {}", short_error(&text))
+                } else {
+                    format!("HTTP {code} : {}", short_error(&text))
+                };
+                emit(Chunk::Error(msg));
+                emit(Chunk::Done { first_ms: None, total_ms: start.elapsed().as_millis(), stop: "error".into(), usage: None });
                 return;
             }
             Err(e) => {
                 emit(Chunk::Error(format!("réseau : {e}")));
+                emit(Chunk::Done { first_ms: None, total_ms: start.elapsed().as_millis(), stop: "error".into(), usage: None });
                 return;
             }
         }
@@ -254,6 +321,7 @@ pub fn stream(p: &Provider, system: &str, user: &str, mut emit: impl FnMut(Chunk
     let mut buf = String::new();
     let mut first_ms = None;
     let mut stop = String::from("?");
+    let mut usage = Usage::default();
     for line in BufReader::new(resp.into_reader()).lines() {
         let line = match line {
             Ok(l) => l,
@@ -268,6 +336,7 @@ pub fn stream(p: &Provider, system: &str, user: &str, mut emit: impl FnMut(Chunk
             break;
         }
         let Ok(v) = serde_json::from_str::<Value>(data) else { continue };
+        p.read_usage(&v, &mut usage);
         match p.parse_event(&v) {
             Event::Text { text, stop: s } => {
                 if !text.is_empty() {
@@ -290,7 +359,8 @@ pub fn stream(p: &Provider, system: &str, user: &str, mut emit: impl FnMut(Chunk
     if !rest.is_empty() {
         emit(Chunk::Sentence(rest.to_string()));
     }
-    emit(Chunk::Done { first_ms, total_ms: start.elapsed().as_millis(), stop });
+    let usage = if usage == Usage::default() { None } else { Some(usage) };
+    emit(Chunk::Done { first_ms, total_ms: start.elapsed().as_millis(), stop, usage });
 }
 
 #[cfg(test)]
@@ -305,6 +375,7 @@ mod tests {
             model: "m".into(),
             effort: None,
             extra_body: None,
+            max_tokens: 300,
         }
     }
 
@@ -332,6 +403,30 @@ mod tests {
         let b = p.body("sys", "u");
         assert_eq!(b["messages"][0]["role"], "system");
         assert!(b.get("reasoning_effort").is_none());
+    }
+
+    #[test]
+    fn usage() {
+        let p = provider(Kind::OpenAi);
+        let mut u = Usage::default();
+        let v: Value = serde_json::from_str(r#"{"choices":[],"usage":{"prompt_tokens":1500,"completion_tokens":80,"cost":0.00019}}"#).unwrap();
+        p.read_usage(&v, &mut u);
+        assert_eq!(u, Usage { input: 1500, output: 80, cost: Some(0.00019) });
+        assert_eq!(p.body("s", "u")["stream_options"]["include_usage"], true);
+        let p = provider(Kind::Anthropic);
+        let mut u = Usage::default();
+        p.read_usage(&serde_json::from_str(r#"{"type":"message_start","message":{"usage":{"input_tokens":1200,"cache_read_input_tokens":300,"output_tokens":1}}}"#).unwrap(), &mut u);
+        p.read_usage(&serde_json::from_str(r#"{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":95}}"#).unwrap(), &mut u);
+        assert_eq!(u, Usage { input: 1500, output: 95, cost: None });
+    }
+
+    #[test]
+    fn errors() {
+        let body = r#"{"error":{"message":"Rate limit exceeded: free-models-per-day. Add 10 credits","code":429}}"#;
+        assert!(is_daily_limit(body));
+        assert_eq!(short_error(body), "Rate limit exceeded: free-models-per-day. Add 10 credits");
+        assert!(!is_daily_limit(r#"{"error":{"message":"Rate limit exceeded, retry shortly"}}"#));
+        assert_eq!(short_error("oops"), "oops");
     }
 
     #[test]

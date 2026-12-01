@@ -3,6 +3,7 @@
 Répond en streaming SSE au format OpenAI (/chat/completions) ou Anthropic
 (/messages). Usage : python3 mock_llm.py [port]  (défaut 8765)
 MOCK_429=N : refuse les N premières requêtes en HTTP 429 (test des nouveaux essais).
+MOCK_DAILY=1 : refuse tout en 429 « quota journalier » (comme OpenRouter gratuit).
 MOCK_SHOW_PROMPT=1 : affiche le message utilisateur reçu."""
 import json, os, sys, time
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -16,6 +17,10 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers['content-length'])))
         sys.stderr.write(f"[mock] {self.path} modèle={body.get('model')} auth={'oui' if self.headers.get('authorization') or self.headers.get('x-api-key') else 'non'}\n")
+        if os.environ.get('MOCK_DAILY'):
+            sys.stderr.write("[mock] → 429 quota journalier\n")
+            self.send_response(429); self.end_headers()
+            self.wfile.write(b'{"error":{"message":"Rate limit exceeded: free-models-per-day.","code":429}}'); return
         if REFUSE[0] > 0:
             REFUSE[0] -= 1
             sys.stderr.write("[mock] → 429\n")
@@ -29,6 +34,8 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         words = REPLY.split(' ')
         anthropic = self.path.endswith('/messages')
+        if anthropic:
+            self.wfile.write(b'data: {"type":"message_start","message":{"usage":{"input_tokens":1500,"output_tokens":1}}}\n\n')
         def send(obj):
             self.wfile.write(f"data: {json.dumps(obj, ensure_ascii=False)}\n\n".encode()); self.wfile.flush()
         for w in words:
@@ -36,10 +43,12 @@ class H(BaseHTTPRequestHandler):
             t = w + ' '
             send({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": t}} if anthropic
                  else {"choices": [{"delta": {"content": t}, "finish_reason": None}]})
+        # jetons facturés (et coût, comme OpenRouter) en fin de flux
         if anthropic:
-            send({"type": "message_delta", "delta": {"stop_reason": "end_turn"}})
+            send({"type": "message_delta", "delta": {"stop_reason": "end_turn"}, "usage": {"output_tokens": 40}})
         else:
             send({"choices": [{"delta": {}, "finish_reason": "stop"}]})
+            send({"choices": [], "usage": {"prompt_tokens": 1500, "completion_tokens": 40, "cost": 0.00017}})
             self.wfile.write(b"data: [DONE]\n\n")
 
 HTTPServer(('127.0.0.1', int(sys.argv[1]) if len(sys.argv) > 1 else 8765), H).serve_forever()
