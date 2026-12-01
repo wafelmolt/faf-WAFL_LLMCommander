@@ -1,0 +1,3 @@
+Dossier d'echange du pont LLM. Le programme wafl-llm-bridge y depose des fichiers
+bNNNNNN.lua que le jeu lit pendant la partie. Ne rien mettre ici a la main.
+Ce fichier sert a ce que le dossier existe des le lancement du jeu.

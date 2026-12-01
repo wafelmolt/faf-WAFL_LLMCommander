@@ -1,0 +1,54 @@
+# [WAFL] LLM Bridge — prototype (étape 1)
+
+Pont entre une partie FAF et un LLM. Une IA alliée répond dans le chat. Dans
+cette version, elle ne commande pas encore ses unités.
+
+## Contenu du dépôt
+- `mod/WAFL_LLMBridge/` : le mod (sim + UI), signé Wafèlmolt. À copier dans `mods/`.
+- `bridge/` : programme pont en Rust (`cargo build --release` ; Windows : `--target x86_64-pc-windows-gnu`).
+- `tools/fake_game.py` : banc de test hors jeu (vrai Lua du mod + faux moteur, nécessite `pip install lupa`).
+
+## Fonctionnement
+- **Jeu → pont** : le mod écrit des lignes `WAFLLLM {json}` dans le log de la partie :
+  `ui_hello`, `sim_hello`, `chat`, `state` (toutes les 15 s), `sent`, `ack`, `pong`,
+  `poll` (diagnostic toutes les 15 s), `master`, `ignored`, `err`.
+- **Pont → jeu** : le pont écrit `inbox/bNNNNNN.lua` (`Batch = { seq, actions = {...} }`).
+  L'UI vérifie toutes les 0,5 s si `b<next>.lua` existe (`DiskGetFileInfo`), le lit
+  (`doscript`) et l'envoie par `SimCallback{Func='WAFL_LLM'}`. Il arrive donc chez tous
+  les joueurs au même tick, sans désynchro.
+- **Actions** : `say` (l'IA parle via `SimSyncUtils.SyncAIChat`), `ping`, `state`.
+- **Backpressure** : un seul lot en attente ; le suivant part après l'`ack` du sim.
+  Les messages en attente sont regroupés dans le lot suivant (16 actions au plus).
+- **Pont maître** : le premier joueur dont le pont envoie un lot est retenu par le sim,
+  et les lots des autres joueurs sont ignorés.
+- **Chat capté** : enveloppe de `ChatController.OnReceive`, qui reçoit aussi les
+  messages d'IA (`ai = true`). Dédoublonné par `msg.Id`.
+
+## Installation
+1. Copier `WAFL_LLMBridge` dans le dossier `mods/` (AzKite aussi : c'est un mod sim,
+   à activer au lobby). Il charge après tous les mods WAFL. Il n'est pas dans
+   `wafl_order.py` : c'est un prototype, et l'y ajouter obligerait à republier les autres.
+2. Lancer le pont **chez un seul joueur** :
+   - test sans LLM : `./wafl-llm-bridge-linux` (mode écho) ;
+   - avec Claude : `ANTHROPIC_API_KEY=... ./wafl-llm-bridge-linux --mode claude`
+     (modèle par défaut `claude-haiku-5-5`, effort `low`).
+   - Options : `--logs`, `--mods` si les chemins par défaut ne sont pas les bons, `--all-chat`.
+3. Dans le chat de la partie : `ia ping`, puis `ia <message>` (ou le pseudo de l'IA).
+
+## À vérifier en vraie partie (le test décisif)
+- Le jeu voit-il un fichier créé dans `inbox/` après son lancement ? Si non, le pont
+  affiche « ⚠ le jeu n'a pas lu b000001.lua », et la ligne `poll` du log indique
+  combien de fichiers le jeu voit. Dans ce cas, passer au plan B : DLL ou frappe simulée.
+- Le délai du log : le pont affiche « lot N lu par le jeu en X ms » et l'aller-retour du ping.
+
+## Tests faits (01/12/2026)
+- Le Lua du mod se charge (interpréteur 5.4, bouchons FA), et l'encodeur JSON est vérifié.
+- Bout à bout hors jeu (`fake_game.py` + binaire Linux) : ping → pong, réponses écho,
+  messages non adressés ignorés, ACK et lots séquentiels.
+- **Non testé** : le mode `claude` en conditions réelles (pas de clé API ici) et le jeu réel.
+
+## Suite prévue
+- Étape 2 : IA bavarde avec Claude (le code est prêt), puis enrichir l'état
+  (menaces, positions par zone).
+- Étape 3 : leviers réels (posture, cible, priorités).
+- Mise en cache du prompt fixe, et BDD vectorielle chez Thibaud.
