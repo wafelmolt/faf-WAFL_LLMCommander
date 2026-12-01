@@ -27,18 +27,17 @@ const HISTORY: usize = 12;
 #[derive(PartialEq, Clone, Copy)]
 enum Mode {
     Echo,
-    Claude,
+    Llm,
 }
 
 struct Config {
     mode: Mode,
-    model: String,
-    effort: String,
+    /// Fournisseur LLM (mode llm uniquement).
+    llm: Option<llm::Provider>,
     logs: PathBuf,
     mods: PathBuf,
     all_chat: bool,
     from_start: bool,
-    api_key: String,
 }
 
 fn home() -> PathBuf {
@@ -57,28 +56,43 @@ fn default_mods() -> PathBuf {
 }
 
 const USAGE: &str = "wafl-llm-bridge [options]
-  --mode echo|claude   echo : répond sans LLM (test du pont, par défaut)
-                       claude : réponses de l'IA par l'API Claude en streaming
-  --model ID           modèle Claude (défaut : claude-haiku-5-5)
-  --effort NIVEAU      low|medium|high (défaut : low, le plus rapide)
-  --logs DOSSIER       dossier des logs FAF (défaut : ~/.faforever/logs)
-  --mods DOSSIER       dossier des mods FA (défaut : ~/My Games/.../mods)
-  --all-chat           répondre à tous les messages des alliés humains
-                       (sinon seulement à « ia ... », « !ia ... » ou au pseudo de l'IA)
-  --from-start         relire le log en cours depuis le début
-Clé API : variable d'environnement ANTHROPIC_API_KEY (mode claude).";
+  --mode echo|llm        echo : répond sans LLM (test du pont, par défaut)
+                         llm : réponses de l'IA par un LLM, en streaming
+  --provider openai|anthropic
+                         openai (défaut) : toute API compatible OpenAI /chat/completions
+                         (OpenAI, Ollama, llama.cpp, vLLM, LM Studio, OpenRouter…)
+                         anthropic : API Messages d'Anthropic
+  --base-url URL         URL de base de l'API (défaut : https://api.openai.com/v1,
+                         ou https://api.anthropic.com/v1 ; Ollama : http://localhost:11434/v1)
+  --model ID             modèle (obligatoire avec openai ; défaut anthropic : claude-haiku-5-5)
+  --api-key-env VAR      variable d'environnement qui contient la clé
+                         (défaut : OPENAI_API_KEY ou ANTHROPIC_API_KEY ; facultative en local)
+  --effort NIVEAU        effort de raisonnement, envoyé seulement s'il est donné
+                         (openai : reasoning_effort ; anthropic : défaut low)
+  --extra-body JSON      champs ajoutés au corps de la requête, pour les options propres
+                         à un serveur. OpenRouter, modèles qui raisonnent :
+                         --extra-body '{\"reasoning\":{\"enabled\":false}}'
+  --logs DOSSIER         dossier des logs FAF (défaut : ~/.faforever/logs)
+  --mods DOSSIER         dossier des mods FA (défaut : ~/My Games/.../mods)
+  --all-chat             répondre à tous les messages des alliés humains
+                         (sinon seulement à « ia ... », « !ia ... » ou au pseudo de l'IA)
+  --from-start           relire le log en cours depuis le début
+Exemples :
+  wafl-llm-bridge --mode llm --base-url http://localhost:11434/v1 --model qwen3:8b
+  wafl-llm-bridge --mode llm --provider anthropic";
 
 fn parse_args() -> Result<Config, String> {
     let mut c = Config {
         mode: Mode::Echo,
-        model: "claude-haiku-5-5".into(),
-        effort: "low".into(),
+        llm: None,
         logs: home().join(".faforever").join("logs"),
         mods: default_mods(),
         all_chat: false,
         from_start: false,
-        api_key: String::new(),
     };
+    let mut kind = llm::Kind::OpenAi;
+    let (mut base_url, mut model, mut key_env, mut effort) = (None, None, None, None);
+    let mut extra_body: Option<Value> = None;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         let mut val = || args.next().ok_or(format!("{a} attend une valeur"));
@@ -86,12 +100,30 @@ fn parse_args() -> Result<Config, String> {
             "--mode" => {
                 c.mode = match val()?.as_str() {
                     "echo" => Mode::Echo,
-                    "claude" => Mode::Claude,
+                    "llm" => Mode::Llm,
+                    // ancien nom, gardé pour compatibilité
+                    "claude" => {
+                        kind = llm::Kind::Anthropic;
+                        Mode::Llm
+                    }
                     m => return Err(format!("mode inconnu : {m}")),
                 }
             }
-            "--model" => c.model = val()?,
-            "--effort" => c.effort = val()?,
+            "--provider" => {
+                let v = val()?;
+                kind = llm::Kind::parse(&v).ok_or(format!("fournisseur inconnu : {v} (openai|anthropic)"))?;
+            }
+            "--base-url" => base_url = Some(val()?),
+            "--model" => model = Some(val()?),
+            "--api-key-env" => key_env = Some(val()?),
+            "--effort" => effort = Some(val()?),
+            "--extra-body" => {
+                let v: Value = serde_json::from_str(&val()?).map_err(|e| format!("--extra-body : JSON invalide ({e})"))?;
+                if !v.is_object() {
+                    return Err("--extra-body attend un objet JSON {...}".into());
+                }
+                extra_body = Some(v);
+            }
             "--logs" => c.logs = PathBuf::from(val()?),
             "--mods" => c.mods = PathBuf::from(val()?),
             "--all-chat" => c.all_chat = true,
@@ -100,11 +132,23 @@ fn parse_args() -> Result<Config, String> {
             _ => return Err(format!("option inconnue : {a}\n\n{USAGE}")),
         }
     }
-    if c.mode == Mode::Claude {
-        c.api_key = std::env::var("ANTHROPIC_API_KEY").unwrap_or_default();
-        if c.api_key.is_empty() {
-            return Err("mode claude : définis la variable ANTHROPIC_API_KEY".into());
+    if c.mode == Mode::Llm {
+        let model = match (model, kind) {
+            (Some(m), _) => m,
+            (None, llm::Kind::Anthropic) => "claude-haiku-5-5".into(),
+            (None, llm::Kind::OpenAi) => return Err("--model est obligatoire avec le fournisseur openai".into()),
+        };
+        if effort.is_none() && kind == llm::Kind::Anthropic {
+            effort = Some("low".into());
         }
+        let key_env = key_env.unwrap_or_else(|| kind.default_key_env().into());
+        let api_key = std::env::var(&key_env).unwrap_or_default();
+        let base_url = base_url.unwrap_or_else(|| kind.default_base_url().into());
+        let local = base_url.contains("localhost") || base_url.contains("127.0.0.1");
+        if api_key.is_empty() && !local {
+            return Err(format!("mode llm : la variable {key_env} est vide (clé API)"));
+        }
+        c.llm = Some(llm::Provider { kind, base_url, api_key, model, effort, extra_body });
     }
     Ok(c)
 }
@@ -385,7 +429,7 @@ impl Bridge {
                 let short: String = question.chars().take(120).collect();
                 self.say(army, format!("Reçu, {from} : « {short} »"), Some(at));
             }
-            Mode::Claude => self.ask_llm(army, from, question),
+            Mode::Llm => self.ask_llm(army, from, question),
         }
     }
 
@@ -401,6 +445,17 @@ impl Bridge {
             secs / 60,
             secs % 60
         );
+        // Totaux par camp calculés ici : les petits modèles se trompent dans les additions.
+        const FIELDS: [(&str, &str); 6] = [
+            ("m_in", "masse/s"),
+            ("e_in", "énergie/s"),
+            ("land", "terre"),
+            ("air", "air"),
+            ("naval", "mer"),
+            ("exp", "exp"),
+        ];
+        let mut ours = [0i64; 6];
+        let mut theirs = [0i64; 6];
         for a in &self.armies {
             let i = a["i"].as_i64().unwrap_or(-1);
             let role = if i == me {
@@ -419,8 +474,13 @@ impl Bridge {
                     "- {nick} ({role}, {kind}) : {} {} {} {} {} {} {} {} {}\n",
                     a["m_in"], a["e_in"], a["m_st"], a["land"], a["air"], a["naval"], a["eng"], a["struct"], a["exp"]
                 ));
+                let side = if role == "ennemi" { &mut theirs } else { &mut ours };
+                for (n, (key, _)) in FIELDS.iter().enumerate() {
+                    side[n] += a[*key].as_i64().unwrap_or(0);
+                }
             }
         }
+        s.push_str(&totals_line(&FIELDS, &ours, &theirs));
         s
     }
 
@@ -438,16 +498,11 @@ impl Bridge {
             self.describe_state(army),
             history.join("\n")
         );
-        let req = llm::Request {
-            api_key: self.cfg.api_key.clone(),
-            model: self.cfg.model.clone(),
-            effort: self.cfg.effort.clone(),
-            user_content,
-        };
+        let Some(provider) = self.cfg.llm.clone() else { return };
         let tx = self.tx.clone();
         println!("[llm] {nick} réfléchit…");
         thread::spawn(move || {
-            llm::stream(&req, |chunk| {
+            llm::stream(&provider, llm::SYSTEM_PROMPT, &user_content, |chunk| {
                 let _ = tx.send(Ev::Llm { army, chunk });
             });
         });
@@ -460,12 +515,17 @@ impl Bridge {
                 self.say(army, s, None);
             }
             llm::Chunk::Error(e) => eprintln!("[llm] erreur : {e}"),
+            llm::Chunk::Retry { code, wait_ms } => println!("[llm] serveur occupé (HTTP {code}), nouvel essai dans {wait_ms} ms"),
             llm::Chunk::Done { first_ms, total_ms, stop } => {
                 println!(
                     "[llm] fini ({stop}) : premier texte {} ms, total {total_ms} ms",
                     first_ms.map_or("-".into(), |m| m.to_string())
                 );
-                if stop == "refusal" {
+                if first_ms.is_none() && (stop == "length" || stop == "max_tokens") {
+                    eprintln!("[llm] ⚠ réponse vide : le modèle a tout dépensé en réflexion. Désactive le raisonnement \
+                               (OpenRouter : --extra-body '{{\"reasoning\":{{\"enabled\":false}}}}').");
+                }
+                if llm::is_refusal(&stop) {
                     self.say(army, "(je ne peux pas répondre à ça)", None);
                 }
                 if let Some(Some((from, q))) = self.busy.remove(&army) {
@@ -474,6 +534,26 @@ impl Bridge {
             }
         }
     }
+}
+
+/// Ligne « Totaux » : chiffres par camp et rapport de force, déjà calculés.
+fn totals_line(fields: &[(&str, &str)], ours: &[i64], theirs: &[i64]) -> String {
+    let mut parts = Vec::new();
+    for (n, (_, label)) in fields.iter().enumerate() {
+        let (a, b) = (ours[n], theirs[n]);
+        let ratio = if b > 0 {
+            format!(" (x{:.1})", a as f64 / b as f64)
+        } else if a > 0 {
+            " (eux : aucun)".to_string()
+        } else {
+            String::new()
+        };
+        parts.push(format!("{label} {a} contre {b}{ratio}"));
+    }
+    format!(
+        "Totaux déjà calculés, nous (toi + alliés) contre ennemis, rapport entre parenthèses :\n{}\n",
+        parts.join(", ")
+    )
 }
 
 fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
@@ -517,7 +597,10 @@ fn main() {
     };
     let inbox_dir = cfg.mods.join("WAFL_LLMBridge").join("inbox");
     println!("[WAFL] pont LLM v{} — auteur Wafèlmolt", env!("CARGO_PKG_VERSION"));
-    println!("  mode   : {}", if cfg.mode == Mode::Claude { format!("claude ({}, effort {})", cfg.model, cfg.effort) } else { "echo".into() });
+    match &cfg.llm {
+        Some(p) => println!("  mode   : llm {}", p.describe()),
+        None => println!("  mode   : echo"),
+    }
     println!("  logs   : {}", cfg.logs.display());
     println!("  inbox  : {}", inbox_dir.display());
     let mut ok = true;
@@ -545,4 +628,18 @@ fn main() {
         }
     });
     run(cfg, rx, tx);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::totals_line;
+    #[test]
+    fn totals() {
+        let f = [("m_in", "masse/s"), ("exp", "exp")];
+        let l = totals_line(&f, &[90, 0], &[45, 1]);
+        assert!(l.contains("masse/s 90 contre 45 (x2.0)"), "{l}");
+        assert!(l.contains("exp 0 contre 1"), "{l}");
+        let l = totals_line(&f, &[10, 2], &[0, 0]);
+        assert!(l.contains("masse/s 10 contre 0 (eux : aucun)"), "{l}");
+    }
 }
