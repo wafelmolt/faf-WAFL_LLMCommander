@@ -362,6 +362,9 @@ impl Bridge {
                             "[pont] diagnostic : le jeu attend le lot {}, voit {} fichier(s) .lua dans l'inbox",
                             v["next"], v["files"]
                         );
+                        if let Some(l) = v["list"].as_str() {
+                            println!("[pont]   liste vue par le jeu : {l} ; trouvé : {}", v["found"]);
+                        }
                     }
                 }
             }
@@ -394,6 +397,12 @@ impl Bridge {
                         );
                     }
                 }
+            }
+            "read_err" => {
+                eprintln!(
+                    "[pont] ⚠ lecture du lot {} ratée (essai {}) : {} [{}]",
+                    v["seq"], v["try"], v["err"], v["path"]
+                );
             }
             "bad_batch" => {
                 eprintln!("[pont] ⚠ lot {} refusé par le jeu : {}", v["seq"], v["err"]);
