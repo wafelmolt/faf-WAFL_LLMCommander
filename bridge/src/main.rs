@@ -213,6 +213,8 @@ struct Bridge {
     inbox: Inbox,
     tx: Sender<Ev>,
     armies: Vec<Value>,
+    /// Ce que chaque IA alliée d'un humain voit de l'ennemi (par zone, près des bases).
+    intel: Vec<Value>,
     game_tick: i64,
     history: VecDeque<String>,
     next_seq: Option<u64>,
@@ -274,7 +276,9 @@ impl Bridge {
 
     /// Écrit le prochain lot si rien n'est en attente côté jeu (backpressure).
     fn flush(&mut self) {
-        if self.in_flight.is_some() || self.pending.is_empty() {
+        // Pipeline : le lot suivant part dès que le jeu a lu le précédent (log « sent »),
+        // sans attendre son ack : l'UI envoie les SimCallback dans l'ordre.
+        if self.in_flight.as_ref().is_some_and(|f| f.read.is_none()) || self.pending.is_empty() {
             return;
         }
         let Some(seq) = self.next_seq else { return };
@@ -326,6 +330,7 @@ impl Bridge {
     fn on_new_game(&mut self, path: PathBuf) {
         println!("\n[pont] === partie : {} ===", path.display());
         self.armies.clear();
+        self.intel.clear();
         self.history.clear();
         self.pending.clear();
         self.in_flight = None;
@@ -370,6 +375,9 @@ impl Bridge {
             }
             "state" => {
                 self.game_tick = v["tick"].as_i64().unwrap_or(0);
+                if let Some(i) = v["intel"].as_array() {
+                    self.intel = i.clone();
+                }
                 if let Some(a) = v["armies"].as_array() {
                     let first = self.armies.is_empty();
                     self.armies = a.clone();
@@ -510,21 +518,25 @@ impl Bridge {
             .unwrap_or_default();
         let secs = self.game_tick / 10;
         let mut s = format!(
-            "Temps de jeu : {}:{:02}.\nÉtat des armées (masse/s, énergie/s, stock masse, terre, air, mer, ing, bât, exp) :\n",
+            "Temps de jeu : {}:{:02}.\nÉtat des armées (base = zone de départ ; masse/s, énergie/s, stocks, \
+puis unités terre, air, mer, ing, bât, exp) :\n",
             secs / 60,
             secs % 60
         );
         // Totaux par camp calculés ici : les petits modèles se trompent dans les additions.
-        const FIELDS: [(&str, &str); 6] = [
+        const FIELDS: [(&str, &str); 8] = [
             ("m_in", "masse/s"),
             ("e_in", "énergie/s"),
             ("land", "terre"),
             ("air", "air"),
             ("naval", "mer"),
+            ("eng", "ing"),
+            ("struct", "bât"),
             ("exp", "exp"),
         ];
-        let mut ours = [0i64; 6];
-        let mut theirs = [0i64; 6];
+        let mut ours = [0i64; 8];
+        let mut theirs = [0i64; 8];
+        let mut alerts = Vec::new();
         for a in &self.armies {
             let i = a["i"].as_i64().unwrap_or(-1);
             let role = if i == me {
@@ -538,18 +550,83 @@ impl Bridge {
             let nick = a["nick"].as_str().unwrap_or("?");
             if a["dead"] == true {
                 s.push_str(&format!("- {nick} ({role}, {kind}) : éliminé\n"));
-            } else {
-                s.push_str(&format!(
-                    "- {nick} ({role}, {kind}) : {} {} {} {} {} {} {} {} {}\n",
-                    a["m_in"], a["e_in"], a["m_st"], a["land"], a["air"], a["naval"], a["eng"], a["struct"], a["exp"]
-                ));
-                let side = if role == "ennemi" { &mut theirs } else { &mut ours };
-                for (n, (key, _)) in FIELDS.iter().enumerate() {
-                    side[n] += a[*key].as_i64().unwrap_or(0);
-                }
+                continue;
+            }
+            let home = a["home"].as_str().map(|h| format!(", base {h}")).unwrap_or_default();
+            s.push_str(&format!(
+                "- {nick} ({role}, {kind}{home}) : masse {}/s (stock {}, {}%), énergie {}/s (stock {}%) ; \
+terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
+                a["m_in"], a["m_st"], ival(a, "m_pct"), a["e_in"], ival(a, "e_pct"),
+                a["land"], a["air"], a["naval"], a["eng"], a["struct"], a["exp"]
+            ));
+            if role != "ennemi" {
+                alerts.extend(eco_alerts(nick, a));
+            }
+            let side = if role == "ennemi" { &mut theirs } else { &mut ours };
+            for (n, (key, _)) in FIELDS.iter().enumerate() {
+                side[n] += a[*key].as_i64().unwrap_or(0);
             }
         }
         s.push_str(&totals_line(&FIELDS, &ours, &theirs));
+        if !alerts.is_empty() {
+            s.push_str("Alertes économiques de notre camp (déjà vérifiées) :\n");
+            for al in &alerts {
+                s.push_str(&format!("- {al}\n"));
+            }
+        }
+        s.push_str(&self.describe_intel(me, &allies));
+        s
+    }
+
+    /// Ennemis vus par notre équipe (vue, radar, sonar), par zone et près de nos bases.
+    fn describe_intel(&self, me: i64, allies: &[i64]) -> String {
+        let team: Vec<i64> = std::iter::once(me).chain(allies.iter().copied()).collect();
+        let Some(intel) = self
+            .intel
+            .iter()
+            .find(|t| t["army"].as_i64().is_some_and(|a| team.contains(&a)))
+        else {
+            return String::new();
+        };
+        let nick_of = |i: i64| {
+            self.army(|a| a["i"] == i)
+                .and_then(|a| a["nick"].as_str())
+                .unwrap_or("?")
+                .to_string()
+        };
+        let mut s = String::from(
+            "Ennemis repérés par notre équipe (vue, radar, sonar), carte en 3x3 (NO, N, NE, O, C, E, SO, S, SE). \
+Évolution = unités mobiles en plus ou en moins depuis le relevé précédent (5 s avant) :\n",
+        );
+        let zones = intel["zones"].as_array().cloned().unwrap_or_default();
+        if zones.is_empty() {
+            s.push_str("- aucun ennemi repéré en ce moment\n");
+        }
+        for z in &zones {
+            let mut parts = Vec::new();
+            for (k, label) in [("land", "terre"), ("air", "air"), ("naval", "mer"), ("exp", "exp"), ("eng", "ing"), ("struct", "bât")] {
+                let n = z[k].as_i64().unwrap_or(0);
+                if n > 0 {
+                    parts.push(format!("{label} {n}"));
+                }
+            }
+            let what = if parts.is_empty() { "plus rien de visible".to_string() } else { parts.join(", ") };
+            s.push_str(&format!("- zone {} : {what}{}\n", z["z"].as_str().unwrap_or("?"), trend(z["d"].as_i64().unwrap_or(0))));
+        }
+        if let Some(near) = intel["near"].as_array() {
+            for b in near {
+                let n = b["n"].as_i64().unwrap_or(0);
+                let d = b["d"].as_i64().unwrap_or(0);
+                if n > 0 || d != 0 {
+                    s.push_str(&format!(
+                        "- MENACE près de la base de {} (zone {}) : {n} unité(s) mobile(s) ennemie(s){}\n",
+                        nick_of(b["army"].as_i64().unwrap_or(-1)),
+                        b["zone"].as_str().unwrap_or("?"),
+                        trend(d)
+                    ));
+                }
+            }
+        }
         s
     }
 
@@ -659,6 +736,43 @@ impl Bridge {
 }
 
 /// Ligne « Totaux » : chiffres par camp et rapport de force, déjà calculés.
+fn ival(a: &Value, k: &str) -> i64 {
+    a[k].as_i64().unwrap_or(0)
+}
+
+fn trend(d: i64) -> String {
+    match d {
+        0 => String::new(),
+        d if d > 0 => format!(" (en hausse : +{d})"),
+        d => format!(" (en baisse : {d})"),
+    }
+}
+
+/// Problèmes économiques évidents, calculés ici pour que le modèle ne les rate pas.
+fn eco_alerts(nick: &str, a: &Value) -> Vec<String> {
+    let mut out = Vec::new();
+    if a.get("m_pct").is_none() {
+        return out; // mod v2 : pas de données de stock
+    }
+    let (m_pct, e_pct) = (ival(a, "m_pct"), ival(a, "e_pct"));
+    let (m_in, m_use, e_in, e_use) = (ival(a, "m_in"), ival(a, "m_use"), ival(a, "e_in"), ival(a, "e_use"));
+    if m_pct >= 80 {
+        out.push(format!(
+            "{nick} : stock de masse plein à {m_pct}% ({} en réserve) : de la masse est gaspillée, il faut la dépenser (usines, ingénieurs)",
+            a["m_st"]
+        ));
+    } else if m_in > 0 && m_use < m_in / 2 && ival(a, "m_st") > 1000 {
+        out.push(format!("{nick} : dépense seulement {m_use} de masse/s sur {m_in} et accumule du stock"));
+    }
+    if e_pct <= 10 && e_use > e_in {
+        out.push(format!("{nick} : énergie presque à sec ({e_pct}%, dépense {e_use}/s pour {e_in}/s) : construire des générateurs"));
+    }
+    if m_pct <= 5 && m_use > m_in && m_in > 0 {
+        out.push(format!("{nick} : masse à sec, demande {m_use}/s pour {m_in}/s : trop de chantiers, ou il faut plus d'extracteurs"));
+    }
+    out
+}
+
 fn totals_line(fields: &[(&str, &str)], ours: &[i64], theirs: &[i64]) -> String {
     let mut parts = Vec::new();
     for (n, (_, label)) in fields.iter().enumerate() {
@@ -685,6 +799,7 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         inbox,
         tx,
         armies: Vec::new(),
+        intel: Vec::new(),
         game_tick: 0,
         history: VecDeque::new(),
         next_seq: None,
