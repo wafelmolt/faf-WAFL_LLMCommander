@@ -4,9 +4,10 @@
 #
 # Dans le client FAF (Options de ligne de commande), placer ce script devant la
 # commande habituelle, par exemple :
-#   "/chemin/wafl-llm-run.sh" "/chemin/faf-optimize.sh" %s
+#   bash "/chemin/wafl-llm-run.sh" "/chemin/faf-optimize.sh" %s
 # ou, sans script d'optimisation :
-#   "/chemin/wafl-llm-run.sh" %s
+#   bash "/chemin/wafl-llm-run.sh" %s
+# (« bash » devant : l'archive de la CI ne garde pas les droits d'exécution)
 #
 # Configuration : ~/.config/wafl-llm/env (voir env.example), lue par bash.
 # Journal du pont : ~/.local/state/wafl-llm/bridge.log
@@ -34,6 +35,8 @@ fi
 
 mkdir -p "$STATE"
 PID=""
+# l'archive de la CI perd les droits d'exécution : on les remet
+if [ -n "$BIN" ] && [ -f "$BIN" ] && [ ! -x "$BIN" ]; then chmod u+x "$BIN" 2>/dev/null; fi
 if [ -n "$BIN" ] && [ -x "$BIN" ]; then
     {
         echo
