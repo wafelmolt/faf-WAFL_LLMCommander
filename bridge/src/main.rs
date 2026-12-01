@@ -445,6 +445,17 @@ impl Bridge {
             secs / 60,
             secs % 60
         );
+        // Totaux par camp calculés ici : les petits modèles se trompent dans les additions.
+        const FIELDS: [(&str, &str); 6] = [
+            ("m_in", "masse/s"),
+            ("e_in", "énergie/s"),
+            ("land", "terre"),
+            ("air", "air"),
+            ("naval", "mer"),
+            ("exp", "exp"),
+        ];
+        let mut ours = [0i64; 6];
+        let mut theirs = [0i64; 6];
         for a in &self.armies {
             let i = a["i"].as_i64().unwrap_or(-1);
             let role = if i == me {
@@ -463,8 +474,13 @@ impl Bridge {
                     "- {nick} ({role}, {kind}) : {} {} {} {} {} {} {} {} {}\n",
                     a["m_in"], a["e_in"], a["m_st"], a["land"], a["air"], a["naval"], a["eng"], a["struct"], a["exp"]
                 ));
+                let side = if role == "ennemi" { &mut theirs } else { &mut ours };
+                for (n, (key, _)) in FIELDS.iter().enumerate() {
+                    side[n] += a[*key].as_i64().unwrap_or(0);
+                }
             }
         }
+        s.push_str(&totals_line(&FIELDS, &ours, &theirs));
         s
     }
 
@@ -499,6 +515,7 @@ impl Bridge {
                 self.say(army, s, None);
             }
             llm::Chunk::Error(e) => eprintln!("[llm] erreur : {e}"),
+            llm::Chunk::Retry { code, wait_ms } => println!("[llm] serveur occupé (HTTP {code}), nouvel essai dans {wait_ms} ms"),
             llm::Chunk::Done { first_ms, total_ms, stop } => {
                 println!(
                     "[llm] fini ({stop}) : premier texte {} ms, total {total_ms} ms",
@@ -517,6 +534,26 @@ impl Bridge {
             }
         }
     }
+}
+
+/// Ligne « Totaux » : chiffres par camp et rapport de force, déjà calculés.
+fn totals_line(fields: &[(&str, &str)], ours: &[i64], theirs: &[i64]) -> String {
+    let mut parts = Vec::new();
+    for (n, (_, label)) in fields.iter().enumerate() {
+        let (a, b) = (ours[n], theirs[n]);
+        let ratio = if b > 0 {
+            format!(" (x{:.1})", a as f64 / b as f64)
+        } else if a > 0 {
+            " (eux : aucun)".to_string()
+        } else {
+            String::new()
+        };
+        parts.push(format!("{label} {a} contre {b}{ratio}"));
+    }
+    format!(
+        "Totaux déjà calculés, nous (toi + alliés) contre ennemis, rapport entre parenthèses :\n{}\n",
+        parts.join(", ")
+    )
 }
 
 fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
@@ -591,4 +628,18 @@ fn main() {
         }
     });
     run(cfg, rx, tx);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::totals_line;
+    #[test]
+    fn totals() {
+        let f = [("m_in", "masse/s"), ("exp", "exp")];
+        let l = totals_line(&f, &[90, 0], &[45, 1]);
+        assert!(l.contains("masse/s 90 contre 45 (x2.0)"), "{l}");
+        assert!(l.contains("exp 0 contre 1"), "{l}");
+        let l = totals_line(&f, &[10, 2], &[0, 0]);
+        assert!(l.contains("masse/s 10 contre 0 (eux : aucun)"), "{l}");
+    }
 }
