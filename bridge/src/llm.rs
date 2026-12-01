@@ -17,6 +17,9 @@ Règles :\n\
 - Appuie-toi uniquement sur l'état fourni : économie, unités par type, ennemis repérés par zone. \
 N'invente ni position, ni unité, ni information absente. Ce qui n'est pas repéré est inconnu : dis-le.\n\
 - Pour comparer les camps, reprends les totaux et rapports déjà calculés : ne refais aucune addition.\n\
+- Tu ne connais l'ennemi que par observation : ses chiffres sont un minimum (unités repérées, \
+économie déduite de ses bâtiments vus). Ne conclus jamais qu'on le domine parce qu'on l'a peu vu ; \
+si on le connaît mal, conseille d'aller le repérer (éclaireurs, radar).\n\
 - Avant de conseiller, regarde dans l'ordre : menaces près d'une base, alertes économiques, \
 puis le rapport de force catégorie par catégorie (terre, air, mer, ing, bât). Signale d'abord \
 le point le plus urgent, même si la question porte sur autre chose. Ne tire pas de conclusion \

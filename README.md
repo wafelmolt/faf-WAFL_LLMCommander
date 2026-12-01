@@ -25,14 +25,18 @@ cette version, elle ne commande pas encore ses unités.
 - **Chat capté** : enveloppe de `ChatController.OnReceive`, qui reçoit aussi les
   messages d'IA (`ai = true`). Dédoublonné par `msg.Id`.
 
-## Ce que l'IA sait (état, mod v3)
+## Ce que l'IA sait (état, mod v4)
 - Par armée : revenus, stocks (et % de remplissage), dépense, unités par type, zone de départ.
 - Totaux par camp et rapports **précalculés** par le pont (les petits modèles se trompent en addition).
 - Alertes économiques de notre camp, calculées par le pont : masse qui déborde, masse ou énergie à sec.
 - **Ennemis repérés** par l'équipe de l'IA : carte en 3x3 (NO … SE), unités par type et par zone,
   tendance depuis le relevé précédent, et menaces près de chaque base alliée (20 % de la carte).
   Seulement ce que l'équipe voit (vue, radar, sonar, omni via `GetBlip`) : pas de triche par le brouillard.
-  Limite connue : les lignes par armée donnent encore l'économie et les effectifs ennemis exacts.
+- **Ennemis estimés par observation** (v4) : chaque unité ennemie repérée est notée à sa découverte
+  et retirée quand sa destruction est vue (vue au relevé précédent, ou épave près d'une de nos unités) ;
+  une unité mobile non revue depuis 3 min est oubliée. Économie ennemie = minimum d'après la production
+  des bâtiments repérés. Le pont ne donne jamais au modèle l'économie ni les effectifs réels de l'ennemi
+  (ils restent dans le log pour l'analyse).
 
 ## Installation
 1. Copier `WAFL_LLMBridge` dans le dossier `mods/` (AzKite aussi : c'est un mod sim,

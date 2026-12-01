@@ -68,6 +68,99 @@ local function Kind(unit)
 end
 
 local LastIntel = {}   -- army -> { zone -> unites mobiles vues }, pour la tendance
+local Known = {}       -- army -> { entityId -> fiche d'une unite ennemie deja reperee }
+local LOST_MOBILE = 1800   -- ticks (3 min) sans revoir une unite mobile : on l'oublie
+local CHECK_RADIUS = 40    -- une unite alliee a moins de 40 de l'epave : sa destruction est vue
+
+local function IsGone(u)
+    if u.Dead then return true end
+    local ok, gone = pcall(u.BeenDestroyed, u)
+    return ok and gone and true or false
+end
+
+--- Production theorique d'un batiment (blueprint) : masse/s, energie/s.
+local function Production(u)
+    local ok, bp = pcall(u.GetBlueprint, u)
+    local eco = ok and bp and bp.Economy
+    if not eco then return 0, 0 end
+    return eco.ProductionPerSecondMass or 0, eco.ProductionPerSecondEnergy or 0
+end
+
+--- Une unite de notre equipe est-elle assez pres de ce point pour voir l'epave ?
+local function Watched(brain, pos)
+    local ok, near = pcall(brain.GetUnitsAroundPoint, brain, categories.ALLUNITS, pos, CHECK_RADIUS, 'Ally')
+    return ok and near and table.getn(near) > 0
+end
+
+--- Comptabilite des ennemis par observation : chaque unite reperee est notee a sa
+--- decouverte, et retiree quand sa destruction est vue (vue au releve precedent,
+--- ou epave pres de nos unites). Une unite mobile non revue depuis 3 min est oubliee.
+local function UpdateKnown(i, brain, visibleUnits, now, prevTick)
+    local book = Known[i]
+    if not book then book = {}; Known[i] = book end
+    for _, u in ipairs(visibleUnits) do
+        local id = u:GetEntityId()
+        local f = book[id]
+        if not f then
+            local m, e = Production(u)
+            f = { unit = u, army = u:GetArmy(), kind = Kind(u), m = m, e = e }
+            book[id] = f
+        end
+        f.seen = now
+        f.pos = u:GetPosition()
+    end
+    local killed = {}
+    local ids = {}
+    for id in pairs(book) do table.insert(ids, id) end
+    table.sort(ids)
+    for _, id in ipairs(ids) do
+        local f = book[id]
+        if IsGone(f.unit) then
+            if f.seen >= prevTick or (f.pos and Watched(brain, f.pos)) then
+                killed[f.army] = (killed[f.army] or 0) + 1
+                book[id] = nil
+            elseif f.kind ~= 'struct' and now - f.seen > LOST_MOBILE then
+                book[id] = nil
+            end
+        elseif f.kind ~= 'struct' and now - f.seen > LOST_MOBILE then
+            book[id] = nil
+        end
+    end
+    -- estimation par armee ennemie
+    local per = {}
+    for _, id in ipairs(ids) do
+        local f = book[id]
+        if f and f.kind then
+            local a = per[f.army]
+            if not a then
+                a = { army = f.army, land = 0, air = 0, naval = 0, eng = 0, struct = 0, exp = 0, m_est = 0, e_est = 0, killed = 0 }
+                per[f.army] = a
+            end
+            a[f.kind] = a[f.kind] + 1
+            if f.kind == 'struct' then
+                a.m_est = a.m_est + f.m
+                a.e_est = a.e_est + f.e
+            end
+        end
+    end
+    for army, n in pairs(killed) do
+        if not per[army] then
+            per[army] = { army = army, land = 0, air = 0, naval = 0, eng = 0, struct = 0, exp = 0, m_est = 0, e_est = 0, killed = 0 }
+        end
+        per[army].killed = n
+    end
+    local out = {}
+    for j = 1, table.getn(ArmyBrains) do
+        local a = per[j]
+        if a then
+            a.m_est = Round(a.m_est)
+            a.e_est = Round(a.e_est)
+            table.insert(out, a)
+        end
+    end
+    return out
+end
+local LastScanTick = {} -- army -> tick du releve precedent
 local LastNear = {}    -- army -> { base -> unites mobiles ennemies pres de la base }
 
 --- Ce que l'equipe de l'IA `i` voit de l'ennemi, par zone, et pres de chaque base alliee.
@@ -86,10 +179,12 @@ local function TeamIntel(i, brain)
     end
     local near2 = (math.max(w, h) * NEAR_BASE) ^ 2
     local scanned = 0
+    local visible = {}
     for _, u in ipairs(units) do
         if scanned >= MAX_SCAN then break end
         scanned = scanned + 1
         if not u.Dead and Visible(u, i) then
+            table.insert(visible, u)
             local kind = Kind(u)
             if kind then
                 local pos = u:GetPosition()
@@ -135,7 +230,10 @@ local function TeamIntel(i, brain)
         LastNear[i][b.army] = b.n
         table.insert(near, { army = b.army, zone = ZoneOf(b.x, b.z), n = b.n, d = b.n - (prevNear[b.army] or 0) })
     end
-    return { army = i, zones = out, near = near }
+    local now = GetGameTick()
+    local seen = UpdateKnown(i, brain, visible, now, LastScanTick[i] or 0)
+    LastScanTick[i] = now
+    return { army = i, zones = out, near = near, enemies = seen }
 end
 
 local function CountUnits(brain, cat)
