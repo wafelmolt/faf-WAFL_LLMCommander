@@ -7,6 +7,7 @@ cette version, elle ne commande pas encore ses unités.
 - `mod/WAFL_LLMBridge/` : le mod (sim + UI), signé Wafèlmolt. À copier dans `mods/`.
 - `bridge/` : programme pont en Rust (`cargo build --release` ; Windows : `--target x86_64-pc-windows-gnu`).
 - `tools/fake_game.py` : banc de test hors jeu (vrai Lua du mod + faux moteur, nécessite `pip install lupa`).
+- `tools/mock_llm.py` : faux serveur LLM local (flux OpenAI ou Anthropic) pour tester sans clé.
 
 ## Fonctionnement
 - **Jeu → pont** : le mod écrit des lignes `WAFLLLM {json}` dans le log de la partie :
@@ -30,8 +31,16 @@ cette version, elle ne commande pas encore ses unités.
    `wafl_order.py` : c'est un prototype, et l'y ajouter obligerait à republier les autres.
 2. Lancer le pont **chez un seul joueur** :
    - test sans LLM : `./wafl-llm-bridge-linux` (mode écho) ;
-   - avec Claude : `ANTHROPIC_API_KEY=... ./wafl-llm-bridge-linux --mode claude`
-     (modèle par défaut `claude-haiku-5-5`, effort `low`).
+   - avec un LLM, deux familles d'API (`--provider`) :
+     - `openai` (défaut) : toute API compatible OpenAI `/chat/completions` (OpenAI, Ollama,
+       llama.cpp, vLLM, LM Studio, OpenRouter…). Exemple local avec Ollama :
+       `./wafl-llm-bridge-linux --mode llm --base-url http://localhost:11434/v1 --model qwen3:8b`
+     - `anthropic` : API Messages, par exemple
+       `ANTHROPIC_API_KEY=... ./wafl-llm-bridge-linux --mode llm --provider anthropic`
+       (modèle par défaut `claude-haiku-5-5`, effort `low`).
+   - Clé : lue dans `--api-key-env` (défaut `OPENAI_API_KEY` / `ANTHROPIC_API_KEY`),
+     facultative pour un serveur local. `--effort` n'est envoyé que s'il est donné
+     (`reasoning_effort` côté OpenAI).
    - Options : `--logs`, `--mods` si les chemins par défaut ne sont pas les bons, `--all-chat`.
 3. Dans le chat de la partie : `ia ping`, puis `ia <message>` (ou le pseudo de l'IA).
 
@@ -45,7 +54,9 @@ cette version, elle ne commande pas encore ses unités.
 - Le Lua du mod se charge (interpréteur 5.4, bouchons FA), et l'encodeur JSON est vérifié.
 - Bout à bout hors jeu (`fake_game.py` + binaire Linux) : ping → pong, réponses écho,
   messages non adressés ignorés, ACK et lots séquentiels.
-- **Non testé** : le mode `claude` en conditions réelles (pas de clé API ici) et le jeu réel.
+- Mode `llm` testé avec `mock_llm.py` pour les deux fournisseurs : réponse découpée en phrases
+  au fil du flux, chaque phrase dite dans le chat dès qu'elle est complète.
+- **Non testé** : une vraie API (pas de clé ici) et le jeu réel.
 
 ## Suite prévue
 - Étape 2 : IA bavarde avec Claude (le code est prêt), puis enrichir l'état

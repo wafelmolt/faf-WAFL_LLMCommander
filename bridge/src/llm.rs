@@ -1,13 +1,13 @@
-//! Appel à l'API Claude en streaming (SSE), en HTTP direct : il n'existe pas de
-//! SDK Anthropic officiel en Rust. Le texte est découpé en phrases au fil de
-//! l'eau pour que l'IA commence à parler dans le chat sans attendre la fin.
+//! Appel au LLM en streaming (SSE), en HTTP direct, avec deux familles d'API :
+//! - `openai` : toute API compatible OpenAI `/chat/completions` (OpenAI, Ollama,
+//!   llama.cpp server, vLLM, LM Studio, OpenRouter…) ;
+//! - `anthropic` : l'API Messages d'Anthropic (`/messages`).
+//! Le texte est découpé en phrases au fil de l'eau pour que l'IA commence à
+//! parler dans le chat sans attendre la fin de la réponse.
 
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader};
 use std::time::Instant;
-
-pub const API_URL: &str = "https://api.anthropic.com/v1/messages";
-pub const API_VERSION: &str = "2026-10-21";
 
 /// Partie fixe du prompt : identique à chaque appel (prête pour le cache de prompt).
 pub const SYSTEM_PROMPT: &str = "Tu joues une IA alliée dans une partie de Supreme Commander: Forged Alliance \
@@ -21,11 +21,151 @@ dis franchement que tu ne peux pas encore l'exécuter, puis donne ton avis tacti
 - Revenu de masse/énergie en unités par seconde. 'terre', 'air', 'mer' = unités mobiles \
 de combat, 'ing' = ingénieurs, 'bât' = bâtiments, 'exp' = expérimentales.";
 
-pub struct Request {
+const MAX_TOKENS: u32 = 1024;
+const ANTHROPIC_VERSION: &str = "2026-10-21";
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Kind {
+    OpenAi,
+    Anthropic,
+}
+
+impl Kind {
+    pub fn parse(s: &str) -> Option<Kind> {
+        match s {
+            "openai" => Some(Kind::OpenAi),
+            "anthropic" => Some(Kind::Anthropic),
+            _ => None,
+        }
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::OpenAi => "openai",
+            Kind::Anthropic => "anthropic",
+        }
+    }
+    pub fn default_base_url(self) -> &'static str {
+        match self {
+            Kind::OpenAi => "https://api.openai.com/v1",
+            Kind::Anthropic => "https://api.anthropic.com/v1",
+        }
+    }
+    pub fn default_key_env(self) -> &'static str {
+        match self {
+            Kind::OpenAi => "OPENAI_API_KEY",
+            Kind::Anthropic => "ANTHROPIC_API_KEY",
+        }
+    }
+}
+
+/// Fournisseur configuré : tout ce qui est propre à une API vit ici.
+#[derive(Clone, Debug)]
+pub struct Provider {
+    pub kind: Kind,
+    /// URL de base, sans `/chat/completions` ni `/messages` (ex. `http://localhost:11434/v1`).
+    pub base_url: String,
+    /// Clé API ; vide = pas d'en-tête d'authentification (serveur local).
     pub api_key: String,
     pub model: String,
-    pub effort: String,
-    pub user_content: String,
+    /// Niveau d'effort / de raisonnement, envoyé seulement s'il est défini.
+    pub effort: Option<String>,
+}
+
+impl Provider {
+    fn endpoint(&self) -> String {
+        let base = self.base_url.trim_end_matches('/');
+        match self.kind {
+            Kind::OpenAi => format!("{base}/chat/completions"),
+            Kind::Anthropic => format!("{base}/messages"),
+        }
+    }
+
+    fn body(&self, system: &str, user: &str) -> Value {
+        match self.kind {
+            Kind::OpenAi => {
+                let mut b = json!({
+                    "model": self.model,
+                    "max_tokens": MAX_TOKENS,
+                    "stream": true,
+                    "messages": [
+                        { "role": "system", "content": system },
+                        { "role": "user", "content": user },
+                    ],
+                });
+                if let Some(e) = &self.effort {
+                    b["reasoning_effort"] = json!(e);
+                }
+                b
+            }
+            Kind::Anthropic => {
+                let mut b = json!({
+                    "model": self.model,
+                    "max_tokens": MAX_TOKENS,
+                    "stream": true,
+                    "system": system,
+                    "messages": [{ "role": "user", "content": user }],
+                });
+                if let Some(e) = &self.effort {
+                    b["output_config"] = json!({ "effort": e });
+                }
+                b
+            }
+        }
+    }
+
+    fn request(&self) -> ureq::Request {
+        let mut r = ureq::post(&self.endpoint()).set("content-type", "application/json");
+        match self.kind {
+            Kind::OpenAi => {
+                if !self.api_key.is_empty() {
+                    r = r.set("authorization", &format!("Bearer {}", self.api_key));
+                }
+            }
+            Kind::Anthropic => {
+                r = r.set("anthropic-version", ANTHROPIC_VERSION);
+                if !self.api_key.is_empty() {
+                    r = r.set("x-api-key", &self.api_key);
+                }
+            }
+        }
+        r
+    }
+
+    /// Interprète un événement SSE `data:` du flux.
+    fn parse_event(&self, v: &Value) -> Event {
+        match self.kind {
+            Kind::OpenAi => {
+                if let Some(err) = v.get("error") {
+                    return Event::Error(err.to_string());
+                }
+                let choice = &v["choices"][0];
+                let text = choice["delta"]["content"].as_str().unwrap_or("").to_string();
+                let stop = choice["finish_reason"].as_str().map(str::to_string);
+                Event::Text { text, stop }
+            }
+            Kind::Anthropic => match v["type"].as_str() {
+                Some("content_block_delta") if v["delta"]["type"] == "text_delta" => Event::Text {
+                    text: v["delta"]["text"].as_str().unwrap_or("").to_string(),
+                    stop: None,
+                },
+                Some("message_delta") => Event::Text {
+                    text: String::new(),
+                    stop: v["delta"]["stop_reason"].as_str().map(str::to_string),
+                },
+                Some("error") => Event::Error(v["error"].to_string()),
+                _ => Event::Text { text: String::new(), stop: None },
+            },
+        }
+    }
+
+    pub fn describe(&self) -> String {
+        format!("{} ({}, {})", self.kind.name(), self.model, self.base_url)
+    }
+}
+
+enum Event {
+    Text { text: String, stop: Option<String> },
+    Error(String),
 }
 
 pub enum Chunk {
@@ -34,6 +174,11 @@ pub enum Chunk {
     /// Fin : temps jusqu'au premier texte, temps total, raison d'arrêt.
     Done { first_ms: Option<u128>, total_ms: u128, stop: String },
     Error(String),
+}
+
+/// Raisons d'arrêt qui signifient un refus du modèle, selon l'API.
+pub fn is_refusal(stop: &str) -> bool {
+    matches!(stop, "refusal" | "content_filter")
 }
 
 /// Coupe le tampon après une fin de phrase, si la phrase est assez longue
@@ -59,22 +204,9 @@ fn take_sentence(buf: &mut String, min_len: usize) -> Option<String> {
     if s.is_empty() { None } else { Some(s) }
 }
 
-pub fn stream(req: &Request, mut emit: impl FnMut(Chunk)) {
+pub fn stream(p: &Provider, system: &str, user: &str, mut emit: impl FnMut(Chunk)) {
     let start = Instant::now();
-    let body = json!({
-        "model": req.model,
-        "max_tokens": 1024,
-        "stream": true,
-        "system": SYSTEM_PROMPT,
-        "output_config": { "effort": req.effort },
-        "messages": [{ "role": "user", "content": req.user_content }],
-    });
-    let resp = ureq::post(API_URL)
-        .set("x-api-key", &req.api_key)
-        .set("anthropic-version", API_VERSION)
-        .set("content-type", "application/json")
-        .send_json(body);
-    let resp = match resp {
+    let resp = match p.request().send_json(p.body(system, user)) {
         Ok(r) => r,
         Err(ureq::Error::Status(code, r)) => {
             let text = r.into_string().unwrap_or_default();
@@ -97,27 +229,28 @@ pub fn stream(req: &Request, mut emit: impl FnMut(Chunk)) {
                 break;
             }
         };
-        let Some(data) = line.strip_prefix("data: ") else { continue };
+        let Some(data) = line.strip_prefix("data:") else { continue };
+        let data = data.trim();
+        if data == "[DONE]" {
+            break;
+        }
         let Ok(v) = serde_json::from_str::<Value>(data) else { continue };
-        match v["type"].as_str() {
-            Some("content_block_delta") if v["delta"]["type"] == "text_delta" => {
-                if first_ms.is_none() {
-                    first_ms = Some(start.elapsed().as_millis());
+        match p.parse_event(&v) {
+            Event::Text { text, stop: s } => {
+                if !text.is_empty() {
+                    if first_ms.is_none() {
+                        first_ms = Some(start.elapsed().as_millis());
+                    }
+                    buf.push_str(&text);
+                    while let Some(s) = take_sentence(&mut buf, 25) {
+                        emit(Chunk::Sentence(s));
+                    }
                 }
-                buf.push_str(v["delta"]["text"].as_str().unwrap_or(""));
-                while let Some(s) = take_sentence(&mut buf, 25) {
-                    emit(Chunk::Sentence(s));
+                if let Some(s) = s {
+                    stop = s;
                 }
             }
-            Some("message_delta") => {
-                if let Some(r) = v["delta"]["stop_reason"].as_str() {
-                    stop = r.to_string();
-                }
-            }
-            Some("error") => {
-                emit(Chunk::Error(format!("API : {}", v["error"])));
-            }
-            _ => {}
+            Event::Error(e) => emit(Chunk::Error(format!("API : {e}"))),
         }
     }
     let rest = buf.trim();
@@ -130,11 +263,49 @@ pub fn stream(req: &Request, mut emit: impl FnMut(Chunk)) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn provider(kind: Kind) -> Provider {
+        Provider {
+            kind,
+            base_url: "http://localhost:11434/v1/".into(),
+            api_key: String::new(),
+            model: "m".into(),
+            effort: None,
+        }
+    }
+
     #[test]
     fn sentences() {
         let mut b = String::from("Ok. Je surveille le front nord avec 3.5 de masse. Et la");
         assert_eq!(take_sentence(&mut b, 10).as_deref(), Some("Ok. Je surveille le front nord avec 3.5 de masse."));
         assert_eq!(b, " Et la");
         assert_eq!(take_sentence(&mut b, 10), None);
+    }
+
+    #[test]
+    fn endpoints() {
+        assert_eq!(provider(Kind::OpenAi).endpoint(), "http://localhost:11434/v1/chat/completions");
+        assert_eq!(provider(Kind::Anthropic).endpoint(), "http://localhost:11434/v1/messages");
+    }
+
+    #[test]
+    fn openai_events() {
+        let p = provider(Kind::OpenAi);
+        let v: Value = serde_json::from_str(r#"{"choices":[{"delta":{"content":"Salut"},"finish_reason":null}]}"#).unwrap();
+        assert!(matches!(p.parse_event(&v), Event::Text { ref text, stop: None } if text == "Salut"));
+        let v: Value = serde_json::from_str(r#"{"choices":[{"delta":{},"finish_reason":"stop"}]}"#).unwrap();
+        assert!(matches!(p.parse_event(&v), Event::Text { ref text, stop: Some(ref s) } if text.is_empty() && s == "stop"));
+        let b = p.body("sys", "u");
+        assert_eq!(b["messages"][0]["role"], "system");
+        assert!(b.get("reasoning_effort").is_none());
+    }
+
+    #[test]
+    fn anthropic_events() {
+        let p = provider(Kind::Anthropic);
+        let v: Value = serde_json::from_str(r#"{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hi"}}"#).unwrap();
+        assert!(matches!(p.parse_event(&v), Event::Text { ref text, .. } if text == "Hi"));
+        let b = p.body("sys", "u");
+        assert_eq!(b["system"], "sys");
     }
 }
