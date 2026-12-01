@@ -67,8 +67,4 @@ cette version, elle ne commande pas encore ses unités.
 - Étape 2 : IA bavarde avec Claude (le code est prêt), puis enrichir l'état
   (menaces, positions par zone).
 - Étape 3 : leviers réels (posture, cible, priorités).
-<<<<<<< ours
-- Mise en cache du prompt fixe, et BDD vectorielle hébergée par Wafèlmolt.
-=======
 - Mise en cache du prompt fixe, et BDD vectorielle chez Wafèlmolt.
->>>>>>> theirs
