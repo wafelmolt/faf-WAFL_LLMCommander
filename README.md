@@ -46,6 +46,13 @@ cette version, elle ne commande pas encore ses unités.
      Pour un modèle qui raisonne (Nemotron, ERNIE), ajouter
      `--extra-body '{"reasoning":{"enabled":false}}'`, sinon il peut tout dépenser en réflexion
      et répondre vide.
+   - **Garde-fous de coût** (modèle payant) : `--budget 0.50` (en $, pour toute la durée du pont),
+     `--max-requests N`, `--cooldown 5` (secondes entre deux questions d'un joueur),
+     `--max-tokens 300` (défaut). Le coût vient du serveur (OpenRouter le donne) ou de
+     `--price-in` / `--price-out` ($ par million de jetons). Budget atteint : l'IA répond
+     « (j'ai épuisé mon budget de réflexion pour cette session) » sans appeler le LLM.
+     Verrou absolu côté fournisseur : crédit prépayé sans recharge automatique, et une clé
+     dédiée au pont avec sa propre limite.
    - Options : `--logs`, `--mods` si les chemins par défaut ne sont pas les bons, `--all-chat`.
 3. Dans le chat de la partie : `ia ping`, puis `ia <message>` (ou le pseudo de l'IA).
 

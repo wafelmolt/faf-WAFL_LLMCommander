@@ -38,6 +38,21 @@ struct Config {
     mods: PathBuf,
     all_chat: bool,
     from_start: bool,
+    limits: Limits,
+}
+
+/// Garde-fous de coût, valables pour toute la durée du pont (toutes parties confondues).
+#[derive(Default)]
+struct Limits {
+    /// Budget en $ ; au-delà, l'IA ne consulte plus le LLM.
+    budget: Option<f64>,
+    /// Prix en $ par million de jetons (entrée, sortie), si le serveur ne donne pas le coût.
+    price_in: Option<f64>,
+    price_out: Option<f64>,
+    /// Nombre maximal de requêtes au LLM.
+    max_requests: Option<u64>,
+    /// Délai minimal entre deux questions d'un même joueur.
+    cooldown: Duration,
 }
 
 fn home() -> PathBuf {
@@ -72,6 +87,14 @@ const USAGE: &str = "wafl-llm-bridge [options]
   --extra-body JSON      champs ajoutés au corps de la requête, pour les options propres
                          à un serveur. OpenRouter, modèles qui raisonnent :
                          --extra-body '{\"reasoning\":{\"enabled\":false}}'
+  --max-tokens N         plafond de jetons générés par réponse (défaut : 300)
+Garde-fous de coût (pour toute la durée du pont) :
+  --budget DOLLARS       au-delà, l'IA ne consulte plus le LLM (ex. 0.50)
+  --price-in P           prix en $ par million de jetons d'entrée   } si le serveur ne
+  --price-out P          prix en $ par million de jetons de sortie  } donne pas le coût
+                         (OpenRouter le donne : inutile)
+  --max-requests N       nombre maximal de requêtes au LLM
+  --cooldown SECONDES    délai minimal entre deux questions d'un joueur (défaut : 5)
   --logs DOSSIER         dossier des logs FAF (défaut : ~/.faforever/logs)
   --mods DOSSIER         dossier des mods FA (défaut : ~/My Games/.../mods)
   --all-chat             répondre à tous les messages des alliés humains
@@ -81,6 +104,14 @@ Exemples :
   wafl-llm-bridge --mode llm --base-url http://localhost:11434/v1 --model qwen3:8b
   wafl-llm-bridge --mode llm --provider anthropic";
 
+fn num(v: &str, opt: &str) -> Result<f64, String> {
+    v.replace(',', ".")
+        .parse::<f64>()
+        .ok()
+        .filter(|x| *x >= 0.0)
+        .ok_or(format!("{opt} attend un nombre positif"))
+}
+
 fn parse_args() -> Result<Config, String> {
     let mut c = Config {
         mode: Mode::Echo,
@@ -88,11 +119,13 @@ fn parse_args() -> Result<Config, String> {
         logs: home().join(".faforever").join("logs"),
         mods: default_mods(),
         all_chat: false,
+        limits: Limits { cooldown: Duration::from_secs(5), ..Default::default() },
         from_start: false,
     };
     let mut kind = llm::Kind::OpenAi;
     let (mut base_url, mut model, mut key_env, mut effort) = (None, None, None, None);
     let mut extra_body: Option<Value> = None;
+    let mut max_tokens: u32 = 300;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         let mut val = || args.next().ok_or(format!("{a} attend une valeur"));
@@ -117,6 +150,14 @@ fn parse_args() -> Result<Config, String> {
             "--model" => model = Some(val()?),
             "--api-key-env" => key_env = Some(val()?),
             "--effort" => effort = Some(val()?),
+            "--max-tokens" => max_tokens = val()?.parse().map_err(|_| "--max-tokens attend un entier")?,
+            "--budget" => c.limits.budget = Some(num(&val()?, "--budget")?),
+            "--price-in" => c.limits.price_in = Some(num(&val()?, "--price-in")?),
+            "--price-out" => c.limits.price_out = Some(num(&val()?, "--price-out")?),
+            "--max-requests" => {
+                c.limits.max_requests = Some(val()?.parse().map_err(|_| "--max-requests attend un entier")?)
+            }
+            "--cooldown" => c.limits.cooldown = Duration::from_secs_f64(num(&val()?, "--cooldown")?),
             "--extra-body" => {
                 let v: Value = serde_json::from_str(&val()?).map_err(|e| format!("--extra-body : JSON invalide ({e})"))?;
                 if !v.is_object() {
@@ -148,7 +189,7 @@ fn parse_args() -> Result<Config, String> {
         if api_key.is_empty() && !local {
             return Err(format!("mode llm : la variable {key_env} est vide (clé API)"));
         }
-        c.llm = Some(llm::Provider { kind, base_url, api_key, model, effort, extra_body });
+        c.llm = Some(llm::Provider { kind, base_url, api_key, model, effort, extra_body, max_tokens });
     }
     Ok(c)
 }
@@ -185,6 +226,12 @@ struct Bridge {
     busy: HashMap<i64, Option<(String, String)>>,
     /// IA qui ont déjà dit au moins une phrase pour la requête en cours
     spoke: HashSet<i64>,
+    /// dépense cumulée ($), requêtes envoyées, coût inconnu signalé
+    spent: f64,
+    requests: u64,
+    warned_unknown_cost: bool,
+    /// dernière question adressée au LLM, par joueur
+    last_ask: HashMap<String, Instant>,
 }
 
 impl Bridge {
@@ -432,7 +479,17 @@ impl Bridge {
                 let short: String = question.chars().take(120).collect();
                 self.say(army, format!("Reçu, {from} : « {short} »"), Some(at));
             }
-            Mode::Llm => self.ask_llm(army, from, question),
+            Mode::Llm => {
+                let cd = self.cfg.limits.cooldown;
+                if let Some(t) = self.last_ask.get(&from) {
+                    if t.elapsed() < cd {
+                        println!("[llm] {from} : question ignorée (moins de {} s depuis la précédente)", cd.as_secs_f64());
+                        return;
+                    }
+                }
+                self.last_ask.insert(from.clone(), Instant::now());
+                self.ask_llm(army, from, question)
+            }
         }
     }
 
@@ -487,13 +544,48 @@ impl Bridge {
         s
     }
 
+    /// Raison d'arrêt si un garde-fou de coût est atteint.
+    fn over_limit(&self) -> Option<String> {
+        let l = &self.cfg.limits;
+        if let Some(b) = l.budget {
+            if self.spent >= b {
+                return Some(format!("budget atteint ({:.4} $ / {b} $)", self.spent));
+            }
+        }
+        if let Some(m) = l.max_requests {
+            if self.requests >= m {
+                return Some(format!("nombre maximal de requêtes atteint ({m})"));
+            }
+        }
+        None
+    }
+
+    /// Coût d'une réponse : celui annoncé par le serveur, sinon calculé avec les prix donnés.
+    fn cost_of(&mut self, u: Option<llm::Usage>) -> Option<f64> {
+        let u = u?;
+        if let Some(c) = u.cost {
+            return Some(c);
+        }
+        let l = &self.cfg.limits;
+        match (l.price_in, l.price_out) {
+            (Some(pi), Some(po)) => Some((u.input as f64 * pi + u.output as f64 * po) / 1e6),
+            _ => None,
+        }
+    }
+
     fn ask_llm(&mut self, army: i64, from: String, question: String) {
         if let Some(slot) = self.busy.get_mut(&army) {
             // l'IA réfléchit déjà : on garde seulement la dernière question
             *slot = Some((from, question));
             return;
         }
+        if let Some(why) = self.over_limit() {
+            println!("[llm] {why} : le LLM n'est plus consulté");
+            self.say(army, "(j'ai épuisé mon budget de réflexion pour cette session)", None);
+            return;
+        }
         self.busy.insert(army, None);
+        self.requests += 1;
         let nick = self.nick(army);
         let history: Vec<String> = self.history.iter().cloned().collect();
         let user_content = format!(
@@ -520,11 +612,24 @@ impl Bridge {
             }
             llm::Chunk::Error(e) => eprintln!("[llm] erreur : {e}"),
             llm::Chunk::Retry { code, wait_ms } => println!("[llm] serveur occupé (HTTP {code}), nouvel essai dans {wait_ms} ms"),
-            llm::Chunk::Done { first_ms, total_ms, stop } => {
+            llm::Chunk::Done { first_ms, total_ms, stop, usage } => {
                 println!(
                     "[llm] fini ({stop}) : premier texte {} ms, total {total_ms} ms",
                     first_ms.map_or("-".into(), |m| m.to_string())
                 );
+                match self.cost_of(usage) {
+                    Some(c) => {
+                        self.spent += c;
+                        let budget = self.cfg.limits.budget.map_or(String::new(), |b| format!(" / budget {b} $"));
+                        println!("[llm] coût {c:.5} $ (total {:.4} ${budget})", self.spent);
+                    }
+                    None if usage.is_some() && !self.warned_unknown_cost && self.cfg.limits.budget.is_some() => {
+                        self.warned_unknown_cost = true;
+                        eprintln!("[llm] ⚠ coût inconnu : le serveur ne le donne pas. Indique --price-in et --price-out \
+                                   pour que --budget soit respecté (seul --max-requests s'applique).");
+                    }
+                    None => {}
+                }
                 if first_ms.is_none() && (stop == "length" || stop == "max_tokens") {
                     eprintln!("[llm] ⚠ réponse vide : le modèle a tout dépensé en réflexion. Désactive le raisonnement \
                                (OpenRouter : --extra-body '{{\"reasoning\":{{\"enabled\":false}}}}').");
@@ -582,6 +687,10 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         ping_counter: 0,
         busy: HashMap::new(),
         spoke: HashSet::new(),
+        spent: 0.0,
+        requests: 0,
+        warned_unknown_cost: false,
+        last_ask: HashMap::new(),
     };
     loop {
         match rx.recv_timeout(Duration::from_millis(100)) {
@@ -607,7 +716,17 @@ fn main() {
     let inbox_dir = cfg.mods.join("WAFL_LLMBridge").join("inbox");
     println!("[WAFL] pont LLM v{} — auteur Wafèlmolt", env!("CARGO_PKG_VERSION"));
     match &cfg.llm {
-        Some(p) => println!("  mode   : llm {}", p.describe()),
+        Some(p) => {
+            println!("  mode   : llm {}", p.describe());
+            let l = &cfg.limits;
+            println!(
+                "  limites: budget {}, requêtes max {}, {} jetons/réponse, {} s entre deux questions d'un joueur",
+                l.budget.map_or("aucun".into(), |b| format!("{b} $")),
+                l.max_requests.map_or("illimité".into(), |m| m.to_string()),
+                p.max_tokens,
+                l.cooldown.as_secs_f64()
+            );
+        }
         None => println!("  mode   : echo"),
     }
     println!("  logs   : {}", cfg.logs.display());

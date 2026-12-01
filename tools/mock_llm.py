@@ -34,6 +34,8 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         words = REPLY.split(' ')
         anthropic = self.path.endswith('/messages')
+        if anthropic:
+            self.wfile.write(b'data: {"type":"message_start","message":{"usage":{"input_tokens":1500,"output_tokens":1}}}\n\n')
         def send(obj):
             self.wfile.write(f"data: {json.dumps(obj, ensure_ascii=False)}\n\n".encode()); self.wfile.flush()
         for w in words:
@@ -41,10 +43,12 @@ class H(BaseHTTPRequestHandler):
             t = w + ' '
             send({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": t}} if anthropic
                  else {"choices": [{"delta": {"content": t}, "finish_reason": None}]})
+        # jetons facturés (et coût, comme OpenRouter) en fin de flux
         if anthropic:
-            send({"type": "message_delta", "delta": {"stop_reason": "end_turn"}})
+            send({"type": "message_delta", "delta": {"stop_reason": "end_turn"}, "usage": {"output_tokens": 40}})
         else:
             send({"choices": [{"delta": {}, "finish_reason": "stop"}]})
+            send({"choices": [], "usage": {"prompt_tokens": 1500, "completion_tokens": 40, "cost": 0.00017}})
             self.wfile.write(b"data: [DONE]\n\n")
 
 HTTPServer(('127.0.0.1', int(sys.argv[1]) if len(sys.argv) > 1 else 8765), H).serve_forever()
