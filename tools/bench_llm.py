@@ -13,7 +13,7 @@ BENCH_REASONING (off par défaut : coupe la réflexion des modèles qui
 raisonnent, sinon elle mange tout max_tokens et la réponse reste vide ;
 low/medium/high pour la garder avec cet effort ; default pour ne rien
 envoyer).
-Sans modèle en argument : OPENROUTER_WAFL_LLMCOMMANDER_TXT_MODEL_ID s'il est
+Sans modèle en argument : OPENROUTER_WAFL_LLMCOMMANDER_TXT_PREF_MODEL_ID s'il est
 défini, puis une sélection de modèles gratuits rapides.
 """
 import json, os, sys, time, urllib.error, urllib.request
@@ -104,7 +104,7 @@ def main():
         sys.exit('clé absente : définis OPENROUTER_API_KEY (ou BENCH_KEY_ENV)')
     models = sys.argv[1:]
     if not models:
-        m = os.environ.get('OPENROUTER_WAFL_LLMCOMMANDER_TXT_MODEL_ID')
+        m = os.environ.get('OPENROUTER_WAFL_LLMCOMMANDER_TXT_PREF_MODEL_ID')
         models = ([m] if m else []) + [d for d in DEFAULTS if d != m]
     rows = []
     print(f'réflexion : {REASONING}')
