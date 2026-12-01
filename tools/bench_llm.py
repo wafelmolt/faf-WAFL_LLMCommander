@@ -8,15 +8,20 @@ juger la qualité (français, respect des règles, pas d'invention).
 Usage :
   OPENROUTER_API_KEY=... python3 bench_llm.py [modèle ...]
 Options d'environnement : BENCH_BASE_URL (défaut OpenRouter), BENCH_KEY_ENV
-(défaut OPENROUTER_API_KEY), BENCH_RUNS (essais par modèle, défaut 2).
+(défaut OPENROUTER_API_KEY), BENCH_RUNS (essais par modèle, défaut 2),
+BENCH_REASONING (off par défaut : coupe la réflexion des modèles qui
+raisonnent, sinon elle mange tout max_tokens et la réponse reste vide ;
+low/medium/high pour la garder avec cet effort ; default pour ne rien
+envoyer).
 Sans modèle en argument : OPENROUTER_WAFL_LLMCOMMANDER_TXT_MODEL_ID s'il est
 défini, puis une sélection de modèles gratuits rapides.
 """
-import json, os, sys, time, urllib.request
+import json, os, sys, time, urllib.error, urllib.request
 
 BASE = os.environ.get('BENCH_BASE_URL', 'https://openrouter.ai/api/v1').rstrip('/')
 KEY = os.environ.get(os.environ.get('BENCH_KEY_ENV', 'OPENROUTER_API_KEY'), '')
 RUNS = int(os.environ.get('BENCH_RUNS', '2'))
+REASONING = os.environ.get('BENCH_REASONING', 'off')
 DEFAULTS = [
     'nvidia/nemotron-3.5-lightning:free',
     'particle-ai/particle-1:free',
@@ -44,13 +49,18 @@ Message de Thibaud : couvre le flanc naval d'AzKite, et dis-moi si on doit s'inq
 
 
 def run(model):
-    body = json.dumps({
+    payload = {
         'model': model, 'max_tokens': 400, 'stream': True,
         'messages': [{'role': 'system', 'content': SYSTEM}, {'role': 'user', 'content': USER}],
-    }).encode()
+    }
+    if REASONING == 'off':
+        payload['reasoning'] = {'enabled': False}
+    elif REASONING != 'default':
+        payload['reasoning'] = {'effort': REASONING}
+    body = json.dumps(payload).encode()
     req = urllib.request.Request(BASE + '/chat/completions', data=body, headers={
         'content-type': 'application/json', 'authorization': 'Bearer ' + KEY})
-    t0 = time.time(); first = None; text = ''; stop = '?'
+    t0 = time.time(); first = None; text = ''; stop = '?'; thought = 0
     with urllib.request.urlopen(req, timeout=120) as r:
         for raw in r:
             line = raw.decode('utf-8', 'replace').strip()
@@ -66,13 +76,27 @@ def run(model):
             if 'error' in v:
                 raise RuntimeError(v['error'])
             ch = (v.get('choices') or [{}])[0]
-            piece = (ch.get('delta') or {}).get('content') or ''
+            delta = ch.get('delta') or {}
+            thought += len(delta.get('reasoning') or '')
+            piece = delta.get('content') or ''
             if piece and first is None:
                 first = time.time() - t0
             text += piece
             stop = ch.get('finish_reason') or stop
     total = time.time() - t0
-    return first, total, stop, text.strip()
+    return first, total, stop, text.strip(), thought
+
+
+def run_retry(model):
+    # Les modèles gratuits limitent le débit (429) : on attend puis on réessaie.
+    for wait in (5, 15, 30, None):
+        try:
+            return run(model)
+        except urllib.error.HTTPError as e:
+            if e.code != 429 or wait is None:
+                raise
+            print(f'  (429, nouvel essai dans {wait} s)')
+            time.sleep(wait)
 
 
 def main():
@@ -83,27 +107,33 @@ def main():
         m = os.environ.get('OPENROUTER_WAFL_LLMCOMMANDER_TXT_MODEL_ID')
         models = ([m] if m else []) + [d for d in DEFAULTS if d != m]
     rows = []
+    print(f'réflexion : {REASONING}')
     for model in models:
         print(f'\n=== {model}')
         for i in range(RUNS):
             try:
-                first, total, stop, text = run(model)
+                first, total, stop, text, thought = run_retry(model)
             except Exception as e:
                 print(f'  essai {i + 1} : ERREUR {e}')
                 rows.append((model, None, None, 0)); continue
             n = len(text)
             print(f'  essai {i + 1} : premier mot {first if first is None else round(first, 2)} s, '
-                  f'total {total:.2f} s, {n} caractères, arrêt {stop}')
+                  f'total {total:.2f} s, {n} caractères, arrêt {stop}'
+                  + (f', réflexion {thought} caractères' if thought else ''))
+            if not text:
+                print('  réponse vide (réflexion trop longue ? essayer BENCH_REASONING=off)')
+                rows.append((model, None, None, 0)); continue
             print('  « ' + text.replace('\n', ' ') + ' »')
             rows.append((model, first, total, n))
     print('\n=== Résumé (moyenne des essais réussis)')
     for model in models:
-        ok = [r for r in rows if r[0] == model and r[2] is not None]
+        mine = [r for r in rows if r[0] == model]
+        ok = [r for r in mine if r[2] is not None]
         if not ok:
             print(f'  {model:45s} échec'); continue
         f = [r[1] for r in ok if r[1] is not None]
         print(f'  {model:45s} premier mot {sum(f) / len(f) if f else float("nan"):.2f} s, '
-              f'total {sum(r[2] for r in ok) / len(ok):.2f} s')
+              f'total {sum(r[2] for r in ok) / len(ok):.2f} s, {len(ok)}/{len(mine)} réussis')
 
 
 if __name__ == '__main__':
