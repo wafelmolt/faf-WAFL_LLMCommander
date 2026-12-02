@@ -175,8 +175,10 @@ def parse_bridge(path, game_path):
         elif 'balise [[' in l and 'refusée' in l:
             b['refused_tags'].append(l.split('refusée :', 1)[-1].strip())
         else:
+            # « [llm] PSEUDO : phrase » ; le pseudo peut contenir des parenthèses (« X (AI: Gong Adaptive) »),
+            # mais « PSEUDO (promesse…|coupé…|point stratégique, en attente) : » n'est pas une phrase dite
             m = re.match(r'\[llm\] (.+?) : (.+)$', l)
-            if m and not m[1].endswith(')'):
+            if m and not re.search(r'\((?:point|promesse|coupé|alerte|signal)[^()]*\)$', m[1]):
                 b['said'].append(m[2])
     return b
 
