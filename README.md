@@ -93,6 +93,20 @@ test de bout en bout hors jeu (`tools/e2e.sh`), puis une archive téléchargeabl
 Actions du run : `WAFL_LLMCommander_vN-SNAPSHOT.aaaammjj+SHA.zip` (mod, binaires, lanceur).
 Un tag `vN` (version validée en partie) publie une Release sans le suffixe SNAPSHOT.
 
+## Lancement automatique avec le jeu (Windows, et Linux sans bash)
+Le pont sait lancer le jeu lui-même : `--jeu` en **dernier**, après ses propres options. Il démarre en
+arrière-plan, lance le jeu avec ses arguments intacts et s'arrête quand le jeu se ferme. Dans le client
+FAF, même champ que sous Linux (format de la ligne de commande du jeu, `"%s"` par défaut) :
+```
+"C:\Jeux\wafl-llm\bin\wafl-llm-bridge-windows-….exe" --mode ecoute --jeu "%s"
+```
+Pour l'hôte : `--mode llm --provider … --model … --api-key-env NOM` à la place de `--mode ecoute` ; la
+clé reste dans une variable d'environnement de l'utilisateur Windows (Paramètres › Système › Variables
+d'environnement), jamais dans cette ligne. Journal : `%LOCALAPPDATA%\wafl-llm\bridge.log`.
+Logs du jeu cherchés par défaut dans `%APPDATA%\Forged Alliance Forever\logs`, sinon
+`C:\ProgramData\FAForever\logs` (`--logs` pour un autre dossier). Si le pont ne démarre pas, le jeu
+se lance quand même.
+
 ## Lancement automatique avec le jeu (Linux)
 `bin/wafl-llm-run.sh` démarre le pont, lance le jeu, puis arrête le pont à la sortie. Dans le client
 FAF, Options de ligne de commande : `bash "/chemin/bin/wafl-llm-run.sh" "/chemin/faf-optimize.sh" %s`
