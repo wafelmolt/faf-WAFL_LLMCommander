@@ -63,5 +63,12 @@ for want in 'repondu="true"' 'type="give"' 'type="demande"'; do
 done
 python3 "$ROOT/tools/audit.py" "$W"/logs/*.log --bridge "$W/bridge.txt" --format text
 if grep -q '"k":"err"' "$W"/logs/*.log; then echo "ÉCHEC : erreur Lua dans le log"; grep '"k":"err"' "$W"/logs/*.log; fail=1; fi
+# lancement côte à côte (--jeu) : jeu lancé avec ses arguments intacts, code rendu, pont arrêté
+printf '#!/usr/bin/env bash\necho "$#:$2" >"%s/jeu.txt"; sleep 2; exit 3\n' "$W" >"$W/jeu.sh"; chmod +x "$W/jeu.sh"
+set +e; XDG_STATE_HOME="$W/state" "$BIN" --logs "$W/logs" --mods "$W/mods" --jeu "$W/jeu.sh" /init "a b"; code=$?; set -e
+[ "$code" = 3 ] || { echo "ÉCHEC : --jeu rend le code $code au lieu de 3"; fail=1; }
+grep -qx "2:a b" "$W/jeu.txt" || { echo "ÉCHEC : --jeu a modifié les arguments du jeu"; fail=1; }
+grep -q "pont arrêté" "$W/state/wafl-llm/bridge.log" || { echo "ÉCHEC : pont non arrêté par --jeu"; fail=1; }
+grep -q "mode   : echo" "$W/state/wafl-llm/bridge.log" || { echo "ÉCHEC : pont non lancé par --jeu"; fail=1; }
 [ $fail -eq 0 ] && echo "E2E OK"
 exit $fail
