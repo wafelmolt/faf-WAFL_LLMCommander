@@ -134,11 +134,19 @@ fn default_mods() -> PathBuf {
         .join("mods")
 }
 
+const USAGE_TTS: &str =
+    "Synthèse vocale (Piper, hors ligne ; installation : tools/install-voix.sh) :
+  --tts                  lit à voix haute les messages des IA alliées, voix fixe par personnage
+                         M28 (Fletcher, Kael, QAI…), voix tirée du nom pour les autres IA
+  --piper CHEMIN         programme Piper (défaut : ~/.local/share/wafl-llm/piper/piper, sinon piper)
+  --voix DOSSIER         modèles .onnx (défaut : ~/.local/share/wafl-llm/voix) ;
+                         surcharges par IA dans ~/.config/wafl-llm/voix.toml
+  --tts-test NOM [TEXTE] essaie la voix d'un personnage (ou d'un pseudo) puis s'arrête
+";
+
 const USAGE: &str = "wafl-llm-bridge [options]
   --mode echo|llm        echo : répond sans LLM (test du pont, par défaut)
                          llm : réponses de l'IA par un LLM, en streaming
-                         ecoute : rien n'est envoyé au jeu, seule la voix des IA alliées
-                         (pour les joueurs qui ne sont pas l'hôte ; active --tts)
   --provider openai|anthropic
                          openai (défaut) : toute API compatible OpenAI /chat/completions
                          (OpenAI, Ollama, llama.cpp, vLLM, LM Studio, OpenRouter…)
@@ -178,13 +186,6 @@ Garde-fous de coût (pour toute la durée du pont) :
   --alert-cooldown S     délai entre deux alertes pour une même base (défaut : 120)
   --review MINUTES       point stratégique autonome de chaque IA alliée : elle peut changer
                          sa production et sa posture d'elle-même (défaut : 3 ; 0 = jamais)
-Synthèse vocale (Piper, hors ligne ; installation : tools/install-voix.sh) :
-  --tts                  lit à voix haute les messages des IA alliées, voix fixe par personnage
-                         M28 (Fletcher, Kael, QAI…), voix tirée du nom pour les autres IA
-  --piper CHEMIN         programme Piper (défaut : ~/.local/share/wafl-llm/piper/piper, sinon piper)
-  --voix DOSSIER         modèles .onnx (défaut : ~/.local/share/wafl-llm/voix) ;
-                         surcharges par IA dans ~/.config/wafl-llm/voix.toml
-  --tts-test NOM [TEXTE] essaie la voix d'un personnage (ou d'un pseudo) puis s'arrête
 Lancement avec le jeu (toujours en dernier ; Windows comme Linux) :
   --jeu JEU [ARGS…]      lance le pont en arrière-plan avec les options qui précèdent, puis le jeu ;
                          arrête le pont à la fermeture du jeu. Journal : bridge.log dans
@@ -334,6 +335,12 @@ fn parse_args() -> Result<Config, String> {
             "--alert-cooldown" => {
                 c.alerts.cooldown = Duration::from_secs_f64(num(&val()?, "--alert-cooldown")?)
             }
+            "-h" | "--help" if cfg!(feature = "tts") => {
+                return Err(format!("{USAGE}{USAGE_TTS}").replace(
+                    "  --mode echo|llm ",
+                    "  --mode echo|llm|ecoute (ecoute : voix des IA alliées seulement)\n                 ",
+                ))
+            }
             "-h" | "--help" => return Err(USAGE.into()),
             _ => return Err(format!("option inconnue : {a}\n\n{USAGE}")),
         }
@@ -367,6 +374,9 @@ fn parse_args() -> Result<Config, String> {
             extra_body,
             max_tokens,
         });
+    }
+    if !cfg!(feature = "tts") && (tts_on || c.tts_test.is_some()) {
+        return Err("synthèse vocale en pause : ce pont est compilé sans elle (--tts, --tts-test, --mode ecoute)".into());
     }
     if tts_on || c.tts_test.is_some() {
         let overrides = home().join(".config").join("wafl-llm").join("voix.toml");
@@ -1284,6 +1294,7 @@ unités mobiles vues depuis moins de 30 s (à leur dernière position connue) et
             .army(|a| a["i"] == army)
             .and_then(|a| a["pers"].as_i64())
             .and_then(tts::character)
+            .filter(|_| cfg!(feature = "tts"))
             .and_then(|(name, _)| persona_tone(name))
             .map(|(name, tone)| format!(" Ton pilote M28 t'a donné le personnage de {name} : parle avec son ton ({tone}), \
 sans nuire à la clarté ni aux règles."))
