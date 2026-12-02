@@ -28,6 +28,15 @@ done
 for want in "SIGNAL alert" "MARQUEUR" "Je t'envoie de la masse." "sur 300 demandés"; do
     if ! grep -q "$want" "$W/game.txt"; then echo "ÉCHEC : « $want » absent du faux jeu"; fail=1; fi
 done
+# audit de la partie : XML conforme au schéma, réponses et leviers vus
+python3 "$ROOT/tools/audit.py" "$W"/logs/*.log --bridge "$W/bridge.txt" -o "$W/audit.xml"
+if command -v xmllint >/dev/null; then
+    xmllint --noout --schema "$ROOT/tools/audit-1.0.xsd" "$W/audit.xml" || { echo "ÉCHEC : audit non conforme au schéma"; fail=1; }
+fi
+for want in 'repondu="true"' 'type="give"' 'type="demande"'; do
+    if ! grep -q "$want" "$W/audit.xml"; then echo "ÉCHEC : « $want » absent de l'audit"; fail=1; fi
+done
+python3 "$ROOT/tools/audit.py" "$W"/logs/*.log --bridge "$W/bridge.txt" --format text
 if grep -q '"k":"err"' "$W"/logs/*.log; then echo "ÉCHEC : erreur Lua dans le log"; grep '"k":"err"' "$W"/logs/*.log; fail=1; fi
 [ $fail -eq 0 ] && echo "E2E OK"
 exit $fail

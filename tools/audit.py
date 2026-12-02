@@ -1,0 +1,525 @@
+#!/usr/bin/env python3
+"""Audit qualité d'une partie [WAFL] LLM Commander, sans appel au LLM.
+
+Croise le log du jeu (lignes WAFLLLM, relevés « Session time / Game time / Heap ») et, si on
+le donne, le journal du pont (~/.local/state/wafl-llm/bridge.log). Sortie XML par défaut,
+conforme à tools/audit-1.0.xsd ; --format text pour un résumé lisible.
+
+Usage :
+  python3 tools/audit.py ~/.faforever/logs/game_28209120.log \\
+      --bridge ~/.local/state/wafl-llm/bridge.log -o audit-28209120.xml
+"""
+import argparse
+import datetime
+import json
+import os
+import re
+import statistics
+import sys
+import xml.etree.ElementTree as ET
+
+SCHEMA_VERSION = '1.0'
+NS = 'urn:wafl:llmcommander:audit:1'
+TICKS = 10                      # ticks de simulation par seconde de jeu
+REPLY_WINDOW = 30 * TICKS       # délai max pour compter une réponse à un joueur
+GIFT_WINDOW = 15 * TICKS        # un don annoncé doit partir dans ce délai
+THREAT_MIN = 8                  # ennemis mobiles près d'une base = menace (comme le pont)
+CATS = ('land', 'air', 'naval', 'exp', 'eng', 'struct')
+CAT_FR = {'land': 'terre', 'air': 'air', 'naval': 'mer', 'exp': 'exp', 'eng': 'ing', 'struct': 'bât'}
+# mot cité par l'IA → catégorie de l'état
+WORD_CAT = {
+    'terre': 'land', 'chars': 'land', 'char': 'land', 'unités terrestres': 'land', 'terrestres': 'land',
+    'air': 'air', 'avions': 'air', 'aériens': 'air', 'aviation': 'air',
+    'mer': 'naval', 'navires': 'naval', 'bateaux': 'naval', 'naval': 'naval', 'navals': 'naval',
+    'exp': 'exp', 'expérimentales': 'exp', 'expérimentaux': 'exp',
+    'ing': 'eng', 'ingénieurs': 'eng', 'bât': 'struct', 'bâtiments': 'struct',
+}
+# annonce d'un don, à la première personne (« je t'envoie », « je lui donne », « je renvoie »)
+GIFT = re.compile(r"\b(je |j')(te |t'|lui |vous |leur )?(r?envoi|r?envoie|donne|transf|verse)\w*"
+                  r"[^.:;]{0,30}?(masse|énergie|energie|recherche|ressource)", re.I)
+# l'IA dit faire (ou propose de faire) une action qu'elle n'a pas
+MISSING_LEVERS = [
+    (re.compile(r"(j'envoie|envoyons|je (vais |peux )?(en )?(envoyer|lancer)|lançons|je lance)[^.]{0,25}(éclaireur|eclaireur|scout)", re.I), 'éclaireur'),
+    (re.compile(r"\b(je me replie|je recule|repliez|je rentre à la base)", re.I), 'repli'),
+    (re.compile(r"\b(je construis|je bâtis|je pose|je vais construire)", re.I), 'construction'),
+]
+# phrase niée ou qui dit franchement que l'IA ne peut pas : pas une promesse
+NEGATION = re.compile(r"\b(ne|n')\s*(\w+\s+){0,2}(pas|plus|jamais)\b|impossible|pas de levier", re.I)
+SENTENCE = re.compile(r'(?<=[.!?;])\s+')
+ADDRESS = ('!ia', '@ia', 'ia,', 'ia:', 'ia ', '!ai', '@ai', 'ai,', 'ai:', 'ai ')
+FRENCH = re.compile(r"[éèàùçê]|\b(je|tu|le|la|les|de|des|en|et|on|nous|ton|ta|zone)\b", re.I)
+
+
+def hms(s):
+    h, m, sec = (int(x) for x in s.split(':'))
+    return h * 3600 + m * 60 + sec
+
+
+def mb(s):
+    s = s.strip()
+    n = float(s[:-1])
+    return n * 1024 if s.endswith('G') else n if s.endswith('M') else n / 1024
+
+
+def clock(tick):
+    s = int(tick) // TICKS
+    return f'{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}'
+
+
+class Game:
+    def __init__(self, path):
+        self.path = path
+        self.states = []        # (tick, armies, intel)
+        self.chat = []
+        self.levers = []
+        self.signals = []
+        self.sent = self.acks = self.errors = self.bad = 0
+        self.ack_lat = []
+        self.samples = []       # (session_s, game_s, heap_mb)
+        sent_at = {}
+        tick = 0
+        with open(path, encoding='utf-8', errors='replace') as f:
+            for line in f:
+                if 'Session time:' in line:
+                    m = re.search(r'Session time: (\S+)\s+Game time: (\S+)\s+Heap: (\S+) / (\S+)', line)
+                    if m:
+                        self.samples.append((hms(m[1]), hms(m[2]), mb(m[3])))
+                    continue
+                i = line.find('WAFLLLM {')
+                if i < 0:
+                    continue
+                try:
+                    v = json.loads(line[i + 8:])
+                except ValueError:
+                    continue
+                tick = v.get('tick', tick)
+                k = v.get('k')
+                if k == 'state' and v.get('armies'):
+                    self.states.append((tick, v['armies'], v.get('intel') or []))
+                elif k == 'chat':
+                    self.chat.append(v)
+                elif k == 'lever':
+                    self.levers.append(v)
+                elif k == 'signal':
+                    self.signals.append(v)
+                elif k == 'sent':
+                    self.sent += 1
+                    sent_at[v.get('seq')] = tick
+                elif k == 'ack':
+                    self.acks += 1
+                    if v.get('seq') in sent_at:
+                        self.ack_lat.append(tick - sent_at[v['seq']])
+                elif k == 'err':
+                    self.errors += 1
+                elif k == 'bad_batch':
+                    self.bad += 1
+        self.armies = self.states[-1][1] if self.states else []
+        self.nick = {a['i']: a.get('nick', '?') for a in self.armies}
+        self.by_nick = {a.get('nick'): a['i'] for a in self.armies}
+        self.llm_ais = sorted({t['army'] for _, _, intel in self.states for t in intel if 'army' in t})
+        self.last_tick = max([tick] + [s[0] for s in self.states])
+
+    def state_at(self, tick):
+        """Dernier relevé à ou avant ce tick."""
+        best = None
+        for s in self.states:
+            if s[0] > tick:
+                break
+            best = s
+        return best or (self.states[0] if self.states else None)
+
+    def team(self, ai):
+        a = next((x for x in self.armies if x['i'] == ai), None)
+        return [ai] + list(a.get('allies', [])) if a else [ai]
+
+
+def parse_bridge(path, game_path):
+    """Section du journal du pont qui concerne cette partie."""
+    gid = re.search(r'game_(\d+)', os.path.basename(game_path))
+    lines, keep = [], gid is None
+    with open(path, encoding='utf-8', errors='replace') as f:
+        for line in f:
+            if '=== partie :' in line:
+                keep = gid is None or gid[1] in line
+                continue
+            if keep:
+                lines.append(line.rstrip('\n'))
+    b = {'calls': {}, 'ras': 0, 'said': [], 'removed': 0, 'r429': 0, 'cost': 0.0, 'first_ms': [],
+         'total_ms': [], 'refused_tags': [], 'alerts': 0, 'lines': len(lines)}
+    for l in lines:
+        m = re.match(r'\[llm\] (.+?) réfléchit…(?: \((.+)\))?$', l)
+        if m:
+            kind = {'alerte automatique': 'alerte', 'point stratégique': 'point',
+                    "signal d'un joueur": 'signal'}.get(m[2] or '', 'demande')
+            b['calls'][kind] = b['calls'].get(kind, 0) + 1
+            continue
+        m = re.match(r'\[llm\] fini \((.*?)\) : premier texte (\S+) ms, total (\d+) ms', l)
+        if m:
+            if m[2] != '-':
+                b['first_ms'].append(int(m[2]))
+            b['total_ms'].append(int(m[3]))
+            continue
+        m = re.match(r'\[llm\] coût ([\d.]+) \$', l)
+        if m:
+            b['cost'] += float(m[1])
+            continue
+        if re.match(r'\[llm\] .+ : RAS$', l):
+            b['ras'] += 1
+        elif 'promesse de don retirée' in l:
+            b['removed'] += 1
+        elif 'HTTP 429' in l:
+            b['r429'] += 1
+        elif l.startswith('[alerte]'):
+            b['alerts'] += 1
+        elif 'balise [[' in l and 'refusée' in l:
+            b['refused_tags'].append(l.split('refusée :', 1)[-1].strip())
+        else:
+            m = re.match(r'\[llm\] (.+?) : (.+)$', l)
+            if m and not m[1].endswith(')'):
+                b['said'].append(m[2])
+    return b
+
+
+class Audit:
+    def __init__(self, g, bridge):
+        self.g, self.b = g, bridge
+        self.findings = []
+
+    def find(self, level, code, tick, text):
+        self.findings.append((level, code, tick, text))
+
+    def is_ours(self, msg):
+        """Message dit par le LLM (et non une réplique scriptée de DLAI ou une ligne du jeu)."""
+        text = msg.get('text', '')
+        if self.b is not None:
+            return any(text.strip() == s.strip() for s in self.b['said'])
+        return not text.startswith(('(', '[')) and bool(FRENCH.search(text))
+
+    # --- dialogue -------------------------------------------------------------
+    def dialogue(self):
+        g = self.g
+        ai_nicks = {g.nick.get(i) for i in g.llm_ais}
+        ours = [m for m in g.chat if m.get('ai') and m.get('from') in ai_nicks and self.is_ours(m)]
+        self.ours = ours
+        requests = []
+        for m in g.chat:
+            t = m.get('text', '').strip()
+            if m.get('ai') or not t.lower().startswith(ADDRESS):
+                continue
+            reply = next((r for r in g.chat if r.get('ai') and r.get('from') in ai_nicks
+                          and m['tick'] < r['tick'] <= m['tick'] + REPLY_WINDOW), None)
+            requests.append((m, reply))
+            if reply is None:
+                self.find('moyenne', 'demande_sans_reponse', m['tick'], f"« {t[:80]} » de {m.get('from')} sans réponse en 30 s")
+        signals = []
+        for s in g.signals:
+            reply = next((r for r in ours if s['tick'] < r['tick'] <= s['tick'] + REPLY_WINDOW), None)
+            signals.append((s, reply))
+        return requests, signals
+
+    def coherence(self):
+        g = self.g
+        gives = [l for l in g.levers if l.get('type') == 'give' and l.get('ok')]
+        for m in self.ours:
+            t = m['tick']
+            ai = g.by_nick.get(m.get('from'))
+            for text in SENTENCE.split(m['text']):
+                if NEGATION.search(text):
+                    continue
+                if GIFT.search(text):
+                    if not any(l.get('army') == ai and abs(l['tick'] - t) <= GIFT_WINDOW for l in gives):
+                        self.find('haute', 'don_promis_non_fait', t, f"« {text[:120]} » : aucun don parti")
+                for rx, lever in MISSING_LEVERS:
+                    if rx.search(text):
+                        self.find('moyenne', 'levier_inexistant', t, f"« {text[:120]} » : pas de levier « {lever} »")
+                        break
+            self.check_numbers(ai, m)
+
+    def check_numbers(self, ai, m):
+        """Chaque « N catégorie » cité doit se retrouver dans l'état (nous, équipe ou ennemis vus)."""
+        st = self.g.state_at(m['tick'])
+        if not st or ai is None:
+            return
+        _, armies, intel = st
+        team = self.g.team(ai)
+        mine = next((a for a in armies if a['i'] == ai), {})
+        seen = next((x for x in intel if x.get('army') == ai), {})
+        for n, word in re.findall(r"(\d[\d  ]*)\s+(unités terrestres|[a-zéèêâû]+)", m['text'].lower()):
+            cat = WORD_CAT.get(word)
+            if not cat:
+                continue
+            n = int(re.sub(r'\D', '', n))
+            cands = [mine.get(cat, 0), sum(a.get(cat, 0) for a in armies if a['i'] in team),
+                     sum(e.get(cat, 0) for e in seen.get('enemies', []))]
+            cands += [z.get(cat, 0) for z in seen.get('zones', [])]
+            if not any(abs(n - c) <= max(2, 0.3 * c) for c in cands):
+                self.find('moyenne', 'chiffre_non_retrouve', m['tick'],
+                          f"« {n} {word} » cité ; état : à elle {cands[0]}, équipe {cands[1]}, ennemis vus {cands[2]}")
+
+    # --- tactique -------------------------------------------------------------
+    def zone_enemies(self, ai, zone, tick):
+        st = self.g.state_at(tick)
+        if not st:
+            return None
+        seen = next((x for x in st[2] if x.get('army') == ai), {})
+        z = next((z for z in seen.get('zones', []) if z.get('z') == zone), None)
+        return z.get('mob', 0) if z else 0
+
+    def tactics(self):
+        g = self.g
+        orders = []
+        for l in g.levers:
+            if l.get('type') != 'order' or not l.get('ok'):
+                continue
+            zone = l.get('target')
+            if not zone or zone.isdigit() or zone.startswith('b'):
+                base = int(str(zone).lstrip('b')) if zone and str(zone).lstrip('b').isdigit() else None
+                zone = next((a.get('home') for a in g.armies if a['i'] == base), None)
+            if not zone:
+                continue
+            ai = l['army']
+            orders.append((l, zone, [self.zone_enemies(ai, zone, l['tick'] + d * TICKS) for d in (0, 60, 120)]))
+        # menaces : épisodes où une base a ≥ THREAT_MIN ennemis proches
+        threats, open_ep = [], {}
+        for tick, _, intel in g.states:
+            for t in intel:
+                for nb in t.get('near', []):
+                    key = (t.get('army'), nb.get('army'))
+                    n = nb.get('n', 0)
+                    if n >= THREAT_MIN:
+                        ep = open_ep.setdefault(key, {'start': tick, 'peak': 0, 'zone': nb.get('zone'), 'end': tick})
+                        ep['peak'] = max(ep['peak'], n)
+                        ep['end'] = tick
+                    elif key in open_ep:
+                        threats.append((key, open_ep.pop(key)))
+        threats += list(open_ep.items())
+        out = []
+        for (ai, base), ep in threats:
+            react = 'aucune'
+            for l in g.levers:
+                if l.get('army') == ai and ep['start'] - 5 * TICKS <= l['tick'] <= ep['start'] + 60 * TICKS:
+                    if l.get('type') == 'order' and l.get('ok'):
+                        react = 'ordre'
+                        break
+                    if l.get('type') == 'mark':
+                        react = 'alerte'
+            out.append((ai, base, ep, react))
+            if react == 'aucune' and ep['peak'] >= 2 * THREAT_MIN:
+                self.find('moyenne', 'menace_sans_reaction', ep['start'],
+                          f"jusqu'à {ep['peak']} ennemis près de la base de {g.nick.get(base)} sans ordre ni alerte de {g.nick.get(ai)}")
+        return orders, out
+
+    # --- stratégie et renseignement -------------------------------------------
+    def forces(self, ai, tick):
+        """(nous, ennemis vus, ennemis réels) par catégorie au relevé le plus proche."""
+        st = self.g.state_at(tick)
+        if not st:
+            return None
+        _, armies, intel = st
+        team = self.g.team(ai)
+        seen = next((x for x in intel if x.get('army') == ai), {})
+        enemies = [a for a in armies if a['i'] not in team and not a.get('dead')]
+        return {c: (sum(a.get(c, 0) for a in armies if a['i'] in team),
+                    sum(e.get(c, 0) for e in seen.get('enemies', [])),
+                    sum(a.get(c, 0) for a in enemies)) for c in CATS}
+
+    def strategy(self):
+        out = []
+        for l in self.g.levers:
+            if l.get('type') in ('focus', 'posture') and l.get('ok'):
+                out.append((l, self.forces(l['army'], l['tick']), self.forces(l['army'], l['tick'] + 180 * TICKS)))
+        return out
+
+    def intel_quality(self):
+        """Part des forces ennemies réelles que l'équipe voyait, moyenne sur la partie."""
+        res = {}
+        for ai in self.g.llm_ais:
+            acc = {c: [] for c in CATS}
+            for tick, _, _ in self.g.states[::12]:   # un relevé par minute
+                f = self.forces(ai, tick)
+                for c in CATS:
+                    if f and f[c][2] >= 10:   # trop peu d'ennemis : part sans signification
+                        acc[c].append(min(1.0, f[c][1] / f[c][2]))
+            res[ai] = {c: (statistics.mean(v) if v else None) for c, v in acc.items()}
+            low = [CAT_FR[c] for c in ('land', 'air', 'naval') if res[ai][c] is not None and res[ai][c] < 0.25]
+            if low:
+                self.find('info', 'renseignement_faible', 0,
+                          f"{self.g.nick.get(ai)} voyait moins d'un quart des forces ennemies en : {', '.join(low)}")
+        return res
+
+    # --- performances ---------------------------------------------------------
+    def performance(self):
+        s = self.g.samples
+        if not s:
+            return None
+        rows, last = [], None
+        for sess, game, heap in s:
+            if last is None or game - last[1] >= 300:
+                if last is not None and sess > last[0]:
+                    rows.append((game, (game - last[1]) / (sess - last[0]), heap))
+                last = (sess, game, heap)
+        heap_final, heap_max = s[-1][2], max(x[2] for x in s)
+        end = 'plantage_memoire_probable' if heap_final >= 1350 else 'inconnue'
+        if end != 'inconnue':
+            self.find('haute', 'plantage_memoire', s[-1][1] * TICKS,
+                      f"log arrêté à {clock(s[-1][1] * TICKS)} avec un heap de {heap_final:.0f} Mo")
+        slow = [r for r in rows if r[1] < 0.5]
+        if slow:
+            self.find('moyenne', 'jeu_lent', slow[0][0] * TICKS, f"vitesse sous 0,5x dès {clock(slow[0][0] * TICKS)}")
+        return {'rows': rows, 'heap_final': heap_final, 'heap_max': heap_max, 'end': end, 'duration': s[-1][1]}
+
+    def run(self):
+        self.requests, self.signals = self.dialogue()
+        self.coherence()
+        self.orders, self.threats = self.tactics()
+        self.decisions = self.strategy()
+        self.intel = self.intel_quality()
+        self.perf = self.performance()
+        g = self.g
+        if g.errors:
+            self.find('haute', 'erreur_lua', 0, f'{g.errors} erreur(s) Lua du mod')
+        for l in g.levers:
+            if not l.get('ok') and not l.get('quiet'):
+                self.find('info', 'levier_refuse', l['tick'], f"{l.get('type')} {l.get('arg') or ''} : {l.get('why')}")
+        if self.b and self.b['removed']:
+            self.find('info', 'promesse_retiree', 0, f"{self.b['removed']} promesse(s) de don retirée(s) par le pont")
+
+
+# --- sorties --------------------------------------------------------------------
+def fmt(x, nd=2):
+    return '' if x is None else (f'{x:.{nd}f}' if isinstance(x, float) else str(x))
+
+
+def to_xml(a):
+    g, b = a.g, a.b
+    ET.register_namespace('', NS)
+    q = lambda t: f'{{{NS}}}{t}'
+    gid = re.search(r'game_(\d+)', os.path.basename(g.path))
+    root = ET.Element(q('audit'), {
+        'schemaVersion': SCHEMA_VERSION, 'partie': gid[1] if gid else os.path.basename(g.path),
+        'genere': datetime.datetime.now().astimezone().isoformat(timespec='seconds')})
+    ET.SubElement(root, q('source'), {'log': os.path.basename(g.path), 'pont': 'oui' if b else 'non'})
+    arm = ET.SubElement(root, q('armees'))
+    for x in g.armies:
+        ET.SubElement(arm, q('armee'), {'i': str(x['i']), 'nom': x.get('nick', '?'),
+                                         'humain': str(bool(x.get('human'))).lower(),
+                                         'llm': str(x['i'] in g.llm_ais).lower(),
+                                         'allies': ' '.join(str(i) for i in x.get('allies', []))})
+    if a.perf:
+        p = a.perf
+        pe = ET.SubElement(root, q('performance'), {'duree': str(p['duration']), 'heapFinal': f"{p['heap_final']:.0f}",
+                                                    'heapMax': f"{p['heap_max']:.0f}", 'fin': p['end']})
+        for game, speed, heap in p['rows']:
+            ET.SubElement(pe, q('echantillon'), {'jeu': str(game), 'vitesse': f'{speed:.2f}', 'heap': f'{heap:.0f}'})
+    lat = statistics.mean(g.ack_lat) / TICKS if g.ack_lat else None
+    ET.SubElement(root, q('pont'), {'lots': str(g.sent), 'appliques': str(g.acks), 'refuses': str(g.bad),
+                                     'erreursLua': str(g.errors), **({'latenceMoyenne': f'{lat:.1f}'} if lat is not None else {})})
+    if b:
+        le = ET.SubElement(root, q('llm'), {
+            'appels': str(sum(b['calls'].values())), 'ras': str(b['ras']), 'promessesRetirees': str(b['removed']),
+            'refus429': str(b['r429']), 'cout': f"{b['cost']:.4f}",
+            **({'premierTexteMedian': str(int(statistics.median(b['first_ms'])))} if b['first_ms'] else {})})
+        for k, n in sorted(b['calls'].items()):
+            ET.SubElement(le, q('appel'), {'type': k, 'n': str(n)})
+    lv = ET.SubElement(root, q('leviers'), {'marqueurs': str(sum(1 for l in g.levers if l.get('quiet')))})
+    for l in g.levers:
+        if l.get('quiet'):
+            continue
+        ET.SubElement(lv, q('levier'), {'t': str(l['tick']), 'ia': str(l.get('army')), 'type': str(l.get('type')),
+                                        'arg': str(l.get('arg') or ''), 'cible': str(l.get('target') or ''),
+                                        'ok': str(bool(l.get('ok'))).lower(), 'raison': str(l.get('why') or '')})
+    dl = ET.SubElement(root, q('dialogue'), {'messagesIA': str(len(a.ours))})
+    for m, r in a.requests:
+        e = ET.SubElement(dl, q('demande'), {'t': str(m['tick']), 'joueur': m.get('from', '?'),
+                                             'repondu': str(r is not None).lower(),
+                                             **({'delai': f"{(r['tick'] - m['tick']) / TICKS:.1f}"} if r else {})})
+        e.text = m.get('text', '')
+        if r:
+            ET.SubElement(e, q('reponse')).text = r.get('text', '')
+    for s, r in a.signals:
+        ET.SubElement(dl, q('signal'), {'t': str(s['tick']), 'joueur': g.nick.get(s.get('army'), '?'),
+                                        'type': s.get('type', ''), 'zone': s.get('zone', ''),
+                                        'commente': str(r is not None).lower()})
+    tc = ET.SubElement(root, q('tactique'))
+    for l, zone, n in a.orders:
+        ET.SubElement(tc, q('ordre'), {'t': str(l['tick']), 'ia': str(l['army']), 'type': str(l.get('arg')), 'zone': zone,
+                                       'ennemisAvant': fmt(n[0]), 'ennemis60s': fmt(n[1]), 'ennemis120s': fmt(n[2])})
+    for ai, base, ep, react in a.threats:
+        ET.SubElement(tc, q('menace'), {'debut': str(ep['start']), 'fin': str(ep['end']), 'ia': str(ai), 'base': str(base),
+                                        'zone': str(ep.get('zone') or ''), 'pic': str(ep['peak']), 'reaction': react})
+    sg = ET.SubElement(root, q('strategie'))
+    for l, before, after in a.decisions:
+        d = ET.SubElement(sg, q('decision'), {'t': str(l['tick']), 'ia': str(l['army']), 'type': l['type'],
+                                              'valeur': str(l.get('arg') or '')})
+        for c in CATS:
+            if before:
+                ET.SubElement(d, q('force'), {'categorie': c, 'nous': str(before[c][0]), 'ennemisVus': str(before[c][1]),
+                                              'ennemisReels': str(before[c][2]),
+                                              **({'nousApres3min': str(after[c][0]),
+                                                  'ennemisReelsApres3min': str(after[c][2])} if after else {})})
+    rs = ET.SubElement(root, q('renseignement'))
+    for ai, cats in a.intel.items():
+        e = ET.SubElement(rs, q('ia'), {'i': str(ai)})
+        for c, v in cats.items():
+            if v is not None:
+                ET.SubElement(e, q('vu'), {'categorie': c, 'part': f'{v:.2f}'})
+    cs = ET.SubElement(root, q('constats'))
+    order = {'haute': 0, 'moyenne': 1, 'info': 2}
+    for level, code, tick, text in sorted(a.findings, key=lambda f: (order[f[0]], f[2])):
+        ET.SubElement(cs, q('constat'), {'gravite': level, 'code': code, 't': str(tick)}).text = text
+    ET.indent(root)
+    return ET.tostring(root, encoding='unicode', xml_declaration=True) + '\n'
+
+
+def to_text(a):
+    g, b, out = a.g, a.b, []
+    w = out.append
+    w(f'Audit {os.path.basename(g.path)} (schéma {SCHEMA_VERSION})')
+    if a.perf:
+        p = a.perf
+        w(f"Durée {clock(p['duration'] * TICKS)}, heap final {p['heap_final']:.0f} Mo (max {p['heap_max']:.0f}), fin : {p['end']}")
+        w('Vitesse : ' + ', '.join(f"{clock(t * TICKS)[:-3]} {s:.2f}x" for t, s, _ in p['rows']))
+    w(f'Pont : {g.sent} lots, {g.acks} appliqués, {g.errors} erreur(s) Lua')
+    if b:
+        w(f"LLM : {sum(b['calls'].values())} appels {b['calls']}, {b['ras']} RAS, {b['cost']:.4f} $, "
+          f"{b['removed']} promesse(s) retirée(s), {b['r429']} refus 429")
+    ok = sum(1 for l in g.levers if l.get('ok') and not l.get('quiet'))
+    w(f"Leviers : {ok} appliqués, {sum(1 for l in g.levers if not l.get('ok') and not l.get('quiet'))} refusés, "
+      f"{sum(1 for l in g.levers if l.get('quiet'))} marqueurs")
+    w(f"Dialogue : {len(a.ours)} messages de l'IA, {sum(1 for _, r in a.requests if r)}/{len(a.requests)} demandes "
+      f"répondues, {sum(1 for _, r in a.signals if r)}/{len(a.signals)} signaux commentés")
+    w(f"Tactique : {len(a.orders)} ordres, {len(a.threats)} menaces "
+      f"({sum(1 for t in a.threats if t[3] == 'aucune')} sans réaction)")
+    for ai, cats in a.intel.items():
+        if all(v is None for v in cats.values()):
+            continue
+        w(f"Renseignement {g.nick.get(ai)} : " + ', '.join(f'{CAT_FR[c]} {v:.0%}' for c, v in cats.items() if v is not None))
+    w('Constats :')
+    for level, code, tick, text in a.findings:
+        w(f'  [{level}] {clock(tick)} {code} : {text}')
+    return '\n'.join(out) + '\n'
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('log', help='log du jeu (game_NNN.log)')
+    ap.add_argument('--bridge', help='journal du pont (bridge.log), facultatif')
+    ap.add_argument('--format', choices=('xml', 'text'), default='xml')
+    ap.add_argument('-o', '--output', help='fichier de sortie (sinon la sortie standard)')
+    args = ap.parse_args()
+    g = Game(args.log)
+    if not g.states:
+        sys.exit("aucun relevé WAFLLLM dans ce log : le mod n'était pas actif ?")
+    b = parse_bridge(args.bridge, args.log) if args.bridge else None
+    a = Audit(g, b)
+    a.run()
+    text = to_xml(a) if args.format == 'xml' else to_text(a)
+    if args.output:
+        with open(args.output, 'w', encoding='utf-8') as f:
+            f.write(text)
+    else:
+        sys.stdout.write(text)
+
+
+if __name__ == '__main__':
+    main()
