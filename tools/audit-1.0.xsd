@@ -1,0 +1,312 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Schéma du rapport d'audit de [WAFL] LLM Commander (tools/audit.py), version 1.0.
+  Espace de noms : urn:wafl:llmcommander:audit:1 (le chiffre majeur change seulement si un
+  ancien lecteur ne peut plus lire le rapport ; un ajout facultatif passe en 1.x).
+  Temps « t », « debut », « fin » : ticks de simulation (10 par seconde de jeu).
+  Durées « duree », « jeu » : secondes de jeu. Heap : Mo. Délais « delai », « latenceMoyenne » : secondes.
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns="urn:wafl:llmcommander:audit:1"
+           targetNamespace="urn:wafl:llmcommander:audit:1"
+           elementFormDefault="qualified"
+           version="1.0">
+
+  <xs:simpleType name="Gravite">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="haute"/>
+      <xs:enumeration value="moyenne"/>
+      <xs:enumeration value="info"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="Categorie">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="land"/>
+      <xs:enumeration value="air"/>
+      <xs:enumeration value="naval"/>
+      <xs:enumeration value="exp"/>
+      <xs:enumeration value="eng"/>
+      <xs:enumeration value="struct"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="EntierOuVide">
+    <xs:union memberTypes="xs:nonNegativeInteger">
+      <xs:simpleType>
+        <xs:restriction base="xs:string"><xs:length value="0"/></xs:restriction>
+      </xs:simpleType>
+    </xs:union>
+  </xs:simpleType>
+
+  <xs:element name="audit">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="source">
+          <xs:complexType>
+            <xs:attribute name="log" type="xs:string" use="required"/>
+            <xs:attribute name="pont" use="required">
+              <xs:simpleType>
+                <xs:restriction base="xs:string">
+                  <xs:enumeration value="oui"/>
+                  <xs:enumeration value="non"/>
+                </xs:restriction>
+              </xs:simpleType>
+            </xs:attribute>
+          </xs:complexType>
+        </xs:element>
+
+        <xs:element name="armees">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="armee" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:attribute name="i" type="xs:positiveInteger" use="required"/>
+                  <xs:attribute name="nom" type="xs:string" use="required"/>
+                  <xs:attribute name="humain" type="xs:boolean" use="required"/>
+                  <xs:attribute name="llm" type="xs:boolean" use="required"/>
+                  <xs:attribute name="allies" type="xs:string" use="required"/>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+
+        <xs:element name="performance" minOccurs="0">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="echantillon" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:attribute name="jeu" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="vitesse" type="xs:decimal" use="required"/>
+                  <xs:attribute name="heap" type="xs:nonNegativeInteger" use="required"/>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+            <xs:attribute name="duree" type="xs:nonNegativeInteger" use="required"/>
+            <xs:attribute name="heapFinal" type="xs:nonNegativeInteger" use="required"/>
+            <xs:attribute name="heapMax" type="xs:nonNegativeInteger" use="required"/>
+            <xs:attribute name="fin" use="required">
+              <xs:simpleType>
+                <xs:restriction base="xs:string">
+                  <xs:enumeration value="plantage_memoire_probable"/>
+                  <xs:enumeration value="inconnue"/>
+                </xs:restriction>
+              </xs:simpleType>
+            </xs:attribute>
+          </xs:complexType>
+        </xs:element>
+
+        <xs:element name="pont">
+          <xs:complexType>
+            <xs:attribute name="lots" type="xs:nonNegativeInteger" use="required"/>
+            <xs:attribute name="appliques" type="xs:nonNegativeInteger" use="required"/>
+            <xs:attribute name="refuses" type="xs:nonNegativeInteger" use="required"/>
+            <xs:attribute name="erreursLua" type="xs:nonNegativeInteger" use="required"/>
+            <xs:attribute name="latenceMoyenne" type="xs:decimal"/>
+          </xs:complexType>
+        </xs:element>
+
+        <xs:element name="llm" minOccurs="0">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="appel" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:attribute name="type" use="required">
+                    <xs:simpleType>
+                      <xs:restriction base="xs:string">
+                        <xs:enumeration value="demande"/>
+                        <xs:enumeration value="alerte"/>
+                        <xs:enumeration value="point"/>
+                        <xs:enumeration value="signal"/>
+                      </xs:restriction>
+                    </xs:simpleType>
+                  </xs:attribute>
+                  <xs:attribute name="n" type="xs:nonNegativeInteger" use="required"/>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+            <xs:attribute name="appels" type="xs:nonNegativeInteger" use="required"/>
+            <xs:attribute name="ras" type="xs:nonNegativeInteger" use="required"/>
+            <xs:attribute name="promessesRetirees" type="xs:nonNegativeInteger" use="required"/>
+            <xs:attribute name="refus429" type="xs:nonNegativeInteger" use="required"/>
+            <xs:attribute name="cout" type="xs:decimal" use="required"/>
+            <xs:attribute name="premierTexteMedian" type="xs:nonNegativeInteger"/>
+          </xs:complexType>
+        </xs:element>
+
+        <xs:element name="leviers">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="levier" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:attribute name="t" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="ia" type="xs:integer" use="required"/>
+                  <xs:attribute name="type" type="xs:string" use="required"/>
+                  <xs:attribute name="arg" type="xs:string" use="required"/>
+                  <xs:attribute name="cible" type="xs:string" use="required"/>
+                  <xs:attribute name="ok" type="xs:boolean" use="required"/>
+                  <xs:attribute name="raison" type="xs:string" use="required"/>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+            <xs:attribute name="marqueurs" type="xs:nonNegativeInteger" use="required"/>
+          </xs:complexType>
+        </xs:element>
+
+        <xs:element name="dialogue">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="demande" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType mixed="true">
+                  <xs:sequence>
+                    <xs:element name="reponse" type="xs:string" minOccurs="0"/>
+                  </xs:sequence>
+                  <xs:attribute name="t" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="joueur" type="xs:string" use="required"/>
+                  <xs:attribute name="repondu" type="xs:boolean" use="required"/>
+                  <xs:attribute name="delai" type="xs:decimal"/>
+                </xs:complexType>
+              </xs:element>
+              <xs:element name="signal" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:attribute name="t" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="joueur" type="xs:string" use="required"/>
+                  <xs:attribute name="type" type="xs:string" use="required"/>
+                  <xs:attribute name="zone" type="xs:string" use="required"/>
+                  <xs:attribute name="commente" type="xs:boolean" use="required"/>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+            <xs:attribute name="messagesIA" type="xs:nonNegativeInteger" use="required"/>
+          </xs:complexType>
+        </xs:element>
+
+        <xs:element name="tactique">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="ordre" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:attribute name="t" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="ia" type="xs:integer" use="required"/>
+                  <xs:attribute name="type" type="xs:string" use="required"/>
+                  <xs:attribute name="zone" type="xs:string" use="required"/>
+                  <xs:attribute name="ennemisAvant" type="EntierOuVide" use="required"/>
+                  <xs:attribute name="ennemis60s" type="EntierOuVide" use="required"/>
+                  <xs:attribute name="ennemis120s" type="EntierOuVide" use="required"/>
+                </xs:complexType>
+              </xs:element>
+              <xs:element name="menace" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:attribute name="debut" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="fin" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="ia" type="xs:integer" use="required"/>
+                  <xs:attribute name="base" type="xs:integer" use="required"/>
+                  <xs:attribute name="zone" type="xs:string" use="required"/>
+                  <xs:attribute name="pic" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="reaction" use="required">
+                    <xs:simpleType>
+                      <xs:restriction base="xs:string">
+                        <xs:enumeration value="ordre"/>
+                        <xs:enumeration value="alerte"/>
+                        <xs:enumeration value="aucune"/>
+                      </xs:restriction>
+                    </xs:simpleType>
+                  </xs:attribute>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+
+        <xs:element name="strategie">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="decision" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="force" minOccurs="0" maxOccurs="6">
+                      <xs:complexType>
+                        <xs:attribute name="categorie" type="Categorie" use="required"/>
+                        <xs:attribute name="nous" type="xs:nonNegativeInteger" use="required"/>
+                        <xs:attribute name="ennemisVus" type="xs:nonNegativeInteger" use="required"/>
+                        <xs:attribute name="ennemisReels" type="xs:nonNegativeInteger" use="required"/>
+                        <xs:attribute name="nousApres3min" type="xs:nonNegativeInteger"/>
+                        <xs:attribute name="ennemisReelsApres3min" type="xs:nonNegativeInteger"/>
+                      </xs:complexType>
+                    </xs:element>
+                  </xs:sequence>
+                  <xs:attribute name="t" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="ia" type="xs:integer" use="required"/>
+                  <xs:attribute name="type" use="required">
+                    <xs:simpleType>
+                      <xs:restriction base="xs:string">
+                        <xs:enumeration value="focus"/>
+                        <xs:enumeration value="posture"/>
+                      </xs:restriction>
+                    </xs:simpleType>
+                  </xs:attribute>
+                  <xs:attribute name="valeur" type="xs:string" use="required"/>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+
+        <xs:element name="renseignement">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="ia" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="vu" minOccurs="0" maxOccurs="6">
+                      <xs:complexType>
+                        <xs:attribute name="categorie" type="Categorie" use="required"/>
+                        <xs:attribute name="part" use="required">
+                          <xs:simpleType>
+                            <xs:restriction base="xs:decimal">
+                              <xs:minInclusive value="0"/>
+                              <xs:maxInclusive value="1"/>
+                            </xs:restriction>
+                          </xs:simpleType>
+                        </xs:attribute>
+                      </xs:complexType>
+                    </xs:element>
+                  </xs:sequence>
+                  <xs:attribute name="i" type="xs:positiveInteger" use="required"/>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+
+        <xs:element name="constats">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="constat" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:simpleContent>
+                    <xs:extension base="xs:string">
+                      <xs:attribute name="gravite" type="Gravite" use="required"/>
+                      <xs:attribute name="code" type="xs:NCName" use="required"/>
+                      <xs:attribute name="t" type="xs:nonNegativeInteger" use="required"/>
+                    </xs:extension>
+                  </xs:simpleContent>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+      <xs:attribute name="schemaVersion" use="required">
+        <xs:simpleType>
+          <xs:restriction base="xs:string">
+            <xs:pattern value="1\.[0-9]+"/>
+          </xs:restriction>
+        </xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="partie" type="xs:string" use="required"/>
+      <xs:attribute name="genere" type="xs:dateTime" use="required"/>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>
