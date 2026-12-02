@@ -10,6 +10,7 @@ mod follow;
 mod inbox;
 mod levers;
 mod llm;
+mod tts;
 
 use follow::LogEvent;
 use inbox::{Action, Inbox};
@@ -34,6 +35,8 @@ const SIGNAL_COOLDOWN: Duration = Duration::from_secs(30);
 enum Mode {
     Echo,
     Llm,
+    /// écoute seule : lit à voix haute les messages des IA alliées, n'envoie rien au jeu
+    Listen,
 }
 
 struct Config {
@@ -43,6 +46,10 @@ struct Config {
     logs: PathBuf,
     mods: PathBuf,
     all_chat: bool,
+    /// synthèse vocale des messages des IA alliées (--tts)
+    tts: Option<tts::Config>,
+    /// --tts-test PERSONNAGE [TEXTE] : lit une phrase et quitte
+    tts_test: Option<(String, String)>,
     /// leviers donnés au modèle en outils (function calling) plutôt qu'en balises [[...]]
     tools: bool,
     from_start: bool,
@@ -92,7 +99,11 @@ fn home() -> PathBuf {
 }
 
 fn default_mods() -> PathBuf {
-    let base = if cfg!(windows) { home().join("Documents") } else { home() };
+    let base = if cfg!(windows) {
+        home().join("Documents")
+    } else {
+        home()
+    };
     base.join("My Games")
         .join("Gas Powered Games")
         .join("Supreme Commander Forged Alliance")
@@ -102,6 +113,8 @@ fn default_mods() -> PathBuf {
 const USAGE: &str = "wafl-llm-bridge [options]
   --mode echo|llm        echo : répond sans LLM (test du pont, par défaut)
                          llm : réponses de l'IA par un LLM, en streaming
+                         ecoute : rien n'est envoyé au jeu, seule la voix des IA alliées
+                         (pour les joueurs qui ne sont pas l'hôte ; active --tts)
   --provider openai|anthropic
                          openai (défaut) : toute API compatible OpenAI /chat/completions
                          (OpenAI, Ollama, llama.cpp, vLLM, LM Studio, OpenRouter…)
@@ -140,6 +153,13 @@ Garde-fous de coût (pour toute la durée du pont) :
   --alert-cooldown S     délai entre deux alertes pour une même base (défaut : 120)
   --review MINUTES       point stratégique autonome de chaque IA alliée : elle peut changer
                          sa production et sa posture d'elle-même (défaut : 3 ; 0 = jamais)
+Synthèse vocale (Piper, hors ligne ; installation : tools/install-voix.sh) :
+  --tts                  lit à voix haute les messages des IA alliées, voix fixe par personnage
+                         M28 (Fletcher, Kael, QAI…), voix tirée du nom pour les autres IA
+  --piper CHEMIN         programme Piper (défaut : ~/.local/share/wafl-llm/piper/piper, sinon piper)
+  --voix DOSSIER         modèles .onnx (défaut : ~/.local/share/wafl-llm/voix) ;
+                         surcharges par IA dans ~/.config/wafl-llm/voix.toml
+  --tts-test NOM [TEXTE] essaie la voix d'un personnage (ou d'un pseudo) puis s'arrête
 Exemples :
   wafl-llm-bridge --mode llm --base-url http://localhost:11434/v1 --model qwen3:8b
   wafl-llm-bridge --mode llm --provider anthropic";
@@ -160,15 +180,38 @@ fn parse_args() -> Result<Config, String> {
         mods: default_mods(),
         all_chat: false,
         tools: true,
-        limits: Limits { cooldown: Duration::from_secs(5), ..Default::default() },
-        alerts: Alerts { on: true, min_units: 8, cooldown: Duration::from_secs(120), review: Some(Duration::from_secs(180)) },
+        tts: None,
+        tts_test: None,
+        limits: Limits {
+            cooldown: Duration::from_secs(5),
+            ..Default::default()
+        },
+        alerts: Alerts {
+            on: true,
+            min_units: 8,
+            cooldown: Duration::from_secs(120),
+            review: Some(Duration::from_secs(180)),
+        },
         from_start: false,
     };
     let mut kind = llm::Kind::OpenAi;
     let (mut base_url, mut model, mut key_env, mut effort) = (None, None, None, None);
     let mut extra_body: Option<Value> = None;
     let mut max_tokens: u32 = 600;
-    let mut args = std::env::args().skip(1);
+    let mut tts_on = false;
+    let data = home().join(".local").join("share").join("wafl-llm");
+    let mut piper = {
+        let local = data
+            .join("piper")
+            .join(if cfg!(windows) { "piper.exe" } else { "piper" });
+        if local.exists() {
+            local
+        } else {
+            PathBuf::from("piper")
+        }
+    };
+    let mut voices = data.join("voix");
+    let mut args = std::env::args().skip(1).peekable();
     while let Some(a) = args.next() {
         let mut val = || args.next().ok_or(format!("{a} attend une valeur"));
         match a.as_str() {
@@ -176,6 +219,10 @@ fn parse_args() -> Result<Config, String> {
                 c.mode = match val()?.as_str() {
                     "echo" => Mode::Echo,
                     "llm" => Mode::Llm,
+                    "ecoute" | "écoute" => {
+                        tts_on = true;
+                        Mode::Listen
+                    }
                     // ancien nom, gardé pour compatibilité
                     "claude" => {
                         kind = llm::Kind::Anthropic;
@@ -186,22 +233,34 @@ fn parse_args() -> Result<Config, String> {
             }
             "--provider" => {
                 let v = val()?;
-                kind = llm::Kind::parse(&v).ok_or(format!("fournisseur inconnu : {v} (openai|anthropic)"))?;
+                kind = llm::Kind::parse(&v)
+                    .ok_or(format!("fournisseur inconnu : {v} (openai|anthropic)"))?;
             }
             "--base-url" => base_url = Some(val()?),
             "--model" => model = Some(val()?),
             "--api-key-env" => key_env = Some(val()?),
             "--effort" => effort = Some(val()?),
-            "--max-tokens" => max_tokens = val()?.parse().map_err(|_| "--max-tokens attend un entier")?,
+            "--max-tokens" => {
+                max_tokens = val()?
+                    .parse()
+                    .map_err(|_| "--max-tokens attend un entier")?
+            }
             "--budget" => c.limits.budget = Some(num(&val()?, "--budget")?),
             "--price-in" => c.limits.price_in = Some(num(&val()?, "--price-in")?),
             "--price-out" => c.limits.price_out = Some(num(&val()?, "--price-out")?),
             "--max-requests" => {
-                c.limits.max_requests = Some(val()?.parse().map_err(|_| "--max-requests attend un entier")?)
+                c.limits.max_requests = Some(
+                    val()?
+                        .parse()
+                        .map_err(|_| "--max-requests attend un entier")?,
+                )
             }
-            "--cooldown" => c.limits.cooldown = Duration::from_secs_f64(num(&val()?, "--cooldown")?),
+            "--cooldown" => {
+                c.limits.cooldown = Duration::from_secs_f64(num(&val()?, "--cooldown")?)
+            }
             "--extra-body" => {
-                let v: Value = serde_json::from_str(&val()?).map_err(|e| format!("--extra-body : JSON invalide ({e})"))?;
+                let v: Value = serde_json::from_str(&val()?)
+                    .map_err(|e| format!("--extra-body : JSON invalide ({e})"))?;
                 if !v.is_object() {
                     return Err("--extra-body attend un objet JSON {...}".into());
                 }
@@ -210,6 +269,20 @@ fn parse_args() -> Result<Config, String> {
             "--logs" => c.logs = PathBuf::from(val()?),
             "--mods" => c.mods = PathBuf::from(val()?),
             "--all-chat" => c.all_chat = true,
+            "--tts" => tts_on = true,
+            "--piper" => piper = PathBuf::from(val()?),
+            "--voix" => voices = PathBuf::from(val()?),
+            "--tts-test" => {
+                let who = val()?;
+                let text = args.peek().filter(|a| !a.starts_with("--")).cloned();
+                if text.is_some() {
+                    args.next();
+                }
+                c.tts_test = Some((
+                    who,
+                    text.unwrap_or_else(|| "Bien reçu, je tiens la zone sud-ouest.".into()),
+                ));
+            }
             "--leviers" => {
                 c.tools = match val()?.as_str() {
                     "outils" => true,
@@ -221,10 +294,16 @@ fn parse_args() -> Result<Config, String> {
             "--no-alerts" => c.alerts.on = false,
             "--review" => {
                 let m = num(&val()?, "--review")?;
-                c.alerts.review = if m <= 0.0 { None } else { Some(Duration::from_secs_f64(m * 60.0)) };
+                c.alerts.review = if m <= 0.0 {
+                    None
+                } else {
+                    Some(Duration::from_secs_f64(m * 60.0))
+                };
             }
             "--alert-min" => c.alerts.min_units = num(&val()?, "--alert-min")? as i64,
-            "--alert-cooldown" => c.alerts.cooldown = Duration::from_secs_f64(num(&val()?, "--alert-cooldown")?),
+            "--alert-cooldown" => {
+                c.alerts.cooldown = Duration::from_secs_f64(num(&val()?, "--alert-cooldown")?)
+            }
             "-h" | "--help" => return Err(USAGE.into()),
             _ => return Err(format!("option inconnue : {a}\n\n{USAGE}")),
         }
@@ -233,7 +312,9 @@ fn parse_args() -> Result<Config, String> {
         let model = match (model, kind) {
             (Some(m), _) => m,
             (None, llm::Kind::Anthropic) => "claude-haiku-5-5".into(),
-            (None, llm::Kind::OpenAi) => return Err("--model est obligatoire avec le fournisseur openai".into()),
+            (None, llm::Kind::OpenAi) => {
+                return Err("--model est obligatoire avec le fournisseur openai".into())
+            }
         };
         if effort.is_none() && kind == llm::Kind::Anthropic {
             effort = Some("low".into());
@@ -243,9 +324,27 @@ fn parse_args() -> Result<Config, String> {
         let base_url = base_url.unwrap_or_else(|| kind.default_base_url().into());
         let local = base_url.contains("localhost") || base_url.contains("127.0.0.1");
         if api_key.is_empty() && !local {
-            return Err(format!("mode llm : la variable {key_env} est vide (clé API)"));
+            return Err(format!(
+                "mode llm : la variable {key_env} est vide (clé API)"
+            ));
         }
-        c.llm = Some(llm::Provider { kind, base_url, api_key, model, effort, extra_body, max_tokens });
+        c.llm = Some(llm::Provider {
+            kind,
+            base_url,
+            api_key,
+            model,
+            effort,
+            extra_body,
+            max_tokens,
+        });
+    }
+    if tts_on || c.tts_test.is_some() {
+        let overrides = home().join(".config").join("wafl-llm").join("voix.toml");
+        c.tts = Some(tts::Config {
+            piper,
+            voices,
+            overrides,
+        });
     }
     Ok(c)
 }
@@ -312,6 +411,8 @@ struct Bridge {
     last_ask: HashMap<String, Instant>,
     /// dernier signal commenté, par joueur humain
     signal_at: HashMap<i64, Instant>,
+    /// synthèse vocale (--tts ou --mode ecoute)
+    tts: Option<tts::Tts>,
     /// promesses de don dites sans balise : dites seulement si un don part dans la même réponse
     promised: HashMap<i64, Vec<String>>,
 }
@@ -389,6 +490,9 @@ impl Bridge {
     }
 
     fn queue(&mut self, a: Action, origin: Option<Instant>) {
+        if self.cfg.mode == Mode::Listen {
+            return; // écoute seule : rien n'est jamais envoyé au jeu
+        }
         if self.pending.is_empty() {
             self.pending_origin = origin;
         }
@@ -401,7 +505,14 @@ impl Bridge {
         while self.spoken.len() > 40 {
             self.spoken.pop_front();
         }
-        self.queue(Action::Say { army, text, group: "allies" }, origin);
+        self.queue(
+            Action::Say {
+                army,
+                text,
+                group: "allies",
+            },
+            origin,
+        );
     }
 
     /// Écrit le prochain lot si rien n'est en attente côté jeu (backpressure).
@@ -451,7 +562,10 @@ impl Bridge {
         }
         if let Some(read) = f.read {
             if read.elapsed() > ACK_TIMEOUT {
-                eprintln!("[pont] ⚠ lot {} lu mais jamais accusé par le sim : on passe au suivant", f.seq);
+                eprintln!(
+                    "[pont] ⚠ lot {} lu mais jamais accusé par le sim : on passe au suivant",
+                    f.seq
+                );
                 self.in_flight = None;
             }
         }
@@ -489,7 +603,10 @@ impl Bridge {
                 } else {
                     self.live = true;
                     self.next_seq = v["next"].as_u64();
-                    println!("[pont] jeu prêt (UI), prochain lot attendu : {:?}", self.next_seq);
+                    println!(
+                        "[pont] jeu prêt (UI), prochain lot attendu : {:?}",
+                        self.next_seq
+                    );
                 }
             }
             "sim_hello" => println!("[pont] jeu prêt (sim)"),
@@ -497,7 +614,10 @@ impl Bridge {
                 self.live = true;
                 if self.next_seq.is_none() {
                     self.next_seq = v["next"].as_u64();
-                    println!("[pont] reprise en cours de partie, prochain lot : {:?}", self.next_seq);
+                    println!(
+                        "[pont] reprise en cours de partie, prochain lot : {:?}",
+                        self.next_seq
+                    );
                 }
                 if let Some(f) = &self.in_flight {
                     if f.read.is_none() {
@@ -506,7 +626,10 @@ impl Bridge {
                             v["next"], v["files"]
                         );
                         if let Some(l) = v["list"].as_str() {
-                            println!("[pont]   liste vue par le jeu : {l} ; trouvé : {}", v["found"]);
+                            println!(
+                                "[pont]   liste vue par le jeu : {l} ; trouvé : {}",
+                                v["found"]
+                            );
                         }
                     }
                 }
@@ -563,7 +686,10 @@ impl Bridge {
                         self.inbox.remove(f.seq);
                         let total = f.origin.map(|o| at.duration_since(o).as_millis());
                         match total {
-                            Some(ms) => println!("[pont] ✓ lot {} appliqué (message → chat de l'IA : {ms} ms)", f.seq),
+                            Some(ms) => println!(
+                                "[pont] ✓ lot {} appliqué (message → chat de l'IA : {ms} ms)",
+                                f.seq
+                            ),
                             None => println!("[pont] ✓ lot {} appliqué", f.seq),
                         }
                         if let Some(errs) = v["errors"].as_array() {
@@ -578,11 +704,19 @@ impl Bridge {
             "pong" => {
                 let id = v["id"].as_str().unwrap_or("").to_string();
                 if let Some(t) = self.pings.remove(&id) {
-                    println!("[pont] pong {id} : aller-retour {} ms", at.duration_since(t).as_millis());
+                    println!(
+                        "[pont] pong {id} : aller-retour {} ms",
+                        at.duration_since(t).as_millis()
+                    );
                 }
             }
-            "master" => println!("[pont] pont maître enregistré par le sim (source {})", v["source"]),
-            "ignored" => eprintln!("[pont] ⚠ un autre joueur fait tourner un pont : ses ordres sont ignorés"),
+            "master" => println!(
+                "[pont] pont maître enregistré par le sim (source {})",
+                v["source"]
+            ),
+            "ignored" => {
+                eprintln!("[pont] ⚠ un autre joueur fait tourner un pont : ses ordres sont ignorés")
+            }
             "err" => eprintln!("[pont] erreur dans le jeu ({}) : {}", v["where"], v["msg"]),
             "chat" => self.on_chat(v, at),
             "lever" => self.on_lever(v),
@@ -599,24 +733,43 @@ impl Bridge {
             "{} {}{}",
             v["type"].as_str().unwrap_or("?"),
             v["arg"].as_str().unwrap_or(""),
-            v["target"].as_str().map(|t| match t.parse::<i64>() {
-                Ok(i) => format!(" à {}", self.nick(i)),
-                Err(_) => format!(" {t}"),
-            }).unwrap_or_default()
+            v["target"]
+                .as_str()
+                .map(|t| match t.parse::<i64>() {
+                    Ok(i) => format!(" à {}", self.nick(i)),
+                    Err(_) => format!(" {t}"),
+                })
+                .unwrap_or_default()
         );
         let why = v["why"].as_str().unwrap_or("");
         if v["quiet"] == true {
             // marqueur automatique : tracé dans la console, pas dans l'historique de l'IA
-            println!("[levier] {} {nick} : {what}{}", if v["ok"] == true { "✓" } else { "✗" },
-                     if why.is_empty() { String::new() } else { format!(" ({why})") });
+            println!(
+                "[levier] {} {nick} : {what}{}",
+                if v["ok"] == true { "✓" } else { "✗" },
+                if why.is_empty() {
+                    String::new()
+                } else {
+                    format!(" ({why})")
+                }
+            );
             return;
         }
         if v["ok"] == true {
-            println!("[levier] ✓ {nick} : {what} appliqué{}", if why.is_empty() { String::new() } else { format!(" ({why})") });
+            println!(
+                "[levier] ✓ {nick} : {what} appliqué{}",
+                if why.is_empty() {
+                    String::new()
+                } else {
+                    format!(" ({why})")
+                }
+            );
             self.note(format!("(levier de {nick} appliqué : {what})"));
         } else {
             eprintln!("[levier] ✗ {nick} : {what} refusé par le jeu : {why}");
-            self.note(format!("(levier de {nick} refusé par le jeu : {what}, {why})"));
+            self.note(format!(
+                "(levier de {nick} refusé par le jeu : {what}, {why})"
+            ));
             self.say(army, format!("(impossible pour l'instant : {why})"), None);
         }
     }
@@ -638,9 +791,14 @@ impl Bridge {
             .iter()
             .find(|a| a["home"].as_str() == Some(zone.as_str()) && a["dead"] != true)
             .and_then(|a| a["nick"].as_str().map(|n| n.to_string()));
-        let at_base = base.map(|n| format!(", près de la base de {n}")).unwrap_or_default();
+        let at_base = base
+            .map(|n| format!(", près de la base de {n}"))
+            .unwrap_or_default();
         println!("[signal] {from} : {kind} en zone {zone}{at_base}");
-        self.push_history(Some(from.clone()), format!("(signal {kind} en zone {zone}{at_base})"));
+        self.push_history(
+            Some(from.clone()),
+            format!("(signal {kind} en zone {zone}{at_base})"),
+        );
         if self.cfg.mode != Mode::Llm || !self.live {
             return;
         }
@@ -648,13 +806,45 @@ impl Bridge {
         if self.busy.contains_key(&ai) {
             return; // l'IA répond déjà à quelqu'un : un signal ne prend pas son tour
         }
-        if self.signal_at.get(&army).is_some_and(|t| t.elapsed() < SIGNAL_COOLDOWN) {
-            println!("[signal] (moins de {} s depuis le précédent de {from} : pas de commentaire)", SIGNAL_COOLDOWN.as_secs());
+        if self
+            .signal_at
+            .get(&army)
+            .is_some_and(|t| t.elapsed() < SIGNAL_COOLDOWN)
+        {
+            println!(
+                "[signal] (moins de {} s depuis le précédent de {from} : pas de commentaire)",
+                SIGNAL_COOLDOWN.as_secs()
+            );
             return;
         }
         self.signal_at.insert(army, Instant::now());
         let question = format!("SIGNAL {kind} de {from} en zone {zone}{at_base}.");
-        self.ask_llm(ai, Ask { from, question, requester: Some(army), scope: Scope::Signal });
+        self.ask_llm(
+            ai,
+            Ask {
+                from,
+                question,
+                requester: Some(army),
+                scope: Scope::Signal,
+            },
+        );
+    }
+
+    /// Message d'une IA lu à voix haute (--tts) : seulement ses phrases, pas les lignes du jeu
+    /// « (… envoyés à …) » ni les répliques enregistrées de M28 « [Fletcher] : … », déjà doublées en jeu.
+    fn read_aloud(&self, from: &str, text: &str) {
+        let Some(tts) = &self.tts else { return };
+        let t = text.trim_start();
+        if t.starts_with('(') || t.starts_with('[') {
+            return;
+        }
+        let Some(a) = self.army(|a| a["nick"].as_str() == Some(from)) else {
+            return;
+        };
+        if a["human"] == true {
+            return;
+        }
+        tts.say(tts.voice(a["pers"].as_i64(), from), t);
     }
 
     fn on_chat(&mut self, v: Value, at: Instant) {
@@ -678,9 +868,21 @@ impl Bridge {
         if text.trim().is_empty() {
             return;
         }
-        println!("[chat] {from}{} : {text}", if engine { " (jeu)" } else if ai { " (IA)" } else { "" });
+        println!(
+            "[chat] {from}{} : {text}",
+            if engine {
+                " (jeu)"
+            } else if ai {
+                " (IA)"
+            } else {
+                ""
+            }
+        );
         self.push_history(Some(from.clone()), text.clone());
-        if ai || text.is_empty() {
+        if ai && !engine {
+            self.read_aloud(&from, &text);
+        }
+        if ai || text.is_empty() || self.cfg.mode == Mode::Listen {
             return;
         }
         if !self.live {
@@ -697,7 +899,9 @@ impl Bridge {
         let lower = text.to_lowercase();
         let mut question = text.clone();
         let mut addressed = self.cfg.all_chat;
-        for p in ["!ia", "@ia", "ia,", "ia:", "ia ", "!ai", "@ai", "ai,", "ai:", "ai "] {
+        for p in [
+            "!ia", "@ia", "ia,", "ia:", "ia ", "!ai", "@ai", "ai,", "ai:", "ai ",
+        ] {
             if lower.starts_with(p) {
                 addressed = true;
                 question = text[p.len()..].trim().to_string();
@@ -723,17 +927,31 @@ impl Bridge {
                 let short: String = question.chars().take(120).collect();
                 self.say(army, format!("Reçu, {from} : « {short} »"), Some(at));
             }
+            Mode::Listen => {}
             Mode::Llm => {
                 let cd = self.cfg.limits.cooldown;
                 if let Some(t) = self.last_ask.get(&from) {
                     if t.elapsed() < cd {
-                        println!("[llm] {from} : question ignorée (moins de {} s depuis la précédente)", cd.as_secs_f64());
+                        println!(
+                            "[llm] {from} : question ignorée (moins de {} s depuis la précédente)",
+                            cd.as_secs_f64()
+                        );
                         return;
                     }
                 }
                 self.last_ask.insert(from.clone(), Instant::now());
-                let requester = self.army(|a| a["nick"].as_str() == Some(from.as_str())).and_then(|a| a["i"].as_i64());
-                self.ask_llm(army, Ask { from, question, requester, scope: Scope::Request })
+                let requester = self
+                    .army(|a| a["nick"].as_str() == Some(from.as_str()))
+                    .and_then(|a| a["i"].as_i64());
+                self.ask_llm(
+                    army,
+                    Ask {
+                        from,
+                        question,
+                        requester,
+                        scope: Scope::Request,
+                    },
+                )
             }
         }
     }
@@ -766,7 +984,10 @@ puis unités terre, air, mer, ing, bât, exp) :\n",
         let mut theirs = [0i64; 8];
         let mut alerts = Vec::new();
         // Ce que notre équipe sait de l'ennemi : seulement l'observation, jamais l'état réel.
-        let observed = self.team_intel(me, &allies).and_then(|t| t["enemies"].as_array().cloned()).unwrap_or_default();
+        let observed = self
+            .team_intel(me, &allies)
+            .and_then(|t| t["enemies"].as_array().cloned())
+            .unwrap_or_default();
         for a in &self.armies {
             let i = a["i"].as_i64().unwrap_or(-1);
             let role = if i == me {
@@ -782,10 +1003,15 @@ puis unités terre, air, mer, ing, bât, exp) :\n",
                 s.push_str(&format!("- {nick} ({role}, {kind}) : éliminé\n"));
                 continue;
             }
-            let home = a["home"].as_str().map(|h| format!(", base {h}")).unwrap_or_default();
+            let home = a["home"]
+                .as_str()
+                .map(|h| format!(", base {h}"))
+                .unwrap_or_default();
             if role == "ennemi" {
                 let Some(o) = observed.iter().find(|o| o["army"] == i) else {
-                    s.push_str(&format!("- {nick} ({role}, {kind}{home}) : rien d'observé pour l'instant\n"));
+                    s.push_str(&format!(
+                        "- {nick} ({role}, {kind}{home}) : rien d'observé pour l'instant\n"
+                    ));
                     continue;
                 };
                 // Économie ennemie : on ne voit qu'une petite partie de ses bâtiments, toute
@@ -796,7 +1022,16 @@ puis unités terre, air, mer, ing, bât, exp) :\n",
                     o["struct"], o["land"], o["air"], o["naval"], o["eng"], o["exp"],
                     match ival(o, "killed") { 0 => String::new(), k => format!(" ; {k} unité(s) vue(s) détruite(s) depuis le relevé précédent") }
                 ));
-                let est = [0, 0, ival(o, "land"), ival(o, "air"), ival(o, "naval"), ival(o, "eng"), ival(o, "struct"), ival(o, "exp")];
+                let est = [
+                    0,
+                    0,
+                    ival(o, "land"),
+                    ival(o, "air"),
+                    ival(o, "naval"),
+                    ival(o, "eng"),
+                    ival(o, "struct"),
+                    ival(o, "exp"),
+                ];
                 for n in 0..8 {
                     theirs[n] += est[n];
                 }
@@ -838,7 +1073,12 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
 
     /// Ce que l'IA a en cours et peut faire tout de suite (délais des leviers).
     fn describe_levers(&self, me: i64) -> String {
-        let Some(lv) = self.intel.iter().find(|t| t["army"] == me).map(|t| &t["levers"]) else {
+        let Some(lv) = self
+            .intel
+            .iter()
+            .find(|t| t["army"] == me)
+            .map(|t| &t["levers"])
+        else {
             return String::new();
         };
         let mut parts = Vec::new();
@@ -847,22 +1087,38 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
             None => parts.push("ordre de combat possible maintenant".to_string()),
         }
         if let Some(f) = lv["focus"].as_str() {
-            parts.push(format!("production orientée « {f} » encore {} s", ival(lv, "focus_s")));
+            parts.push(format!(
+                "production orientée « {f} » encore {} s",
+                ival(lv, "focus_s")
+            ));
         }
         if let Some(p) = lv["phase"].as_str() {
             parts.push(format!("posture {p} encore {} s", ival(lv, "phase_s")));
         }
         if let Some(m) = lv.get("give_max").filter(|m| m.is_object()) {
-            let mut p = format!("don possible au plus : {} de masse, {} d'énergie", ival(m, "mass"), ival(m, "energy"));
+            let mut p = format!(
+                "don possible au plus : {} de masse, {} d'énergie",
+                ival(m, "mass"),
+                ival(m, "energy")
+            );
             if m.get("rp").is_some() {
                 p.push_str(&format!(", {} points de recherche", ival(m, "rp")));
             }
-            parts.push(format!("{p} (annonce le montant que tu donnes vraiment, jamais plus)"));
+            parts.push(format!(
+                "{p} (annonce le montant que tu donnes vraiment, jamais plus)"
+            ));
         }
         for g in lv["gift_cd"].as_array().into_iter().flatten() {
-            let res = match g["res"].as_str() { Some("mass") => "masse", Some("energy") => "énergie", _ => "points de recherche" };
+            let res = match g["res"].as_str() {
+                Some("mass") => "masse",
+                Some("energy") => "énergie",
+                _ => "points de recherche",
+            };
             let to = self.nick(ival(g, "to"));
-            parts.push(format!("don de {res} à {to} impossible avant {} s (ne le promets pas)", ival(g, "s")));
+            parts.push(format!(
+                "don de {res} à {to} impossible avant {} s (ne le promets pas)",
+                ival(g, "s")
+            ));
         }
         format!("Tes leviers : {}.\n", parts.join(" ; "))
     }
@@ -897,14 +1153,29 @@ unités mobiles vues depuis moins de 30 s (à leur dernière position connue) et
         }
         for z in &zones {
             let mut parts = Vec::new();
-            for (k, label) in [("land", "terre"), ("air", "air"), ("naval", "mer"), ("exp", "exp"), ("eng", "ing"), ("struct", "bât")] {
+            for (k, label) in [
+                ("land", "terre"),
+                ("air", "air"),
+                ("naval", "mer"),
+                ("exp", "exp"),
+                ("eng", "ing"),
+                ("struct", "bât"),
+            ] {
                 let n = z[k].as_i64().unwrap_or(0);
                 if n > 0 {
                     parts.push(format!("{label} {n}"));
                 }
             }
-            let what = if parts.is_empty() { "plus rien de visible".to_string() } else { parts.join(", ") };
-            s.push_str(&format!("- zone {} : {what}{}\n", z["z"].as_str().unwrap_or("?"), trend(z["d"].as_i64().unwrap_or(0))));
+            let what = if parts.is_empty() {
+                "plus rien de visible".to_string()
+            } else {
+                parts.join(", ")
+            };
+            s.push_str(&format!(
+                "- zone {} : {what}{}\n",
+                z["z"].as_str().unwrap_or("?"),
+                trend(z["d"].as_i64().unwrap_or(0))
+            ));
         }
         if let Some(near) = intel["near"].as_array() {
             for b in near {
@@ -963,7 +1234,11 @@ unités mobiles vues depuis moins de 30 s (à leur dernière position connue) et
         if let Some(why) = self.over_limit() {
             println!("[llm] {why} : le LLM n'est plus consulté");
             if ask.scope == Scope::Request {
-                self.say(army, "(j'ai épuisé mon budget de réflexion pour cette session)", None);
+                self.say(
+                    army,
+                    "(j'ai épuisé mon budget de réflexion pour cette session)",
+                    None,
+                );
             }
             return;
         }
@@ -975,19 +1250,33 @@ unités mobiles vues depuis moins de 30 s (à leur dernière position connue) et
             Scope::Request => format!("Message de {} : {}", ask.from, ask.question),
             Scope::Alert | Scope::Review | Scope::Signal => ask.question.clone(),
         };
+        let persona = self
+            .army(|a| a["i"] == army)
+            .and_then(|a| a["pers"].as_i64())
+            .and_then(tts::character)
+            .and_then(|(name, _)| persona_tone(name))
+            .map(|(name, tone)| format!(" Ton pilote M28 t'a donné le personnage de {name} : parle avec son ton ({tone}), \
+sans nuire à la clarté ni aux règles."))
+            .unwrap_or_default();
         let user_content = format!(
-            "Tu es {nick}.\n{}\nDerniers messages du chat (heure de jeu ; les chiffres des messages d'IA sont masqués : \
+            "Tu es {nick}.{persona}\n{}\nDerniers messages du chat (heure de jeu ; les chiffres des messages d'IA sont masqués : \
 ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\n\n{}\n\n{message}",
             self.describe_state(army),
             history,
             if self.cfg.tools { levers::help_tools(ask.scope) } else { levers::help(ask.scope) }
         );
         let call = llm::Call {
-            tools: if self.cfg.tools { levers::tools(ask.scope) } else { Vec::new() },
+            tools: if self.cfg.tools {
+                levers::tools(ask.scope)
+            } else {
+                Vec::new()
+            },
             // réflexion dynamique : seulement quand personne n'attend la réponse
             think: ask.scope == Scope::Review,
         };
-        let Some(provider) = self.cfg.llm.clone() else { return };
+        let Some(provider) = self.cfg.llm.clone() else {
+            return;
+        };
         let tx = self.tx.clone();
         println!(
             "[llm] {nick} réfléchit…{}",
@@ -1001,9 +1290,15 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         self.current.insert(army, ask);
         self.said.remove(&army);
         thread::spawn(move || {
-            llm::stream(&provider, llm::SYSTEM_PROMPT, &user_content, &call, |chunk| {
-                let _ = tx.send(Ev::Llm { army, chunk });
-            });
+            llm::stream(
+                &provider,
+                llm::SYSTEM_PROMPT,
+                &user_content,
+                &call,
+                |chunk| {
+                    let _ = tx.send(Ev::Llm { army, chunk });
+                },
+            );
         });
     }
 
@@ -1012,19 +1307,33 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         let (text, tags) = levers::extract(&s);
         let nick = self.nick(army);
         let text = strip_own_name(&text, &nick);
-        let quiet = text.trim_matches(|c: char| !c.is_alphanumeric()).eq_ignore_ascii_case("ras");
-        let scope_now = self.current.get(&army).map(|a| a.scope).unwrap_or(Scope::Request);
+        let quiet = text
+            .trim_matches(|c: char| !c.is_alphanumeric())
+            .eq_ignore_ascii_case("ras");
+        let scope_now = self
+            .current
+            .get(&army)
+            .map(|a| a.scope)
+            .unwrap_or(Scope::Request);
         let review = scope_now == Scope::Review;
-        let gives = tags.iter().any(|t| t.trim_start().to_lowercase().starts_with("donner"));
+        let gives = tags
+            .iter()
+            .any(|t| t.trim_start().to_lowercase().starts_with("donner"));
         // le montant réel est annoncé par le jeu : le modèle n'en cite aucun
-        let text = if promises_gift(&text) { drop_amounts(&text) } else { text };
+        let text = if promises_gift(&text) {
+            drop_amounts(&text)
+        } else {
+            text
+        };
         if promises_gift(&text) && !gives {
             if scope_now == Scope::Request {
                 // la balise peut venir dans une phrase suivante : on attend la fin de la réponse
                 println!("[llm] {nick} (promesse de don, en attente de sa balise) : {text}");
                 self.promised.entry(army).or_default().push(text);
             } else {
-                println!("[llm] {nick} (promesse de don retirée : aucun don possible ici) : {text}");
+                println!(
+                    "[llm] {nick} (promesse de don retirée : aucun don possible ici) : {text}"
+                );
             }
         } else if quiet {
             println!("[llm] {nick} : RAS");
@@ -1102,35 +1411,73 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             .and_then(|t| t["zones"].as_array().cloned())
             .unwrap_or_default();
         for z in zones.into_iter().take(2) {
-            if self.marked.get(&(army, z)).is_some_and(|t| t.elapsed() < Duration::from_secs(60)) {
+            if self
+                .marked
+                .get(&(army, z))
+                .is_some_and(|t| t.elapsed() < Duration::from_secs(60))
+            {
                 continue;
             }
             self.marked.insert((army, z), Instant::now());
             let label = match team_zones.iter().find(|t| t["z"] == z) {
                 Some(t) => {
                     let mut parts = Vec::new();
-                    for (k, l) in [("land", "terre"), ("air", "air"), ("naval", "mer"), ("exp", "exp"), ("struct", "bât")] {
+                    for (k, l) in [
+                        ("land", "terre"),
+                        ("air", "air"),
+                        ("naval", "mer"),
+                        ("exp", "exp"),
+                        ("struct", "bât"),
+                    ] {
                         let n = ival(t, k);
                         if n > 0 {
                             parts.push(format!("{n} {l}"));
                         }
                     }
                     let d = ival(t, "d");
-                    let tr = if d > 0 { format!(" (+{d})") } else if d < 0 { format!(" ({d})") } else { String::new() };
-                    if parts.is_empty() { format!("{z} : rien de vu") } else { format!("{z} : {}{tr}", parts.join(" ")) }
+                    let tr = if d > 0 {
+                        format!(" (+{d})")
+                    } else if d < 0 {
+                        format!(" ({d})")
+                    } else {
+                        String::new()
+                    };
+                    if parts.is_empty() {
+                        format!("{z} : rien de vu")
+                    } else {
+                        format!("{z} : {}{tr}", parts.join(" "))
+                    }
                 }
                 None => format!("{z} : rien de vu"),
             };
-            self.queue(Action::Lever { army, kind: "mark", fields: vec![("zone", z.to_string()), ("text", label)] }, None);
+            self.queue(
+                Action::Lever {
+                    army,
+                    kind: "mark",
+                    fields: vec![("zone", z.to_string()), ("text", label)],
+                },
+                None,
+            );
         }
     }
 
     /// Une orientation de production ou une posture identique est déjà en cours (plus d'1 min) :
     /// le point stratégique ne la renouvelle pas sans arrêt.
     fn already_active(&self, army: i64, action: &Action) -> Option<String> {
-        let Action::Lever { kind, fields, .. } = action else { return None };
-        let lv = self.intel.iter().find(|t| t["army"] == army).map(|t| &t["levers"])?;
-        let field = |k: &str| fields.iter().find(|(f, _)| *f == k).map(|(_, v)| v.as_str());
+        let Action::Lever { kind, fields, .. } = action else {
+            return None;
+        };
+        let lv = self
+            .intel
+            .iter()
+            .find(|t| t["army"] == army)
+            .map(|t| &t["levers"])?;
+        let field = |k: &str| {
+            fields
+                .iter()
+                .find(|(f, _)| *f == k)
+                .map(|(_, v)| v.as_str())
+        };
         let (cur, left) = match *kind {
             "focus" => (lv["focus"].as_str(), ival(lv, "focus_s")),
             "posture" => (lv["phase"].as_str(), ival(lv, "phase_s")),
@@ -1145,8 +1492,14 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
 
     /// Point stratégique autonome : une IA alliée libre revoit sa production et sa posture.
     fn check_review(&mut self) {
-        let Some(every) = self.cfg.alerts.review else { return };
-        let ais: Vec<i64> = self.intel.iter().filter_map(|t| t["army"].as_i64()).collect();
+        let Some(every) = self.cfg.alerts.review else {
+            return;
+        };
+        let ais: Vec<i64> = self
+            .intel
+            .iter()
+            .filter_map(|t| t["army"].as_i64())
+            .collect();
         for ai in ais {
             if self.busy.contains_key(&ai) {
                 continue;
@@ -1159,7 +1512,15 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             self.review_at.insert(ai, Instant::now());
             println!("[stratégie] point périodique de {}", self.nick(ai));
             let question = "Fais ton point stratégique.".to_string();
-            self.ask_llm(ai, Ask { from: "pont".into(), question, requester: None, scope: Scope::Review });
+            self.ask_llm(
+                ai,
+                Ask {
+                    from: "pont".into(),
+                    question,
+                    requester: None,
+                    scope: Scope::Review,
+                },
+            );
             return; // un seul appel par relevé
         }
     }
@@ -1175,20 +1536,34 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         }
         let mut todo = None;
         for t in &self.intel {
-            let Some(ai) = t["army"].as_i64() else { continue };
+            let Some(ai) = t["army"].as_i64() else {
+                continue;
+            };
             if self.busy.contains_key(&ai) {
                 continue;
             }
             for b in t["near"].as_array().into_iter().flatten() {
                 let (n, d) = (ival(b, "n"), ival(b, "d"));
-                let Some(base) = b["army"].as_i64() else { continue };
+                let Some(base) = b["army"].as_i64() else {
+                    continue;
+                };
                 if n < self.cfg.alerts.min_units || d <= 0 {
                     continue;
                 }
-                if self.alert_at.get(&(ai, base)).is_some_and(|t| t.elapsed() < self.cfg.alerts.cooldown) {
+                if self
+                    .alert_at
+                    .get(&(ai, base))
+                    .is_some_and(|t| t.elapsed() < self.cfg.alerts.cooldown)
+                {
                     continue;
                 }
-                todo = Some((ai, base, n, d, b["zone"].as_str().unwrap_or("?").to_string()));
+                todo = Some((
+                    ai,
+                    base,
+                    n,
+                    d,
+                    b["zone"].as_str().unwrap_or("?").to_string(),
+                ));
                 break;
             }
             if todo.is_some() {
@@ -1205,16 +1580,31 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             Action::Lever {
                 army: ai,
                 kind: "mark",
-                fields: vec![("base", base.to_string()), ("signal", "alert".into()), ("text", format!("Menace : {n} ennemis (+{d})"))],
+                fields: vec![
+                    ("base", base.to_string()),
+                    ("signal", "alert".into()),
+                    ("text", format!("Menace : {n} ennemis (+{d})")),
+                ],
             },
             None,
         );
         let who = self.nick(base);
-        println!("[alerte] {n} ennemis près de la base de {who} (zone {zone}, +{d}) : {} est prévenue", self.nick(ai));
+        println!(
+            "[alerte] {n} ennemis près de la base de {who} (zone {zone}, +{d}) : {} est prévenue",
+            self.nick(ai)
+        );
         let question = format!(
             "ALERTE AUTOMATIQUE : {n} unités mobiles ennemies près de la base de {who} (zone {zone}), en hausse de {d} depuis 5 s."
         );
-        self.ask_llm(ai, Ask { from: "pont".into(), question, requester: Some(base), scope: Scope::Alert });
+        self.ask_llm(
+            ai,
+            Ask {
+                from: "pont".into(),
+                question,
+                requester: Some(base),
+                scope: Scope::Alert,
+            },
+        );
     }
 
     fn on_llm(&mut self, army: i64, chunk: llm::Chunk) {
@@ -1232,8 +1622,15 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 }
             },
             llm::Chunk::Error(e) => eprintln!("[llm] erreur : {e}"),
-            llm::Chunk::Retry { code, wait_ms } => println!("[llm] serveur occupé (HTTP {code}), nouvel essai dans {wait_ms} ms"),
-            llm::Chunk::Done { first_ms, total_ms, stop, usage } => {
+            llm::Chunk::Retry { code, wait_ms } => {
+                println!("[llm] serveur occupé (HTTP {code}), nouvel essai dans {wait_ms} ms")
+            }
+            llm::Chunk::Done {
+                first_ms,
+                total_ms,
+                stop,
+                usage,
+            } => {
                 println!(
                     "[llm] fini ({stop}) : premier texte {} ms, total {total_ms} ms",
                     first_ms.map_or("-".into(), |m| m.to_string())
@@ -1241,10 +1638,17 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 match self.cost_of(usage) {
                     Some(c) => {
                         self.spent += c;
-                        let budget = self.cfg.limits.budget.map_or(String::new(), |b| format!(" / budget {b} $"));
+                        let budget = self
+                            .cfg
+                            .limits
+                            .budget
+                            .map_or(String::new(), |b| format!(" / budget {b} $"));
                         println!("[llm] coût {c:.5} $ (total {:.4} ${budget})", self.spent);
                     }
-                    None if usage.is_some() && !self.warned_unknown_cost && self.cfg.limits.budget.is_some() => {
+                    None if usage.is_some()
+                        && !self.warned_unknown_cost
+                        && self.cfg.limits.budget.is_some() =>
+                    {
                         self.warned_unknown_cost = true;
                         eprintln!("[llm] ⚠ coût inconnu : le serveur ne le donne pas. Indique --price-in et --price-out \
                                    pour que --budget soit respecté (seul --max-requests s'applique).");
@@ -1258,26 +1662,42 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 for p in self.promised.remove(&army).unwrap_or_default() {
                     let nick = self.nick(army);
                     println!("[llm] {nick} (promesse de don retirée : aucune balise de don) : {p}");
-                    self.note(format!("(promesse de don de {nick} retirée par le pont : aucun don n'est parti)"));
+                    self.note(format!(
+                        "(promesse de don de {nick} retirée par le pont : aucun don n'est parti)"
+                    ));
                 }
                 let acted = self.acted.remove(&army);
                 let held = self.review_text.remove(&army).unwrap_or_default();
                 if acted {
                     // le point stratégique a décidé un changement : on l'annonce (2 phrases au plus)
-                    for t in held.into_iter().rev().take(MAX_SENTENCES).collect::<Vec<_>>().into_iter().rev() {
+                    for t in held
+                        .into_iter()
+                        .rev()
+                        .take(MAX_SENTENCES)
+                        .collect::<Vec<_>>()
+                        .into_iter()
+                        .rev()
+                    {
                         self.mark_zones(army, &t);
                         self.say(army, t, None);
                     }
                 }
                 let spoke = self.spoke.remove(&army);
-                let auto = self.current.remove(&army).is_some_and(|a| a.scope != Scope::Request);
+                let auto = self
+                    .current
+                    .remove(&army)
+                    .is_some_and(|a| a.scope != Scope::Request);
                 if auto {
                     // une alerte ou un point stratégique sans réponse reste silencieux
                 } else if llm::is_refusal(&stop) {
                     self.say(army, "(je ne peux pas répondre à ça)", None);
                 } else if !spoke {
                     // le joueur doit savoir que son message est arrivé, même sans réponse du LLM
-                    self.say(army, "(je n'arrive pas à réfléchir pour l'instant, réessaie plus tard)", None);
+                    self.say(
+                        army,
+                        "(je n'arrive pas à réfléchir pour l'instant, réessaie plus tard)",
+                        None,
+                    );
                 }
                 if let Some(Some(next)) = self.busy.remove(&army) {
                     self.ask_llm(army, next);
@@ -1307,14 +1727,21 @@ fn eco_alerts(nick: &str, a: &Value) -> Vec<String> {
         return out; // mod v2 : pas de données de stock
     }
     let (m_pct, e_pct) = (ival(a, "m_pct"), ival(a, "e_pct"));
-    let (m_in, m_use, e_in, e_use) = (ival(a, "m_in"), ival(a, "m_use"), ival(a, "e_in"), ival(a, "e_use"));
+    let (m_in, m_use, e_in, e_use) = (
+        ival(a, "m_in"),
+        ival(a, "m_use"),
+        ival(a, "e_in"),
+        ival(a, "e_use"),
+    );
     if m_pct >= 80 {
         out.push(format!(
             "{nick} : stock de masse plein à {m_pct}% ({} en réserve) : de la masse est gaspillée, il faut la dépenser (usines, ingénieurs)",
             a["m_st"]
         ));
     } else if m_in > 0 && m_use < m_in / 2 && ival(a, "m_st") > 1000 {
-        out.push(format!("{nick} : dépense seulement {m_use} de masse/s sur {m_in} et accumule du stock"));
+        out.push(format!(
+            "{nick} : dépense seulement {m_use} de masse/s sur {m_in} et accumule du stock"
+        ));
     }
     if e_pct <= 10 && e_use > e_in {
         out.push(format!("{nick} : énergie presque à sec ({e_pct}%, dépense {e_use}/s pour {e_in}/s) : construire des générateurs"));
@@ -1329,7 +1756,11 @@ fn eco_alerts(nick: &str, a: &Value) -> Vec<String> {
 fn strip_own_name(text: &str, nick: &str) -> String {
     let first = nick.split_whitespace().next().unwrap_or("");
     let t = text.trim_start();
-    if !first.is_empty() && t.len() > first.len() && t.is_char_boundary(first.len()) && t[..first.len()].eq_ignore_ascii_case(first) {
+    if !first.is_empty()
+        && t.len() > first.len()
+        && t.is_char_boundary(first.len())
+        && t[..first.len()].eq_ignore_ascii_case(first)
+    {
         let rest = t[first.len()..].trim_start();
         if let Some(r) = rest.strip_prefix(':') {
             return r.trim_start().to_string();
@@ -1338,11 +1769,48 @@ fn strip_own_name(text: &str, nick: &str) -> String {
     text.to_string()
 }
 
+/// Ton de chaque personnage de M28, d'après ses répliques du jeu (voir voix-personnalites.md).
+fn persona_tone(name: &str) -> Option<(&'static str, &'static str)> {
+    Some(match name {
+        "Fletcher" => ("Fletcher", "bravache et gouailleur"),
+        "Hall" => ("Hall", "général sévère et posé"),
+        "Celene" => ("Celene", "cruelle et exaltée"),
+        "Rhiza" => ("Rhiza", "guerrière fervente"),
+        "Vendetta" => ("Vendetta", "froide et rancunière"),
+        "Amalia" => ("Amalia", "dévouée et sobre"),
+        "Kael" => ("Kael", "arrogante et glaciale"),
+        "Gari" => ("Gari", "fanatique et moqueuse"),
+        "Dostya" => ("Dostya", "calme et analytique"),
+        "Hex5" => ("Hex5", "instable et nerveux"),
+        "Brackman" => ("Brackman", "vieux savant bienveillant et bavard"),
+        "QAI" => (
+            "QAI",
+            "intelligence artificielle froide, phrases plates et factuelles",
+        ),
+        "ThelUuthow" => ("Thel-Uuthow", "chef seraphim solennel et menaçant"),
+        "OumEoshi" => ("Oum-Eoshi", "seraphim hautain, tendeur de pièges"),
+        _ => return None,
+    })
+}
+
 /// Phrase qui annonce un don de ressources (« je t'envoie de la masse »).
 fn promises_gift(text: &str) -> bool {
     let l = text.to_lowercase();
-    let verb = ["envoi", "envoie", "envoy", "donne", "transf", "file ", "verse", "passe "].iter().any(|v| l.contains(v));
-    let res = ["masse", "énergie", "energie", "recherche", "ressource", " rp"].iter().any(|r| l.contains(r));
+    let verb = [
+        "envoi", "envoie", "envoy", "donne", "transf", "file ", "verse", "passe ",
+    ]
+    .iter()
+    .any(|v| l.contains(v));
+    let res = [
+        "masse",
+        "énergie",
+        "energie",
+        "recherche",
+        "ressource",
+        " rp",
+    ]
+    .iter()
+    .any(|r| l.contains(r));
     verb && res
 }
 
@@ -1373,8 +1841,14 @@ fn drop_amounts(text: &str) -> String {
         let tail: String = chars[k..].iter().collect::<String>().to_lowercase();
         let mut found = None;
         'outer: for (pre_len, pre) in [(3, "de "), (2, "d'"), (2, "d’"), (0, "")] {
-            for (w, repl) in [("masse", "de la "), ("énergie", "de l'"), ("energie", "de l'"),
-                              ("points de recherche", "des "), ("pts de recherche", "des "), ("rp", "des ")] {
+            for (w, repl) in [
+                ("masse", "de la "),
+                ("énergie", "de l'"),
+                ("energie", "de l'"),
+                ("points de recherche", "des "),
+                ("pts de recherche", "des "),
+                ("rp", "des "),
+            ] {
                 if tail.starts_with(&format!("{pre}{w}")) {
                     found = Some((repl, pre_len));
                     break 'outer;
@@ -1464,7 +1938,11 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         marked: HashMap::new(),
         signal_at: HashMap::new(),
         promised: HashMap::new(),
+        tts: None,
     };
+    if let Some(c) = b.cfg.tts.take() {
+        b.tts = Some(tts::Tts::start(c));
+    }
     loop {
         match rx.recv_timeout(Duration::from_millis(100)) {
             Ok(Ev::Log(LogEvent::NewGame(p))) => b.on_new_game(p),
@@ -1486,8 +1964,24 @@ fn main() {
             std::process::exit(2);
         }
     };
+    if let (Some((who, text)), Some(tc)) = (&cfg.tts_test, &cfg.tts) {
+        // essai d'une voix, sans partie : « --tts-test QAI "Bonjour" »
+        let voice = match tts::character_by_name(who) {
+            Some(p) => tts::character(p).map(|(_, v)| v).unwrap(),
+            None => tts::voice_for_name(who),
+        };
+        println!("[voix] {who} : {voice:?}");
+        if let Err(e) = tts::speak(tc, &voice, text) {
+            eprintln!("[voix] ✗ {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let inbox_dir = cfg.mods.join("WAFL_LLMCommander").join("inbox");
-    println!("[WAFL] pont LLM v{} — auteur Wafèlmolt", env!("CARGO_PKG_VERSION"));
+    println!(
+        "[WAFL] pont LLM v{} — auteur Wafèlmolt",
+        env!("CARGO_PKG_VERSION")
+    );
     match &cfg.llm {
         Some(p) => {
             println!("  mode   : llm {}", p.describe());
@@ -1500,7 +1994,17 @@ fn main() {
                 l.cooldown.as_secs_f64()
             );
         }
+        None if cfg.mode == Mode::Listen => {
+            println!("  mode   : écoute seule (voix des IA alliées, rien n'est envoyé au jeu)")
+        }
         None => println!("  mode   : echo"),
+    }
+    if let Some(t) = &cfg.tts {
+        println!(
+            "  voix   : Piper {} ; modèles dans {}",
+            t.piper.display(),
+            t.voices.display()
+        );
     }
     println!("  logs   : {}", cfg.logs.display());
     println!("  inbox  : {}", inbox_dir.display());
@@ -1510,7 +2014,9 @@ fn main() {
         ok = false;
     }
     if !inbox_dir.is_dir() {
-        eprintln!("  ✗ inbox introuvable : le mod WAFL_LLMCommander est-il installé ? (option --mods)");
+        eprintln!(
+            "  ✗ inbox introuvable : le mod WAFL_LLMCommander est-il installé ? (option --mods)"
+        );
         ok = false;
     }
     if !ok {
@@ -1538,20 +2044,32 @@ mod tests {
     fn gift_promises() {
         assert!(promises_gift("Je t'envoie 3000 de masse tout de suite."));
         assert!(!promises_gift("Envoyons un éclaireur en zone N."));
-        assert_eq!(drop_amounts("Je t'envoie 3 000 de masse et 37550 d'énergie."), "Je t'envoie de la masse et de l'énergie.");
-        assert_eq!(drop_amounts("Je te donne 200 points de recherche."), "Je te donne des points de recherche.");
+        assert_eq!(
+            drop_amounts("Je t'envoie 3 000 de masse et 37550 d'énergie."),
+            "Je t'envoie de la masse et de l'énergie."
+        );
+        assert_eq!(
+            drop_amounts("Je te donne 200 points de recherche."),
+            "Je te donne des points de recherche."
+        );
         assert_eq!(drop_amounts("Zone 2 : 12 chars"), "Zone 2 : 12 chars");
     }
 
     #[test]
     fn strips_name() {
         let n = "Hawthorne (AI: Gong Adaptive)";
-        assert_eq!(strip_own_name("Hawthorne : Wafls, bienvenue !", n), "Wafls, bienvenue !");
+        assert_eq!(
+            strip_own_name("Hawthorne : Wafls, bienvenue !", n),
+            "Wafls, bienvenue !"
+        );
         assert_eq!(strip_own_name("Hawthorne arrive.", n), "Hawthorne arrive.");
     }
     #[test]
     fn masks() {
-        assert_eq!(mask_numbers("Zone S : 9 avions, 144 au total"), "Zone S : # avions, # au total");
+        assert_eq!(
+            mask_numbers("Zone S : 9 avions, 144 au total"),
+            "Zone S : # avions, # au total"
+        );
     }
     #[test]
     fn totals() {

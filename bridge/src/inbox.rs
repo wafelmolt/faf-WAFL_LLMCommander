@@ -9,12 +9,20 @@ use std::path::{Path, PathBuf};
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
     /// Une IA parle dans le chat.
-    Say { army: i64, text: String, group: &'static str },
+    Say {
+        army: i64,
+        text: String,
+        group: &'static str,
+    },
     /// Aller-retour de mesure.
     Ping { id: String },
     /// Levier sur une IA (étape 3) : `type` = order | give | focus | posture,
     /// champs texte (le sim convertit les nombres avec tonumber).
-    Lever { army: i64, kind: &'static str, fields: Vec<(&'static str, String)> },
+    Lever {
+        army: i64,
+        kind: &'static str,
+        fields: Vec<(&'static str, String)>,
+    },
     /// Demande d'un résumé d'état immédiat (prévu pour l'étape 2).
     #[allow(dead_code)]
     State,
@@ -53,9 +61,10 @@ pub fn render(seq: u64, actions: &[Action]) -> String {
                 lua_str(group),
                 lua_str(text)
             )),
-            Action::Ping { id } => {
-                s.push_str(&format!("    {{ type = \"ping\", id = {} }},\n", lua_str(id)))
-            }
+            Action::Ping { id } => s.push_str(&format!(
+                "    {{ type = \"ping\", id = {} }},\n",
+                lua_str(id)
+            )),
             Action::Lever { army, kind, fields } => {
                 s.push_str(&format!("    {{ type = {}, army = {army}", lua_str(kind)));
                 for (k, v) in fields {
