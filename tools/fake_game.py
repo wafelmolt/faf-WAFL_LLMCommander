@@ -53,8 +53,8 @@ function doscript(path, env)
   return f()
 end
 categories = setmetatable({}, {__index = function(t, k) return {k} end,})
-local cm = {__mul = function(a, b) return a end, __sub = function(a, b) return a end}
-for _, k in ipairs({"LAND","MOBILE","ENGINEER","AIR","NAVAL","STRUCTURE","EXPERIMENTAL","ALLUNITS","WALL"}) do
+local cm = {__mul = function(a, b) return a end, __sub = function(a, b) return a end, __add = function(a, b) return a end}
+for _, k in ipairs({"LAND","MOBILE","ENGINEER","AIR","NAVAL","STRUCTURE","EXPERIMENTAL","ALLUNITS","WALL","MASSPRODUCTION","ENERGYPRODUCTION"}) do
   categories[k] = setmetatable({k}, cm)
 end
 local Brain = {}
@@ -62,7 +62,9 @@ Brain.__index = Brain
 function Brain:IsDefeated() return false end
 function Brain:GetEconomyIncome(r) return r == "MASS" and 4.2 or 61 end
 function Brain:GetEconomyStored(r) return 350 end
-function Brain:GetListOfUnits(c, b) return {1, 2, 3} end
+local EcoBp = { Economy = { ProductionPerSecondMass = 2, ProductionPerSecondEnergy = 20 } }
+local FakeUnit = { GetBlueprint = function(self) return EcoBp end }
+function Brain:GetListOfUnits(c, b) return {FakeUnit, FakeUnit, FakeUnit} end
 function Brain:GetEconomyRequested(r) return r == "MASS" and 1.0 or 50 end
 function Brain:GetEconomyStoredRatio(r) return r == "MASS" and (self.BrainType == "Human" and 0.92 or 0.3) or 0.05 end
 function Brain:GetArmyStartPos() return self.sx, self.sz end

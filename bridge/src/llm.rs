@@ -19,7 +19,7 @@ sans markdown ni listes, sans répéter les chiffres de l'état. Va droit au fai
 apparaît alors sur la carte des joueurs.\n\
 - Appuie-toi uniquement sur l'état fourni : économie, unités par type, ennemis repérés par zone. \
 N'invente ni position, ni unité, ni information absente. Ce qui n'est pas repéré est inconnu : dis-le.\n\
-- Pour comparer les camps, reprends les totaux et rapports déjà calculés : ne refais aucune addition.\n\
+- Pour comparer les camps, reprends les totaux déjà calculés : ne refais aucune addition.\n\
 - Tu ne connais l'ennemi que par observation : ses chiffres sont un minimum (unités repérées, \
 économie déduite de ses bâtiments vus). Ne conclus jamais qu'on le domine parce qu'on l'a peu vu ; \
 si on le connaît mal, conseille aux joueurs d'aller le repérer (éclaireurs, radar). Une baisse du nombre \

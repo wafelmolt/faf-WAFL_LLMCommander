@@ -295,6 +295,17 @@ local function ArmySummary(i, brain)
     s.eng = CountUnits(brain, categories.ENGINEER)
     s.struct = CountUnits(brain, categories.STRUCTURE)
     s.exp = CountUnits(brain, categories.EXPERIMENTAL)
+    -- production theorique (blueprints) de nos batiments economiques : le pont en tire le
+    -- rapport reel/theorique (mods, recherche, ameliorations) pour calibrer l'estimation ennemie
+    local m_bp, e_bp = 0, 0
+    local eco = brain:GetListOfUnits(categories.STRUCTURE * (categories.MASSPRODUCTION + categories.ENERGYPRODUCTION), false)
+    for _, u in ipairs(eco or {}) do
+        local m, e = Production(u)
+        m_bp = m_bp + m
+        e_bp = e_bp + e
+    end
+    s.m_bp = Round(m_bp)
+    s.e_bp = Round(e_bp)
     return s
 end
 
