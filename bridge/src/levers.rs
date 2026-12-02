@@ -93,7 +93,8 @@ pub fn parse(tag: &str, army: i64, requester: Option<i64>, scope: Scope, players
             let res = match w.get(1).copied() {
                 Some("masse") => "mass",
                 Some("energie") | Some("énergie") => "energy",
-                _ => return Err("ressource inconnue (masse ou energie)".into()),
+                Some("recherche") | Some("rp") => "rp",
+                _ => return Err("ressource inconnue (masse, energie ou recherche)".into()),
             };
             let mut amount = None;
             let mut named = None;
@@ -117,7 +118,7 @@ pub fn parse(tag: &str, army: i64, requester: Option<i64>, scope: Scope, players
                 fields.push(("amount", n.to_string()));
             }
             let who = players.iter().find(|(_, i)| *i == to).map(|(n, _)| n.as_str()).unwrap_or("?");
-            let what = if res == "mass" { "masse" } else { "energie" };
+            let what = match res { "mass" => "masse", "energy" => "energie", _ => "recherche" };
             let label = match amount {
                 Some(n) => format!("donner {what} {n} à {who}"),
                 None => format!("donner {what} à {who}"),
@@ -187,7 +188,8 @@ par exemple [[defendre SO]]. Balises possibles :\n\
 - [[defendre ZONE]], [[tenir ZONE]], [[frapper ZONE]] : envoie ton groupe d'attaque (ZONE = NO, N, NE, O, C, E, SO, S, SE) ; \
 [[defendre base]] = la base du joueur qui te parle. Un ordre toutes les 30 s au plus.\n\
 - [[donner masse N PSEUDO]] ou [[donner energie N PSEUDO]] : don à un joueur humain allié (N et PSEUDO facultatifs ; \
-sans PSEUDO, le don va au joueur qui te parle). Un don par joueur et par ressource toutes les 45 s.\n\
+sans PSEUDO, le don va au joueur qui te parle). [[donner recherche N PSEUDO]] : points de recherche (Research Mode). \
+Un don par joueur et par ressource toutes les 45 s.\n\
 - [[production terre|air|mer|tech|rush|defense|normale MINUTES]] : oriente tes usines (10 min au plus).\n\
 - [[posture rush|tech|tortue|contre MINUTES]] : ton attitude générale (10 min au plus).\n\
 Une balise est exécutée tout de suite : ne l'écris que pour une action que tu fais maintenant, \
@@ -248,6 +250,8 @@ mod tests {
             Action::Lever { fields, .. } => assert!(fields.contains(&("to", "3".to_string()))),
             _ => panic!(),
         }
+        let t = parse("donner recherche 200 AzKite", 2, Some(1), Scope::Request, &p).unwrap();
+        assert_eq!(t.label, "donner recherche 200 à AzKite");
         assert!(parse("donner energie à Inconnu", 2, Some(1), Scope::Request, &p).is_err());
         assert!(parse("defendre XX", 2, Some(1), Scope::Request, &p).is_err());
         assert!(parse("posture tortue", 2, None, Scope::Request, &p).is_ok());

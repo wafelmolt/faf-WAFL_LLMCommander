@@ -63,8 +63,15 @@ function Brain:IsDefeated() return false end
 function Brain:GetEconomyIncome(r) return r == "MASS" and 4.2 or 61 end
 function Brain:GetEconomyStored(r) return 350 end
 local EcoBp = { Economy = { ProductionPerSecondMass = 2, ProductionPerSecondEnergy = 20 } }
-local FakeUnit = { GetBlueprint = function(self) return EcoBp end }
-function Brain:GetListOfUnits(c, b) return {FakeUnit, FakeUnit, FakeUnit} end
+local OwnId = 1000
+local function FakeUnit(kind)
+  OwnId = OwnId + 1
+  local id = OwnId
+  return { kind = kind, GetBlueprint = function(self) return EcoBp end,
+           GetEntityId = function(self) return id end, GetFractionComplete = function(self) return 1 end }
+end
+-- a chaque appel, de nouvelles unites terminees : la production recente augmente
+function Brain:GetListOfUnits(c, b) return {FakeUnit("AIR"), FakeUnit("LAND"), FakeUnit("AIR")} end
 function Brain:GetEconomyRequested(r) return r == "MASS" and 1.0 or 50 end
 function Brain:GetEconomyStoredRatio(r) return r == "MASS" and (self.BrainType == "Human" and 0.92 or 0.3) or 0.05 end
 function Brain:GetArmyStartPos() return self.sx, self.sz end
