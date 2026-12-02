@@ -61,7 +61,7 @@ jobs:
           rm -f "$P"/WAFL_LLMCommander/inbox/b*.lua
           cp bridge/target/release/wafl-llm-bridge "$P/bin/wafl-llm-bridge-linux${{ steps.name.outputs.suffix }}"
           cp bridge/target/x86_64-pc-windows-gnu/release/wafl-llm-bridge.exe "$P/bin/wafl-llm-bridge-windows${{ steps.name.outputs.suffix }}.exe"
-          cp launcher/wafl-llm-run.sh launcher/env.example "$P/bin/"
+          cp launcher/wafl-llm-run.sh launcher/env.example tools/install-voix.sh "$P/bin/"
           chmod +x "$P"/bin/wafl-llm-bridge-linux* "$P/bin/wafl-llm-run.sh"
           cp README.md "$P/LISEZMOI.md"
           (cd dist && zip -qr "${{ steps.name.outputs.pkg }}.zip" "${{ steps.name.outputs.pkg }}")

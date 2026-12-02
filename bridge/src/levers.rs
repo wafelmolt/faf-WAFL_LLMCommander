@@ -35,7 +35,9 @@ pub fn extract(text: &str) -> (String, Vec<String>) {
     let mut tags = Vec::new();
     let mut rest = text;
     while let Some(a) = rest.find("[[") {
-        let Some(b) = rest[a + 2..].find("]]") else { break };
+        let Some(b) = rest[a + 2..].find("]]") else {
+            break;
+        };
         out.push_str(&rest[..a]);
         tags.push(rest[a + 2..a + 2 + b].trim().to_string());
         rest = &rest[a + 2 + b + 2..];
@@ -46,13 +48,22 @@ pub fn extract(text: &str) -> (String, Vec<String>) {
 }
 
 fn minutes(w: Option<&&str>) -> String {
-    w.and_then(|m| m.parse::<u32>().ok()).unwrap_or(5).clamp(1, 10).to_string()
+    w.and_then(|m| m.parse::<u32>().ok())
+        .unwrap_or(5)
+        .clamp(1, 10)
+        .to_string()
 }
 
 /// Traduit une balise en action. `requester` = joueur humain qui a parlé (cible
 /// d'un don, base à défendre). Err = raison du refus, à montrer dans le terminal.
 /// `players` = joueurs à qui l'IA peut donner : (pseudo, armée), pour « donner masse 500 AzKite ».
-pub fn parse(tag: &str, army: i64, requester: Option<i64>, scope: Scope, players: &[(String, i64)]) -> Result<Tag, String> {
+pub fn parse(
+    tag: &str,
+    army: i64,
+    requester: Option<i64>,
+    scope: Scope,
+    players: &[(String, i64)],
+) -> Result<Tag, String> {
     let lower = tag.to_lowercase();
     let w: Vec<&str> = lower.split_whitespace().collect();
     let verb = *w.first().ok_or("balise vide")?;
@@ -64,10 +75,14 @@ pub fn parse(tag: &str, army: i64, requester: Option<i64>, scope: Scope, players
     };
     if let Some(kind) = combat {
         if scope == Scope::Review {
-            return Err("au point stratégique, seules la production et la posture sont permises".into());
+            return Err(
+                "au point stratégique, seules la production et la posture sont permises".into(),
+            );
         }
         if scope == Scope::Signal {
-            return Err("ton pilote exécute déjà le signal du joueur : pas d'ordre en double".into());
+            return Err(
+                "ton pilote exécute déjà le signal du joueur : pas d'ordre en double".into(),
+            );
         }
         if scope == Scope::Alert && kind == "strike" {
             return Err("en alerte automatique, l'IA peut seulement défendre ou tenir".into());
@@ -76,7 +91,11 @@ pub fn parse(tag: &str, army: i64, requester: Option<i64>, scope: Scope, players
         if *target == "base" {
             let base = requester.ok_or("base de qui ? (pas de demandeur)")?;
             return Ok(Tag {
-                action: Action::Lever { army, kind: "order", fields: vec![("kind", kind.into()), ("base", base.to_string())] },
+                action: Action::Lever {
+                    army,
+                    kind: "order",
+                    fields: vec![("kind", kind.into()), ("base", base.to_string())],
+                },
                 label: format!("{verb} la base du demandeur"),
             });
         }
@@ -85,12 +104,18 @@ pub fn parse(tag: &str, army: i64, requester: Option<i64>, scope: Scope, players
             return Err(format!("zone inconnue : {zone}"));
         }
         return Ok(Tag {
-            action: Action::Lever { army, kind: "order", fields: vec![("kind", kind.into()), ("zone", zone.clone())] },
+            action: Action::Lever {
+                army,
+                kind: "order",
+                fields: vec![("kind", kind.into()), ("zone", zone.clone())],
+            },
             label: format!("{verb} zone {zone}"),
         });
     }
     if scope == Scope::Alert {
-        return Err(format!("« {verb} » n'est permis que sur demande d'un joueur"));
+        return Err(format!(
+            "« {verb} » n'est permis que sur demande d'un joueur"
+        ));
     }
     if (scope == Scope::Review || scope == Scope::Signal) && verb == "donner" {
         return Err("un don ne se fait que sur demande d'un joueur".into());
@@ -119,18 +144,35 @@ pub fn parse(tag: &str, army: i64, requester: Option<i64>, scope: Scope, players
                     }
                 }
             }
-            let to = named.or(requester).ok_or("don à qui ? (pas de demandeur)")?;
+            let to = named
+                .or(requester)
+                .ok_or("don à qui ? (pas de demandeur)")?;
             let mut fields = vec![("res", res.to_string()), ("to", to.to_string())];
             if let Some(n) = amount {
                 fields.push(("amount", n.to_string()));
             }
-            let who = players.iter().find(|(_, i)| *i == to).map(|(n, _)| n.as_str()).unwrap_or("?");
-            let what = match res { "mass" => "masse", "energy" => "energie", _ => "recherche" };
+            let who = players
+                .iter()
+                .find(|(_, i)| *i == to)
+                .map(|(n, _)| n.as_str())
+                .unwrap_or("?");
+            let what = match res {
+                "mass" => "masse",
+                "energy" => "energie",
+                _ => "recherche",
+            };
             let label = match amount {
                 Some(n) => format!("donner {what} {n} à {who}"),
                 None => format!("donner {what} à {who}"),
             };
-            Ok(Tag { action: Action::Lever { army, kind: "give", fields }, label })
+            Ok(Tag {
+                action: Action::Lever {
+                    army,
+                    kind: "give",
+                    fields,
+                },
+                label,
+            })
         }
         "production" => {
             let focus = match w.get(1).copied() {
@@ -141,11 +183,20 @@ pub fn parse(tag: &str, army: i64, requester: Option<i64>, scope: Scope, players
                 Some("rush") => "rush",
                 Some("defense") | Some("défense") => "defence",
                 Some("normale") => "none",
-                _ => return Err("production inconnue (terre, air, mer, tech, rush, defense, normale)".into()),
+                _ => {
+                    return Err(
+                        "production inconnue (terre, air, mer, tech, rush, defense, normale)"
+                            .into(),
+                    )
+                }
             };
             let m = minutes(w.get(2));
             Ok(Tag {
-                action: Action::Lever { army, kind: "focus", fields: vec![("focus", focus.into()), ("minutes", m.clone())] },
+                action: Action::Lever {
+                    army,
+                    kind: "focus",
+                    fields: vec![("focus", focus.into()), ("minutes", m.clone())],
+                },
                 label: format!("production {} ({m} min)", w[1]),
             })
         }
@@ -159,7 +210,11 @@ pub fn parse(tag: &str, army: i64, requester: Option<i64>, scope: Scope, players
             };
             let m = minutes(w.get(2));
             Ok(Tag {
-                action: Action::Lever { army, kind: "posture", fields: vec![("phase", phase.into()), ("minutes", m.clone())] },
+                action: Action::Lever {
+                    army,
+                    kind: "posture",
+                    fields: vec![("phase", phase.into()), ("minutes", m.clone())],
+                },
                 label: format!("posture {} ({m} min)", w[1]),
             })
         }
@@ -235,7 +290,7 @@ pub fn tools(scope: Scope) -> Vec<Value> {
         json!({
             "name": "ordre",
             "description": "Envoie ton groupe d'attaque (DarkLegacyAI) défendre, tenir ou frapper une zone. \
-zone « base » = la base du joueur concerné. Un ordre toutes les 30 s au plus.",
+        zone « base » = la base du joueur concerné. Un ordre toutes les 30 s au plus.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -250,8 +305,8 @@ zone « base » = la base du joueur concerné. Un ordre toutes les 30 s au plus.
     let don = json!({
         "name": "don",
         "description": "Donne de la masse, de l'énergie ou des points de recherche à un joueur humain allié. \
-N'annonce aucun montant : le jeu affiche ce qui part vraiment (tu gardes au moins la moitié de ton stock). \
-Un don par joueur et par ressource toutes les 45 s.",
+    N'annonce aucun montant : le jeu affiche ce qui part vraiment (tu gardes au moins la moitié de ton stock). \
+    Un don par joueur et par ressource toutes les 45 s.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -290,7 +345,12 @@ Un don par joueur et par ressource toutes les 45 s.",
         }
     });
     match scope {
-        Scope::Request => vec![ordre(&["defendre", "tenir", "frapper"]), don, production, posture],
+        Scope::Request => vec![
+            ordre(&["defendre", "tenir", "frapper"]),
+            don,
+            production,
+            posture,
+        ],
         Scope::Alert => vec![ordre(&["defendre", "tenir"])],
         Scope::Review | Scope::Signal => vec![production, posture],
     }
@@ -301,7 +361,11 @@ pub fn tool_to_tag(name: &str, args: &Value) -> Result<String, String> {
     let s = |k: &str| args[k].as_str().map(str::trim).filter(|v| !v.is_empty());
     let n = |k: &str| args[k].as_u64();
     let tag = match name {
-        "ordre" => format!("{} {}", s("action").ok_or("action manquante")?, s("zone").ok_or("zone manquante")?),
+        "ordre" => format!(
+            "{} {}",
+            s("action").ok_or("action manquante")?,
+            s("zone").ok_or("zone manquante")?
+        ),
         "don" => {
             let mut t = format!("donner {}", s("ressource").ok_or("ressource manquante")?);
             if let Some(m) = n("montant") {
@@ -313,8 +377,16 @@ pub fn tool_to_tag(name: &str, args: &Value) -> Result<String, String> {
             }
             t
         }
-        "production" => format!("production {} {}", s("orientation").ok_or("orientation manquante")?, n("minutes").unwrap_or(3)),
-        "posture" => format!("posture {} {}", s("posture").ok_or("posture manquante")?, n("minutes").unwrap_or(3)),
+        "production" => format!(
+            "production {} {}",
+            s("orientation").ok_or("orientation manquante")?,
+            n("minutes").unwrap_or(3)
+        ),
+        "posture" => format!(
+            "posture {} {}",
+            s("posture").ok_or("posture manquante")?,
+            n("minutes").unwrap_or(3)
+        ),
         other => return Err(format!("outil inconnu : {other}")),
     };
     Ok(tag)
@@ -352,14 +424,27 @@ mod tests {
     #[test]
     fn tools_become_tags() {
         let p = vec![("Wafls".to_string(), 1)];
-        let tag = tool_to_tag("don", &json!({ "ressource": "masse", "montant": 300, "joueur": "Wafls" })).unwrap();
+        let tag = tool_to_tag(
+            "don",
+            &json!({ "ressource": "masse", "montant": 300, "joueur": "Wafls" }),
+        )
+        .unwrap();
         assert_eq!(tag, "donner masse 300 Wafls");
         assert!(parse(&tag, 2, Some(1), Scope::Request, &p).is_ok());
-        assert_eq!(tool_to_tag("ordre", &json!({ "action": "defendre", "zone": "base" })).unwrap(), "defendre base");
-        assert_eq!(tool_to_tag("production", &json!({ "orientation": "air", "minutes": 4 })).unwrap(), "production air 4");
+        assert_eq!(
+            tool_to_tag("ordre", &json!({ "action": "defendre", "zone": "base" })).unwrap(),
+            "defendre base"
+        );
+        assert_eq!(
+            tool_to_tag("production", &json!({ "orientation": "air", "minutes": 4 })).unwrap(),
+            "production air 4"
+        );
         assert!(tool_to_tag("eclaireur", &json!({})).is_err());
         assert!(tool_to_tag("ordre", &json!({ "action": "frapper" })).is_err());
-        let names: Vec<String> = tools(Scope::Alert).iter().map(|t| t["name"].as_str().unwrap().to_string()).collect();
+        let names: Vec<String> = tools(Scope::Alert)
+            .iter()
+            .map(|t| t["name"].as_str().unwrap().to_string())
+            .collect();
         assert_eq!(names, vec!["ordre"]);
         assert_eq!(tools(Scope::Review).len(), 2);
     }
@@ -376,7 +461,10 @@ mod tests {
 
     #[test]
     fn finds_zones() {
-        assert_eq!(zones_in("Menace en zone N et zone SO, rien en zone N."), vec!["N", "SO"]);
+        assert_eq!(
+            zones_in("Menace en zone N et zone SO, rien en zone N."),
+            vec!["N", "SO"]
+        );
         assert!(zones_in("Le nord bouge, zone x").is_empty());
     }
 
@@ -400,7 +488,14 @@ mod tests {
             Action::Lever { fields, .. } => assert!(fields.contains(&("to", "3".to_string()))),
             _ => panic!(),
         }
-        let t = parse("donner recherche 200 AzKite", 2, Some(1), Scope::Request, &p).unwrap();
+        let t = parse(
+            "donner recherche 200 AzKite",
+            2,
+            Some(1),
+            Scope::Request,
+            &p,
+        )
+        .unwrap();
         assert_eq!(t.label, "donner recherche 200 à AzKite");
         assert!(parse("donner energie à Inconnu", 2, Some(1), Scope::Request, &p).is_err());
         assert!(parse("defendre XX", 2, Some(1), Scope::Request, &p).is_err());
