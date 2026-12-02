@@ -8,6 +8,7 @@
 
 mod follow;
 mod inbox;
+mod launch;
 mod levers;
 mod llm;
 mod tts;
@@ -98,6 +99,29 @@ fn home() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
+/// Logs du client FAF : ~/.faforever/logs sous Linux ; sous Windows %APPDATA%\Forged Alliance
+/// Forever\logs (client actuel), sinon C:\ProgramData\FAForever\logs (anciens clients).
+fn default_logs() -> PathBuf {
+    if cfg!(windows) {
+        let env = |k| {
+            std::env::var_os(k)
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+        };
+        let cands: Vec<PathBuf> = [
+            env("APPDATA").map(|d| d.join("Forged Alliance Forever").join("logs")),
+            env("PROGRAMDATA").map(|d| d.join("FAForever").join("logs")),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        if let Some(d) = cands.iter().find(|d| d.is_dir()).or(cands.first()) {
+            return d.clone();
+        }
+    }
+    home().join(".faforever").join("logs")
+}
+
 fn default_mods() -> PathBuf {
     let base = if cfg!(windows) {
         home().join("Documents")
@@ -143,7 +167,8 @@ Garde-fous de coût (pour toute la durée du pont) :
                          (OpenRouter le donne : inutile)
   --max-requests N       nombre maximal de requêtes au LLM
   --cooldown SECONDES    délai minimal entre deux questions d'un joueur (défaut : 5)
-  --logs DOSSIER         dossier des logs FAF (défaut : ~/.faforever/logs)
+  --logs DOSSIER         dossier des logs FAF (défaut : ~/.faforever/logs ; Windows :
+                         %APPDATA%\\Forged Alliance Forever\\logs ou C:\\ProgramData\\FAForever\\logs)
   --mods DOSSIER         dossier des mods FA (défaut : ~/My Games/.../mods)
   --all-chat             répondre à tous les messages des alliés humains
                          (sinon seulement à « ia ... », « !ia ... » ou au pseudo de l'IA)
@@ -160,6 +185,11 @@ Synthèse vocale (Piper, hors ligne ; installation : tools/install-voix.sh) :
   --voix DOSSIER         modèles .onnx (défaut : ~/.local/share/wafl-llm/voix) ;
                          surcharges par IA dans ~/.config/wafl-llm/voix.toml
   --tts-test NOM [TEXTE] essaie la voix d'un personnage (ou d'un pseudo) puis s'arrête
+Lancement avec le jeu (toujours en dernier ; Windows comme Linux) :
+  --jeu JEU [ARGS…]      lance le pont en arrière-plan avec les options qui précèdent, puis le jeu ;
+                         arrête le pont à la fermeture du jeu. Journal : bridge.log dans
+                         %LOCALAPPDATA%\\wafl-llm (Windows) ou ~/.local/state/wafl-llm.
+                         Client FAF : « C:\\…\\wafl-llm-bridge-windows.exe --mode ecoute --jeu \"%s\" »
 Exemples :
   wafl-llm-bridge --mode llm --base-url http://localhost:11434/v1 --model qwen3:8b
   wafl-llm-bridge --mode llm --provider anthropic";
@@ -176,7 +206,7 @@ fn parse_args() -> Result<Config, String> {
     let mut c = Config {
         mode: Mode::Echo,
         llm: None,
-        logs: home().join(".faforever").join("logs"),
+        logs: default_logs(),
         mods: default_mods(),
         all_chat: false,
         tools: true,
@@ -1957,6 +1987,10 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
 }
 
 fn main() {
+    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    if let Some((bridge_args, game)) = launch::split(&args) {
+        std::process::exit(launch::run(bridge_args, game));
+    }
     let cfg = match parse_args() {
         Ok(c) => c,
         Err(e) => {
