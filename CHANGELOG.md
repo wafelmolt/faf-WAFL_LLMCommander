@@ -12,6 +12,17 @@ Feuille de route validée le 02/12/2026, une PR par chantier :
 - **v1.0 stable** : étiquette et Release après une partie réelle réussie ; leviers éclaireur et repli
   ensuite, via un drapeau de réservation dans DarkLegacyAI.
 
+## [v14] — 02/12/2026 — Lancement côte à côte sous Windows
+### Ajouté
+- **`--jeu JEU [ARGS…]`** : le pont lance le jeu lui-même et s'arrête quand le jeu se ferme. Une seule
+  ligne dans le client FAF, sans bash : c'est le lanceur de Windows (marche aussi sous Linux).
+  Journal dans `%LOCALAPPDATA%\wafl-llm\bridge.log` (Windows) ou `~/.local/state/wafl-llm/`.
+### Corrigé
+- Logs du jeu sous Windows : le pont cherchait `~/.faforever/logs` (chemin Linux) ; il cherche
+  maintenant `%APPDATA%\Forged Alliance Forever\logs`, sinon `C:\ProgramData\FAForever\logs`.
+### Tests
+- e2e : jeu lancé par `--jeu` avec ses arguments intacts, code de sortie rendu, pont arrêté.
+
 ## [v13] — 02/12/2026 — Synthèse vocale
 ### Ajouté
 - **`--tts`** : les messages des IA alliées sont lus à voix haute, hors ligne, par Piper (programme
