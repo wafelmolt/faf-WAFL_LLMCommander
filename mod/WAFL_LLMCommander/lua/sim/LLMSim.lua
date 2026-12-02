@@ -295,17 +295,11 @@ local function ArmySummary(i, brain)
     s.eng = CountUnits(brain, categories.ENGINEER)
     s.struct = CountUnits(brain, categories.STRUCTURE)
     s.exp = CountUnits(brain, categories.EXPERIMENTAL)
-    -- production theorique (blueprints) de nos batiments economiques : le pont en tire le
-    -- rapport reel/theorique (mods, recherche, ameliorations) pour calibrer l'estimation ennemie
-    local m_bp, e_bp = 0, 0
-    local eco = brain:GetListOfUnits(categories.STRUCTURE * (categories.MASSPRODUCTION + categories.ENERGYPRODUCTION), false)
-    for _, u in ipairs(eco or {}) do
-        local m, e = Production(u)
-        m_bp = m_bp + m
-        e_bp = e_bp + e
+    local rpOf = rawget(_G, 'WAFL_LLM_RP')
+    if rpOf then
+        local ok, rp = pcall(rpOf, i)
+        if ok and rp then s.rp = Round(rp) end
     end
-    s.m_bp = Round(m_bp)
-    s.e_bp = Round(e_bp)
     return s
 end
 
@@ -318,13 +312,58 @@ local function TalksToHumans(i, brain)
     return false
 end
 
+--- Production recente d'une IA : unites mobiles terminees depuis 2 min, par type.
+--- Une unite est comptee la premiere fois qu'on la voit terminee (le premier releve sert de base).
+local BUILT_WINDOW = 120
+local OwnSeen = {}   -- army -> { entityId -> true }
+local Built = {}     -- army -> liste { t = secondes, kind = 'land'|'air'|'naval'|'exp'|'eng' }
+local function RecentProduction(i, brain)
+    local now = GetGameTimeSeconds()
+    local first = OwnSeen[i] == nil
+    local seen = OwnSeen[i] or {}
+    OwnSeen[i] = seen
+    local list = Built[i] or {}
+    Built[i] = list
+    local units = brain:GetListOfUnits(categories.MOBILE, false) or {}
+    local alive = {}
+    for _, u in ipairs(units) do
+        local id = u:GetEntityId()
+        local done = true
+        pcall(function() done = u:GetFractionComplete() >= 1 end)
+        if done then
+            alive[id] = true
+            if not seen[id] then
+                seen[id] = true
+                local kind = Kind(u)
+                if kind and not first then table.insert(list, { t = now, kind = kind }) end
+            end
+        end
+    end
+    for id in pairs(seen) do
+        if not alive[id] then seen[id] = nil end
+    end
+    local out = { land = 0, air = 0, naval = 0, exp = 0, eng = 0 }
+    local keep = {}
+    for _, b in ipairs(list) do
+        if now - b.t <= BUILT_WINDOW then
+            table.insert(keep, b)
+            if out[b.kind] then out[b.kind] = out[b.kind] + 1 end
+        end
+    end
+    Built[i] = keep
+    return out
+end
+
 function EmitState()
     local armies = {}
     local intel = {}
     for i, brain in ipairs(ArmyBrains) do
         if not ArmyIsCivilian(i) then
-            table.insert(armies, ArmySummary(i, brain))
+            local summary = ArmySummary(i, brain)
+            table.insert(armies, summary)
             if TalksToHumans(i, brain) then
+                local okb, built = pcall(RecentProduction, i, brain)
+                if okb then summary.built = built end
                 local ok, res = pcall(TeamIntel, i, brain)
                 if ok then
                     table.insert(intel, res)
@@ -543,6 +582,23 @@ Actions.give = function(a)
     if not player or player.BrainType ~= 'Human' or not IsAlly(i, to) or player:IsDefeated() then
         return Lever(a, false, 'joueur inconnu ou non allié')
     end
+    if a.res == 'rp' then
+        local giveRP = rawget(_G, 'WAFL_LLM_GiveRP')
+        if not giveRP then return Lever(a, false, 'Research Mode absent') end
+        local now = GetGameTimeSeconds()
+        local k = i .. ':' .. to .. ':RP'
+        if now - (LastGift[k] or -1000) < GIVE_COOLDOWN then
+            return Lever(a, false, 'délai : un don toutes les ' .. GIVE_COOLDOWN .. ' s')
+        end
+        local n, why = giveRP(i, to, a.amount)
+        if not n then return Lever(a, false, why or 'refusé') end
+        LastGift[k] = now
+        pcall(function()
+            import('/lua/SimSyncUtils.lua').SyncAIChat({ group = 'allies', sender = brain.Nickname,
+                text = string.format('(%d points de recherche envoyés à %s)', n, player.Nickname or '?') })
+        end)
+        return Lever(a, true, tostring(n))
+    end
     local key, stat = 'MASS', 'Economy_MaxStorage_Mass'
     if a.res == 'energy' then key, stat = 'ENERGY', 'Economy_MaxStorage_Energy'
     elseif a.res ~= 'mass' then return Lever(a, false, 'ressource inconnue') end
@@ -563,14 +619,10 @@ Actions.give = function(a)
     if taken < 1 then return Lever(a, false, 'rien à donner') end
     player:GiveResource(key, taken)
     LastGift[k] = now
+    -- montant reel dans le chat (le modele annoncait parfois plus que ce qui part)
     pcall(function()
-        if key == 'MASS' then
-            brain:SendChatToAllies("<LOC chat_resources_received_mass>%s sent %s %d mass.",
-                { brain.Nickname, player.Nickname, math.floor(taken) }, nil, 'ReceiveResources')
-        else
-            brain:SendChatToAllies("<LOC chat_resources_received_energy>%s sent %s %d energy.",
-                { brain.Nickname, player.Nickname, math.floor(taken) }, nil, 'ReceiveResources')
-        end
+        import('/lua/SimSyncUtils.lua').SyncAIChat({ group = 'allies', sender = brain.Nickname,
+            text = string.format('(%d %s envoyés à %s)', math.floor(taken), (key == 'MASS') and 'de masse' or "d'énergie", player.Nickname or '?') })
     end)
     return Lever(a, true, tostring(math.floor(taken)))
 end
@@ -666,14 +718,27 @@ function LeverState(i)
     if f and f.untilTick > now then st.focus = f.name; st.focus_s = math.ceil((f.untilTick - now) / 10) end
     local p = Posture[i]
     if p and p.untilTick > now then st.phase = p.phase; st.phase_s = math.ceil((p.untilTick - now) / 10) end
+    -- plafond d'un don maintenant (la moitie du stock)
+    local brain = ArmyBrains[i]
+    if brain then
+        st.give_max = {
+            mass = math.floor((brain:GetEconomyStored('MASS') or 0) * 0.5),
+            energy = math.floor((brain:GetEconomyStored('ENERGY') or 0) * 0.5),
+        }
+        local rpOf = rawget(_G, 'WAFL_LLM_RP')
+        if rpOf then
+            local ok, rp = pcall(rpOf, i)
+            if ok and rp then st.give_max.rp = math.floor(rp * 0.5) end
+        end
+    end
     -- dons en attente de delai, par joueur et ressource
     local t = GetGameTimeSeconds()
     for to = 1, table.getn(ArmyBrains) do
-        for _, key in ipairs({ 'MASS', 'ENERGY' }) do
+        for _, key in ipairs({ 'MASS', 'ENERGY', 'RP' }) do
             local left = GIVE_COOLDOWN - (t - (LastGift[i .. ':' .. to .. ':' .. key] or -1000))
             if left > 0 then
                 st.gift_cd = st.gift_cd or {}
-                table.insert(st.gift_cd, { to = to, res = (key == 'MASS') and 'mass' or 'energy', s = math.ceil(left) })
+                table.insert(st.gift_cd, { to = to, res = string.lower(key), s = math.ceil(left) })
             end
         end
     end
