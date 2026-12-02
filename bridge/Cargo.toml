@@ -9,6 +9,11 @@ description = "Pont entre Forged Alliance Forever et un LLM (prototype WAFL)"
 serde_json = "1"
 ureq = { version = "2", features = ["json"] }
 
+[features]
+# Synthèse vocale (Piper) : en pause depuis le 02/12/2026, hors des builds par défaut.
+# cargo build --release --features tts
+tts = []
+
 [profile.release]
 opt-level = 3
 lto = true

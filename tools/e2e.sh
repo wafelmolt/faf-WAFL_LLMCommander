@@ -23,7 +23,7 @@ for m in siwis-medium tom-medium gilles-low upmc-medium; do
     : >"$W/voix/fr_FR-$m.onnx"; echo '{"audio":{"sample_rate":22050}}' >"$W/voix/fr_FR-$m.onnx.json"
 done
 PATH="$W/bin:$PATH" "$BIN" --mode llm --base-url http://127.0.0.1:8799/v1 --model mock --logs "$W/logs" --mods "$W/mods" \
-    --review 0.3 --cooldown 0 --tts --piper "$W/bin/piper" --voix "$W/voix" ${E2E_ARGS:-} >"$W/bridge.txt" 2>&1 &
+    --review 0.3 --cooldown 0 ${E2E_TTS:+--tts --piper "$W/bin/piper" --voix "$W/voix"} ${E2E_ARGS:-} >"$W/bridge.txt" 2>&1 &
 BRIDGE=$!
 sleep 1
 FAKE_DURATION=32 python3 "$ROOT/tools/fake_game.py" "$W/logs" "$W/mods" \
@@ -40,12 +40,16 @@ done
 for want in "SIGNAL alert" "MARQUEUR" "Je t'envoie de la masse." "sur 300 demandés"; do
     if ! grep -q "$want" "$W/game.txt"; then echo "ÉCHEC : « $want » absent du faux jeu"; fail=1; fi
 done
-# voix : l'IA alliée a le personnage QAI (12) → upmc/pierre, ton monotone ; pas de ligne du jeu lue
+# voix (pont compilé avec --features tts, E2E_TTS=1) : l'IA alliée a le personnage QAI (12)
+if [ -n "${E2E_TTS:-}" ]; then
 grep -q "fr_FR-upmc-medium.onnx .*--noise_scale 0.15 .*--speaker 1" "$W/piper.txt" 2>/dev/null \
     || { echo "ÉCHEC : voix de QAI jamais synthétisée"; fail=1; }
 grep -q "^TEXTE (" "$W/piper.txt" 2>/dev/null && { echo "ÉCHEC : ligne du jeu lue à voix haute"; fail=1; }
 [ -s "$W/lecteur.txt" ] || { echo "ÉCHEC : rien joué par le lecteur audio"; fail=1; }
 grep -q "personnage de QAI" "$W/mock.txt" || { echo "ÉCHEC : ton du personnage absent du prompt"; fail=1; }
+else
+grep -q "personnage de" "$W/mock.txt" && { echo "ÉCHEC : ton du personnage envoyé sans la synthèse vocale"; fail=1; }
+fi
 # audit de la partie : XML conforme au schéma, réponses et leviers vus
 python3 "$ROOT/tools/audit.py" "$W"/logs/*.log --bridge "$W/bridge.txt" -o "$W/audit.xml"
 # leviers en outils (défaut) : appels reçus, et réflexion pour le point stratégique seulement
