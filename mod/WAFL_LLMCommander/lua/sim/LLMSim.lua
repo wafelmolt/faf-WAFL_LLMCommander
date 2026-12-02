@@ -460,9 +460,10 @@ local function TryImport(path)
     return nil
 end
 
-local function Lever(a, ok, why)
+local function Lever(a, ok, why, quiet)
     Json.Emit('lever', { army = a.army, type = a.type, arg = a.kind or a.focus or a.phase or a.res,
-        target = a.zone or a.to, ok = ok and true or false, why = why or '', tick = GetGameTick() })
+        target = a.zone or a.to or (a.base and ('b' .. a.base)), ok = ok and true or false, why = why or '',
+        quiet = quiet or nil, tick = GetGameTick() })
     if ok then return nil end
     return why
 end
@@ -610,7 +611,17 @@ Actions.give = function(a)
     local stored = brain:GetEconomyStored(key) or 0
     local free = 0
     pcall(function() free = (player:GetArmyStat(stat, 0).Value or 0) - (player:GetEconomyStored(key) or 0) end)
-    local amount = math.floor(math.min(tonumber(a.amount) or stored * 0.3, stored * 0.5, math.max(free, 0)))
+    local asked = tonumber(a.amount)
+    local amount = math.floor(math.min(asked or stored * 0.3, stored * 0.5, math.max(free, 0)))
+    -- ce qui limite le don, dit au joueur et a l'IA
+    local reason = ''
+    if asked and amount < asked then
+        if math.max(free, 0) <= stored * 0.5 then
+            reason = string.format(' sur %d demandés : ton stock est presque plein', asked)
+        else
+            reason = string.format(' sur %d demandés : je garde la moitié de mon stock', asked)
+        end
+    end
     if amount < 1 then
         if free <= 0 then return Lever(a, false, 'stock du joueur plein') end
         return Lever(a, false, 'rien à donner')
@@ -622,9 +633,9 @@ Actions.give = function(a)
     -- montant reel dans le chat (le modele annoncait parfois plus que ce qui part)
     pcall(function()
         import('/lua/SimSyncUtils.lua').SyncAIChat({ group = 'allies', sender = brain.Nickname,
-            text = string.format('(%d %s envoyés à %s)', math.floor(taken), (key == 'MASS') and 'de masse' or "d'énergie", player.Nickname or '?') })
+            text = string.format('(%d %s envoyés à %s%s)', math.floor(taken), (key == 'MASS') and 'de masse' or "d'énergie", player.Nickname or '?', reason) })
     end)
-    return Lever(a, true, tostring(math.floor(taken)))
+    return Lever(a, true, tostring(math.floor(taken)) .. reason)
 end
 
 -- Marqueur texte sur une zone dont l'IA parle (ou sur sa base pour un changement
@@ -643,13 +654,19 @@ Actions.mark = function(a)
         x, z = ZonePoint(i, a.zone)
         key = i .. ':' .. a.zone
     end
-    if not x then return 'cible inconnue' end
+    if not x then return Lever(a, false, 'cible inconnue', true) end
     local now = GetGameTimeSeconds()
     if now - (LastMark[key] or -1000) < MARK_SECONDS then return nil end
     if a.signal == 'alert' or a.signal == 'attack' or a.signal == 'move' then
         SpawnPing(i, a.signal, x, z)
     end
-    if SpawnPing(i, 'marker', x, z, a.text, MARK_SECONDS) then LastMark[key] = now end
+    -- trace dans le log (sans bruit cote IA) : distingue nos marqueurs de ceux de M28
+    if SpawnPing(i, 'marker', x, z, a.text, MARK_SECONDS) then
+        LastMark[key] = now
+        Lever(a, true, a.text or '', true)
+    else
+        Lever(a, false, 'marqueur refusé', true)
+    end
     return nil
 end
 
@@ -754,6 +771,20 @@ LeverTick = function()
 end
 
 --- Point d'entree du SimCallback 'WAFL_LLM'. data = { seq = n, actions = {...} }
+--- Signal d'un joueur humain (hook de SimPing.SpawnPing) : remonte au pont, qui le fait
+--- commenter par l'IA alliee. Le log n'a aucun effet sur la partie (pas de desync).
+function OnPing(data)
+    if type(data) ~= 'table' or data.Marker or type(data.Location) ~= 'table' then return end
+    local t = string.lower(tostring(data.Type or ''))
+    if t ~= 'alert' and t ~= 'attack' and t ~= 'move' then return end
+    local army = (tonumber(data.Owner) or -2) + 1
+    local brain = ArmyBrains[army]
+    if not brain or brain.BrainType ~= 'Human' then return end
+    local x, z = data.Location[1], data.Location[3]
+    if not x or not z then return end
+    Json.Emit('signal', { army = army, type = t, zone = ZoneOf(x, z), tick = GetGameTick() })
+end
+
 function OnCallback(data)
     if type(data) ~= 'table' then return end
     local source = GetCurrentCommandSource()
