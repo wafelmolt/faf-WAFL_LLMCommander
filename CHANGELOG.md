@@ -1,0 +1,105 @@
+# Changelog — [WAFL] LLM Commander
+
+Toutes les évolutions du mod `WAFL_LLMCommander` et du pont `wafl-llm-bridge`.
+Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le numéro de version est
+celui du mod (`version` dans `mod_info.lua`, suffixe `vN` de l'uid) ; le pont suit le même numéro.
+Les archives non validées en partie s'appellent `-SNAPSHOT.aaaammjj+SHA`.
+
+## [À venir]
+Feuille de route validée le 02/12/2026, une PR par chantier :
+- **Audit qualité** : script local, sans appel au LLM, qui croise le log du jeu et le journal du pont
+  (cohérence, tactique, stratégie, coût, performances). Sortie XML par défaut, schéma XSD versionné.
+- **Leviers en appels d'outils** (function calling natif) : le modèle ne peut plus appeler qu'un levier
+  qui existe, avec des arguments validés. `max_tokens` porté à 600. Réflexion dynamique : raisonnement
+  activé selon le type d'appel (points stratégiques d'abord), sans option de ligne de commande.
+- **Synthèse vocale** (option) : les messages des IA alliées lus à voix haute sur le PC de l'hôte
+  (Piper, hors ligne), mode « écoute seule » pour les autres joueurs.
+- **Avertissement de collecte** : fenêtre en début de partie (Accepter / Refuser, « Se souvenir de mon
+  choix »), réaffichée si le contenu collecté change.
+- **v1.0 stable** : étiquette et Release après une partie réelle réussie ; leviers éclaireur et repli
+  ensuite, via un drapeau de réservation dans DarkLegacyAI.
+
+## [v11] — 02/12/2026 — Cohérence des dons, signaux des joueurs
+Suite à l'analyse de la partie game_28209120.
+### Ajouté
+- **Signaux des joueurs** : un signal Attaque, Alerte ou Déplacement posé par un humain est remonté
+  au pont (hook de `SimPing.SpawnPing`). L'IA alliée le commente en une phrase (ce qu'elle sait de la
+  zone, base proche) et peut seulement ajuster sa production ou sa posture : DarkLegacyAI exécute
+  déjà le signal, aucun ordre n'est donné en double. Un commentaire par joueur toutes les 30 s.
+- **Don expliqué** : le message du jeu donne le montant réel et ce qui l'a limité
+  (« 175 de masse envoyés à X sur 300 demandés : je garde la moitié de mon stock »).
+- **Trace des marqueurs** : chaque marqueur posé par le mod écrit une ligne `lever` silencieuse dans le
+  log, pour ne plus les confondre avec ceux de M28.
+### Corrigé
+- Une phrase qui annonce un don n'est dite que si un don part dans la même réponse ; sinon le pont la
+  retire. Le point stratégique, les alertes et les signaux ne peuvent plus promettre de don.
+- Les montants cités par le modèle dans une annonce de don sont effacés (le jeu affiche le vrai).
+- Le modèle ne propose plus de faire lui-même une action sans levier (éclaireur, repli, construction).
+### Tests
+- Test de bout en bout : signal d'un humain, promesse de don sans balise.
+
+## [v10] — 02/12/2026 — Production récente, don de recherche
+### Ajouté
+- Production des 2 dernières minutes de l'IA (unités terminées par type).
+- `[[donner recherche N PSEUDO]]` : don de points de recherche (Research Mode, hook de `control.lua`).
+- Stock de points de recherche affiché pour notre camp ; plafond de don transmis au modèle.
+### Corrigé (partie game_28206918)
+- Répliques automatiques du pilote DLAI (« [Fletcher] … ») marquées comme celles de l'IA, qui ne les
+  renie plus.
+- Montant réel du don annoncé dans le chat.
+- « production normale » ignorée quand aucune orientation n'est active.
+- Économie ennemie affichée « inconnue » : toute estimation était 15 à 100 fois trop basse.
+- Un marqueur par zone et par minute au plus.
+- Messages vides ignorés ; lots de l'inbox supprimés une fois appliqués.
+
+## [v9] — 01/12/2026 — Économie ennemie recalibrée
+- L'estimation d'après les plans d'unités ignorait Infinite Mass Extractors, la recherche et les
+  améliorations : elle est recalée sur le rapport réel/théorique de nos propres bâtiments.
+- Totaux par camp affichés « contre ≥ N », sans rapport de force trompeur.
+
+## [v8] — 01/12/2026 — Alignement sur la réalité
+- Don à un joueur nommé (« donner masse 500 AzKite »), plus seulement au demandeur.
+- Historique du chat avec l'heure de jeu et le camp de l'auteur (ENNEMI signalé) ; chiffres des
+  messages d'IA masqués (périmés).
+- Délai entre deux dons transmis au modèle.
+- « Nom : » retiré en tête des phrases ; lignes du moteur étiquetées « (jeu) » ; préfixe « ai » accepté.
+- Règles : chiffres actuels seulement ; une baisse d'ennemis vus n'est pas une perte.
+
+## [v7] — 01/12/2026 — [WAFL] LLM Commander
+- Mod renommé `WAFL_LLMCommander` (même préfixe d'uid).
+- Replays et observateurs : le pont n'agit que dans une partie jouée en direct.
+- Lanceur `launcher/wafl-llm-run.sh` : démarre le pont avec le jeu et l'arrête à la sortie
+  (configuration dans `~/.config/wafl-llm/env`).
+- CI GitHub Actions : tests, binaires Linux et Windows, test de bout en bout, archive SNAPSHOT en
+  artefact (un seul zip), Release sur étiquette.
+
+## [v6] — 01/12/2026 — Signaux et marqueurs sur la carte
+- Signal du jeu (Alerte, Déplacement, Attaque) pour chaque ordre ; marqueur texte sur chaque zone citée ;
+  signal et marqueur « Menace » sur une alerte ; marqueur de changement de production ou de posture.
+- Deux phrases au plus par réponse ; point stratégique muet sauf changement.
+- Zones calculées sur les unités vues depuis moins de 30 s : fin du scintillement.
+
+## [v5] — 01/12/2026 — Leviers de l'IA
+- Ordres au groupe d'attaque DarkLegacyAI (`[[defendre|tenir|frapper ZONE]]`), dons de ressources,
+  orientation de la production (drapeaux de personnalité M28), posture (hook `WAFL_SetPhase`).
+- Permissions selon le contexte : demande d'un joueur, alerte automatique, point stratégique (3 min).
+
+## [v4] — 01/12/2026 — L'ennemi n'est connu que par observation
+- Unités ennemies comptées à la découverte, oubliées après 3 min ; économie minimale d'après les
+  bâtiments repérés. Le modèle ne reçoit plus les chiffres réels de l'ennemi.
+
+## [v3] — 01/12/2026 — Ennemis repérés par zone
+- Résumé toutes les 5 s ; ennemis vus par zone 3×3 (vue, radar, sonar, omni) avec tendance ; menaces
+  près des bases ; alertes économiques ; phrases envoyées au fil de l'eau.
+
+## [v2] — 01/12/2026 — Lecture de l'inbox
+- L'inbox est lue via `DiskFindFiles` (`DiskGetFileInfo` ne voit pas un fichier créé en cours de partie).
+  Premier test réel réussi (Haiku via OpenRouter, ~0,9 s jusqu'au premier texte).
+
+## [v1] — 01/12/2026 — Prototype
+- Mod : log du chat et de l'état, lots `inbox/bNNNNNN.lua` appliqués par SimCallback (synchrones,
+  rejoués au replay), un seul pont maître.
+- Pont Rust (Linux et Windows) : suivi du log, accusés de réception, réponses en flux continu ;
+  API compatible OpenAI ou Anthropic ; garde-fous de coût (budget, requêtes max, délai par joueur,
+  quota journalier) ; nouveaux essais sur 429.
+- Outils : banc de comparaison des modèles (`tools/bench_llm.py`), faux jeu et faux LLM pour les tests.
