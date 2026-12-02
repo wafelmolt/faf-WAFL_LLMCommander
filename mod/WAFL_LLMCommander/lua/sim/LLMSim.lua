@@ -1,0 +1,701 @@
+--------------------------------------------------------------------------------
+-- [WAFL] LLM Commander - partie simulation.
+-- 1) Toutes les STATE_PERIOD secondes, loggue un resume compact de chaque armee.
+-- 2) Recoit les lots d'ordres du pont (SimCallback 'WAFL_LLM') et les applique.
+--    Ces lots arrivent chez tous les joueurs au meme tick : on peut agir sur le
+--    sim sans desync. Le log, lui, n'a aucun effet sur la partie.
+--------------------------------------------------------------------------------
+
+local Json = import('/mods/WAFL_LLMCommander/lua/Json.lua')
+
+local STATE_PERIOD = 5       -- secondes de jeu entre deux resumes
+local NEAR_BASE = 0.2        -- rayon "pres de la base", en part de la taille de carte
+local MAX_SCAN = 1500        -- unites ennemies examinees au plus par resume
+local MAX_TEXT = 300         -- caracteres max par message de chat d'IA
+local PROTOCOL = 1
+
+local MasterSource = nil     -- source de commande du premier pont qui parle
+local LastSeq = 0
+
+local function Round(x) return math.floor(x + 0.5) end
+
+--------------------------------------------------------------------------------
+-- Zones : la carte est coupee en 3 x 3 (NO, N, NE, O, C, E, SO, S, SE).
+--------------------------------------------------------------------------------
+local ZONE_NAMES = {
+    { 'NO', 'N', 'NE' },
+    { 'O',  'C', 'E'  },
+    { 'SO', 'S', 'SE' },
+}
+
+local function MapSize()
+    local size = ScenarioInfo.size or { 1024, 1024 }
+    return size[1] or 1024, size[2] or 1024
+end
+
+local function ZoneOf(x, z)
+    local w, h = MapSize()
+    local col = math.min(3, math.max(1, math.floor(x / w * 3) + 1))
+    local row = math.min(3, math.max(1, math.floor(z / h * 3) + 1))
+    return ZONE_NAMES[row][col]
+end
+
+local function StartPos(brain)
+    local ok, x, z = pcall(brain.GetArmyStartPos, brain)
+    if ok and x and z then return x, z end
+    return nil, nil
+end
+
+--- L'equipe voit-elle cette unite ennemie (vue, radar, sonar, omni) ?
+--- Les requetes d'IA du moteur ignorent le brouillard : on filtre nous-memes.
+local function Visible(unit, army)
+    local ok, blip = pcall(unit.GetBlip, unit, army)
+    if not ok or not blip then return false end
+    local ok2, seen = pcall(function()
+        return blip:IsSeenNow(army) or blip:IsOnRadar(army) or blip:IsOnSonar(army) or blip:IsOnOmni(army)
+    end)
+    return ok2 and seen and true or false
+end
+
+local function Kind(unit)
+    if EntityCategoryContains(categories.EXPERIMENTAL, unit) then return 'exp' end
+    if EntityCategoryContains(categories.STRUCTURE, unit) then return 'struct' end
+    if EntityCategoryContains(categories.AIR, unit) then return 'air' end
+    if EntityCategoryContains(categories.NAVAL, unit) then return 'naval' end
+    if EntityCategoryContains(categories.ENGINEER, unit) then return 'eng' end
+    if EntityCategoryContains(categories.LAND, unit) then return 'land' end
+    return nil
+end
+
+local LastIntel = {}   -- army -> derniers releves { zone -> unites mobiles }, pour la tendance
+local Known = {}       -- army -> { entityId -> fiche d'une unite ennemie deja reperee }
+local LOST_MOBILE = 1800   -- ticks (3 min) sans revoir une unite mobile : on l'oublie
+local CHECK_RADIUS = 40    -- une unite alliee a moins de 40 de l'epave : sa destruction est vue
+
+local function IsGone(u)
+    if u.Dead then return true end
+    local ok, gone = pcall(u.BeenDestroyed, u)
+    return ok and gone and true or false
+end
+
+--- Production theorique d'un batiment (blueprint) : masse/s, energie/s.
+local function Production(u)
+    local ok, bp = pcall(u.GetBlueprint, u)
+    local eco = ok and bp and bp.Economy
+    if not eco then return 0, 0 end
+    return eco.ProductionPerSecondMass or 0, eco.ProductionPerSecondEnergy or 0
+end
+
+--- Une unite de notre equipe est-elle assez pres de ce point pour voir l'epave ?
+local function Watched(brain, pos)
+    local ok, near = pcall(brain.GetUnitsAroundPoint, brain, categories.ALLUNITS, pos, CHECK_RADIUS, 'Ally')
+    return ok and near and table.getn(near) > 0
+end
+
+--- Comptabilite des ennemis par observation : chaque unite reperee est notee a sa
+--- decouverte, et retiree quand sa destruction est vue (vue au releve precedent,
+--- ou epave pres de nos unites). Une unite mobile non revue depuis 3 min est oubliee.
+local function UpdateKnown(i, brain, visibleUnits, now, prevTick)
+    local book = Known[i]
+    if not book then book = {}; Known[i] = book end
+    for _, u in ipairs(visibleUnits) do
+        local id = u:GetEntityId()
+        local f = book[id]
+        if not f then
+            local m, e = Production(u)
+            f = { unit = u, army = u:GetArmy(), kind = Kind(u), m = m, e = e }
+            book[id] = f
+        end
+        f.seen = now
+        f.pos = u:GetPosition()
+    end
+    local killed = {}
+    local ids = {}
+    for id in pairs(book) do table.insert(ids, id) end
+    table.sort(ids)
+    for _, id in ipairs(ids) do
+        local f = book[id]
+        if IsGone(f.unit) then
+            if f.seen >= prevTick or (f.pos and Watched(brain, f.pos)) then
+                killed[f.army] = (killed[f.army] or 0) + 1
+                book[id] = nil
+            elseif f.kind ~= 'struct' and now - f.seen > LOST_MOBILE then
+                book[id] = nil
+            end
+        elseif f.kind ~= 'struct' and now - f.seen > LOST_MOBILE then
+            book[id] = nil
+        end
+    end
+    -- estimation par armee ennemie
+    local per = {}
+    for _, id in ipairs(ids) do
+        local f = book[id]
+        if f and f.kind then
+            local a = per[f.army]
+            if not a then
+                a = { army = f.army, land = 0, air = 0, naval = 0, eng = 0, struct = 0, exp = 0, m_est = 0, e_est = 0, killed = 0 }
+                per[f.army] = a
+            end
+            a[f.kind] = a[f.kind] + 1
+            if f.kind == 'struct' then
+                a.m_est = a.m_est + f.m
+                a.e_est = a.e_est + f.e
+            end
+        end
+    end
+    for army, n in pairs(killed) do
+        if not per[army] then
+            per[army] = { army = army, land = 0, air = 0, naval = 0, eng = 0, struct = 0, exp = 0, m_est = 0, e_est = 0, killed = 0 }
+        end
+        per[army].killed = n
+    end
+    local out = {}
+    for j = 1, table.getn(ArmyBrains) do
+        local a = per[j]
+        if a then
+            a.m_est = Round(a.m_est)
+            a.e_est = Round(a.e_est)
+            table.insert(out, a)
+        end
+    end
+    return out
+end
+local LastScanTick = {} -- army -> tick du releve precedent
+local Centroid = {}     -- army -> { zone -> {x, z} } des ennemis mobiles vus (cible d'une frappe)
+local LastNear = {}    -- army -> derniers releves { base -> unites mobiles ennemies pres de la base }
+
+--- Ce que l'equipe de l'IA `i` voit de l'ennemi, par zone, et pres de chaque base alliee.
+local RECENT = 300      -- ticks (30 s) : une unite mobile compte dans sa zone si vue depuis moins longtemps
+local TREND_SCANS = 3   -- tendance calculee sur 3 releves (15 s), pour lisser le scintillement de la vision
+
+--- Ce que l'equipe de l'IA `i` sait de l'ennemi, par zone, et pres de chaque base alliee.
+--- On part de la comptabilite des unites reperees (derniere position connue) plutot que
+--- de la seule vue instantanee : un eclaireur qui passe ne fait plus varier les zones de 40 unites.
+local function TeamIntel(i, brain)
+    local w, h = MapSize()
+    local center = { w / 2, 0, h / 2 }
+    local radius = math.sqrt(w * w + h * h) / 2 + 10
+    local units = brain:GetUnitsAroundPoint(categories.ALLUNITS - categories.WALL, center, radius, 'Enemy') or {}
+    local visible = {}
+    local scanned = 0
+    for _, u in ipairs(units) do
+        if scanned >= MAX_SCAN then break end
+        scanned = scanned + 1
+        if not u.Dead and Visible(u, i) then table.insert(visible, u) end
+    end
+    local now = GetGameTick()
+    local seen = UpdateKnown(i, brain, visible, now, LastScanTick[i] or 0)
+    LastScanTick[i] = now
+
+    local bases = {}
+    for j, other in ipairs(ArmyBrains) do
+        if (j == i or IsAlly(i, j)) and not ArmyIsCivilian(j) and not other:IsDefeated() then
+            local x, z = StartPos(other)
+            if x then table.insert(bases, { army = j, x = x, z = z, n = 0 }) end
+        end
+    end
+    local near2 = (math.max(w, h) * NEAR_BASE) ^ 2
+    local zones, order = {}, {}
+    for _, f in pairs(Known[i] or {}) do
+        local kind = f.kind
+        local recent = kind == 'struct' or (now - f.seen <= RECENT)
+        if kind and f.pos and recent then
+            local pos = f.pos
+            local zn = ZoneOf(pos[1], pos[3])
+            local zt = zones[zn]
+            if not zt then
+                zt = { z = zn, land = 0, air = 0, naval = 0, eng = 0, struct = 0, exp = 0, mob = 0, sx = 0, sz = 0 }
+                zones[zn] = zt
+                table.insert(order, zn)
+            end
+            zt[kind] = zt[kind] + 1
+            if kind ~= 'struct' then
+                zt.mob = zt.mob + 1
+                zt.sx = zt.sx + pos[1]
+                zt.sz = zt.sz + pos[3]
+                for _, b in ipairs(bases) do
+                    local dx, dz = pos[1] - b.x, pos[3] - b.z
+                    if dx * dx + dz * dz <= near2 then b.n = b.n + 1 end
+                end
+            end
+        end
+    end
+    table.sort(order)
+    local hist = LastIntel[i] or {}
+    local prev = hist[1] or {}            -- releve d'il y a TREND_SCANS releves
+    local cur = {}
+    local out = {}
+    Centroid[i] = {}
+    for _, zn in ipairs(order) do
+        local zt = zones[zn]
+        if zt.mob > 0 then Centroid[i][zn] = { zt.sx / zt.mob, zt.sz / zt.mob } end
+        zt.sx = nil
+        zt.sz = nil
+        cur[zn] = zt.mob
+        zt.d = zt.mob - (prev[zn] or 0)
+        table.insert(out, zt)
+    end
+    for zn, n in pairs(prev) do
+        if not cur[zn] and n > 0 then
+            table.insert(out, { z = zn, land = 0, air = 0, naval = 0, eng = 0, struct = 0, exp = 0, mob = 0, d = -n })
+        end
+    end
+    table.insert(hist, cur)
+    while table.getn(hist) > TREND_SCANS do table.remove(hist, 1) end
+    LastIntel[i] = hist
+    local nhist = LastNear[i] or {}
+    local prevNear = nhist[1] or {}
+    local curNear = {}
+    local near = {}
+    for _, b in ipairs(bases) do
+        curNear[b.army] = b.n
+        table.insert(near, { army = b.army, zone = ZoneOf(b.x, b.z), n = b.n, d = b.n - (prevNear[b.army] or 0) })
+    end
+    table.insert(nhist, curNear)
+    while table.getn(nhist) > TREND_SCANS do table.remove(nhist, 1) end
+    LastNear[i] = nhist
+    local lv = {}
+    if LeverState then lv = LeverState(i) end
+    return { army = i, zones = out, near = near, enemies = seen, levers = lv }
+end
+
+local function CountUnits(brain, cat)
+    local units = brain:GetListOfUnits(cat, false)
+    return units and table.getn(units) or 0
+end
+
+local function ArmySummary(i, brain)
+    local s = {
+        i = i,
+        nick = brain.Nickname,
+        human = (brain.BrainType == 'Human'),
+        dead = brain:IsDefeated() and true or false,
+    }
+    if s.dead then return s end
+    s.allies = {}
+    for j, other in ipairs(ArmyBrains) do
+        if j ~= i and not ArmyIsCivilian(j) and IsAlly(i, j) then
+            table.insert(s.allies, j)
+        end
+    end
+    -- GetEconomyIncome rend un revenu par tick : x10 pour l'avoir par seconde
+    s.m_in = Round(brain:GetEconomyIncome('MASS') * 10)
+    s.e_in = Round(brain:GetEconomyIncome('ENERGY') * 10)
+    s.m_st = Round(brain:GetEconomyStored('MASS'))
+    s.e_st = Round(brain:GetEconomyStored('ENERGY'))
+    s.m_use = Round(brain:GetEconomyRequested('MASS') * 10)
+    s.e_use = Round(brain:GetEconomyRequested('ENERGY') * 10)
+    s.m_pct = Round(brain:GetEconomyStoredRatio('MASS') * 100)
+    s.e_pct = Round(brain:GetEconomyStoredRatio('ENERGY') * 100)
+    local x, z = StartPos(brain)
+    if x then s.home = ZoneOf(x, z) end
+    s.land = CountUnits(brain, categories.LAND * categories.MOBILE - categories.ENGINEER)
+    s.air = CountUnits(brain, categories.AIR * categories.MOBILE)
+    s.naval = CountUnits(brain, categories.NAVAL * categories.MOBILE)
+    s.eng = CountUnits(brain, categories.ENGINEER)
+    s.struct = CountUnits(brain, categories.STRUCTURE)
+    s.exp = CountUnits(brain, categories.EXPERIMENTAL)
+    return s
+end
+
+--- L'IA i est-elle alliee d'un humain (c'est elle que les joueurs interrogent) ?
+local function TalksToHumans(i, brain)
+    if brain.BrainType == 'Human' or ArmyIsCivilian(i) or brain:IsDefeated() then return false end
+    for j, other in ipairs(ArmyBrains) do
+        if j ~= i and other.BrainType == 'Human' and IsAlly(i, j) then return true end
+    end
+    return false
+end
+
+function EmitState()
+    local armies = {}
+    local intel = {}
+    for i, brain in ipairs(ArmyBrains) do
+        if not ArmyIsCivilian(i) then
+            table.insert(armies, ArmySummary(i, brain))
+            if TalksToHumans(i, brain) then
+                local ok, res = pcall(TeamIntel, i, brain)
+                if ok then
+                    table.insert(intel, res)
+                else
+                    Json.Emit('err', { where = 'intel', msg = tostring(res) })
+                end
+            end
+        end
+    end
+    Json.Emit('state', { tick = GetGameTick(), armies = armies, intel = intel })
+end
+
+local LeverTick  -- defini plus bas, avec les leviers
+
+local function StateThread()
+    WaitSeconds(2)
+    Json.Emit('sim_hello', { proto = PROTOCOL, tick = GetGameTick() })
+    while true do
+        local ok, err = pcall(EmitState)
+        if not ok then Json.Emit('err', { where = 'state', msg = tostring(err) }) end
+        local ok2, err2 = pcall(LeverTick)
+        if not ok2 then Json.Emit('err', { where = 'levers', msg = tostring(err2) }) end
+        WaitSeconds(STATE_PERIOD)
+    end
+end
+
+function Start()
+    ForkThread(StateThread)
+end
+
+--- Retrouve une armee d'IA vivante par index ou par pseudo.
+local function FindAIBrain(ref)
+    for i, brain in ipairs(ArmyBrains) do
+        if (i == ref or brain.Nickname == ref) and brain.BrainType ~= 'Human'
+            and not ArmyIsCivilian(i) and not brain:IsDefeated() then
+            return brain
+        end
+    end
+    return nil
+end
+
+local Actions = {}
+
+-- L'IA parle dans le chat. Affiche chez chaque joueur concerne via Sync.AIChat.
+Actions.say = function(a)
+    local brain = FindAIBrain(a.army)
+    if not brain then return 'armee inconnue' end
+    if type(a.text) ~= 'string' or a.text == '' then return 'texte vide' end
+    local text = a.text
+    if string.len(text) > MAX_TEXT then text = string.sub(text, 1, MAX_TEXT) end
+    local group = 'allies'
+    if a.group == 'all' then group = 'all' end
+    import('/lua/SimSyncUtils.lua').SyncAIChat({ group = group, text = text, sender = brain.Nickname })
+    return nil
+end
+
+-- Mesure du temps aller-retour : le pont compare le tick de reception au sien.
+Actions.ping = function(a)
+    Json.Emit('pong', { tick = GetGameTick(), id = a.id })
+    return nil
+end
+
+-- Demande un resume d'etat immediat.
+Actions.state = function(a)
+    EmitState()
+    return nil
+end
+
+
+--------------------------------------------------------------------------------
+-- Leviers (etape 3) : l'IA agit sur elle-meme, via ce que DarkLegacyAI sait deja
+-- faire pour obeir a ses allies humains. Chaque action arrive par SimCallback :
+-- identique chez tous les joueurs et dans le replay.
+--------------------------------------------------------------------------------
+local DLAI = '/mods/DarkLegacyAI/lua/AI/'
+local ORDER_COOLDOWN = 30     -- s entre deux ordres de combat d'une meme IA
+local GIVE_COOLDOWN = 45      -- s entre deux dons d'une IA au meme joueur (par ressource)
+local MAX_MINUTES = 10        -- duree max d'une orientation de production ou d'une posture
+
+local LastOrder = {}          -- army -> secondes de jeu du dernier ordre
+local LastGift = {}           -- 'ia:joueur:res' -> secondes de jeu
+local Focus = {}              -- army -> { orig = {flag -> valeur}, untilTick, name }
+local Posture = {}            -- army -> { phase, untilTick }
+
+local FOCUS_FLAGS = {
+    land = 'M28PersLand', air = 'M28PersAir', navy = 'M28PersNavy',
+    tech = 'M28PersHighTech', rush = 'M28PesLowTech', defence = 'M28PersDef',
+}
+local ALL_FLAGS = { 'M28PersLand', 'M28PersAir', 'M28PersNavy', 'M28PersHighTech', 'M28PesLowTech', 'M28PersDef' }
+
+local function TryImport(path)
+    local ok, m = pcall(import, path)
+    if ok then return m end
+    return nil
+end
+
+local function Lever(a, ok, why)
+    Json.Emit('lever', { army = a.army, type = a.type, arg = a.kind or a.focus or a.phase or a.res,
+        target = a.zone or a.to, ok = ok and true or false, why = why or '', tick = GetGameTick() })
+    if ok then return nil end
+    return why
+end
+
+local function ZoneCenter(zn)
+    local w, h = MapSize()
+    for r = 1, 3 do
+        for c = 1, 3 do
+            if ZONE_NAMES[r][c] == zn then
+                return (c - 0.5) * w / 3, (r - 0.5) * h / 3
+            end
+        end
+    end
+    return nil, nil
+end
+
+local function ArmyIndexOf(brain)
+    for i, b in ipairs(ArmyBrains) do
+        if b == brain then return i end
+    end
+    return nil
+end
+
+--------------------------------------------------------------------------------
+-- Signaux et marqueurs sur la carte, au nom de l'IA : visibles par ses allies
+-- seulement, comme les signaux d'un joueur. Les humains voient ou l'IA agit et de
+-- quelle zone elle parle sans lire le chat.
+--------------------------------------------------------------------------------
+local PING_GAP = 4            -- s mini entre deux signaux d'une meme IA (M28 se plaint des rafales)
+local MARK_SECONDS = 30       -- duree d'un marqueur texte
+local MARK_MAX = 40           -- caracteres d'un marqueur
+local LastPing = {}           -- army -> secondes de jeu du dernier signal
+local LastMark = {}           -- 'army:zone' -> secondes de jeu
+
+-- Donnees d'un marqueur texte, comme M28Chat.SendMessagePing (DLAI v29).
+local MARKER = { Type = 'Marker', Lifetime = 5, Ring = '/game/marker/ring_yellow02-blur.dds',
+    ArrowColor = 'yellow', Sound = 'UI_Main_IG_Click', Marker = true, Color = 'fffafa00' }
+
+local function SpawnPing(i, kind, x, z, name, seconds)
+    local pos = { x, GetSurfaceHeight(x, z), z }
+    local now = GetGameTimeSeconds()
+    if kind ~= 'marker' then
+        -- signal Alerte / Deplacement / Attaque : fonction d'IA standard de FAF
+        if now - (LastPing[i] or -1000) < PING_GAP then return false end
+        local Sorian = TryImport('/lua/AI/sorianutilities.lua')
+        if not Sorian or not Sorian.AISendPing then return false end
+        local ok = pcall(Sorian.AISendPing, pos, kind, i)
+        if ok then LastPing[i] = now end
+        return ok
+    end
+    local SimPing = TryImport('/lua/SimPing.lua')
+    if not SimPing or not SimPing.SpawnPing then return false end
+    -- jamais « engi » ni « smd » dans un marqueur : M28 les lit comme des demandes
+    local text = string.gsub(name or '', '[Ee][Nn][Gg][Ii]', 'ing')
+    text = string.gsub(text, '[Ss][Mm][Dd]', 'anti-nuke')
+    local data = { Owner = i - 1, Location = pos, Name = string.sub(text, 1, MARK_MAX) }
+    for k, v in pairs(MARKER) do data[k] = v end
+    if not pcall(SimPing.SpawnPing, data) then return false end
+    if SimPing.GetPingID and SimPing.UpdateMarker then
+        local okId, id = pcall(SimPing.GetPingID, data.Owner)
+        if okId and id then
+            ForkThread(function()
+                WaitSeconds(seconds or MARK_SECONDS)
+                pcall(SimPing.UpdateMarker, { Action = 'delete', Owner = data.Owner, ID = id - 1 })
+            end)
+        end
+    end
+    return true
+end
+
+local function ZonePoint(i, zn)
+    local c = Centroid[i] and Centroid[i][zn]
+    if c then return c[1], c[2] end
+    return ZoneCenter(zn)
+end
+
+-- Frapper / tenir / defendre une zone (ou la base d'un allie) : DLAIAttack.PingOrder,
+-- la fonction qui execute les signaux Attaque / Deplacement / Alerte des joueurs.
+Actions.order = function(a)
+    local brain = FindAIBrain(a.army)
+    if not brain then return Lever(a, false, 'armee inconnue') end
+    local kind = a.kind
+    if kind ~= 'strike' and kind ~= 'hold' and kind ~= 'defend' then return Lever(a, false, 'ordre inconnu') end
+    local now = GetGameTimeSeconds()
+    local i = ArmyIndexOf(brain)
+    if now - (LastOrder[i] or -1000) < ORDER_COOLDOWN then
+        return Lever(a, false, 'délai : un ordre toutes les ' .. ORDER_COOLDOWN .. ' s')
+    end
+    local x, z
+    local base = tonumber(a.base)
+    if base and ArmyBrains[base] and (base == i or IsAlly(i, base)) then
+        x, z = StartPos(ArmyBrains[base])
+    elseif type(a.zone) == 'string' then
+        local c = kind == 'strike' and Centroid[i] and Centroid[i][a.zone]
+        if c then x, z = c[1], c[2] else x, z = ZoneCenter(a.zone) end
+    end
+    if not x then return Lever(a, false, 'cible inconnue') end
+    local Attack = TryImport(DLAI .. 'DLAIAttack.lua')
+    if not Attack or not Attack.PingOrder then return Lever(a, false, 'DarkLegacyAI absent') end
+    local pos = { x, GetSurfaceHeight(x, z), z }
+    local ok, sent = pcall(Attack.PingOrder, brain, pos, kind)
+    if not ok then return Lever(a, false, tostring(sent)) end
+    if not sent then return Lever(a, false, 'aucune force disponible') end
+    LastOrder[i] = now
+    local signal = { strike = 'attack', hold = 'move', defend = 'alert' }
+    SpawnPing(i, signal[kind], x, z)
+    return Lever(a, true)
+end
+
+-- Don de masse ou d'energie a un joueur humain allie (meme transfert que DarkLegacyAI).
+Actions.give = function(a)
+    local brain = FindAIBrain(a.army)
+    if not brain then return Lever(a, false, 'armee inconnue') end
+    local i = ArmyIndexOf(brain)
+    local to = tonumber(a.to)
+    local player = to and ArmyBrains[to]
+    if not player or player.BrainType ~= 'Human' or not IsAlly(i, to) or player:IsDefeated() then
+        return Lever(a, false, 'joueur inconnu ou non allié')
+    end
+    local key, stat = 'MASS', 'Economy_MaxStorage_Mass'
+    if a.res == 'energy' then key, stat = 'ENERGY', 'Economy_MaxStorage_Energy'
+    elseif a.res ~= 'mass' then return Lever(a, false, 'ressource inconnue') end
+    local now = GetGameTimeSeconds()
+    local k = i .. ':' .. to .. ':' .. key
+    if now - (LastGift[k] or -1000) < GIVE_COOLDOWN then
+        return Lever(a, false, 'délai : un don toutes les ' .. GIVE_COOLDOWN .. ' s')
+    end
+    local stored = brain:GetEconomyStored(key) or 0
+    local free = 0
+    pcall(function() free = (player:GetArmyStat(stat, 0).Value or 0) - (player:GetEconomyStored(key) or 0) end)
+    local amount = math.floor(math.min(tonumber(a.amount) or stored * 0.3, stored * 0.5, math.max(free, 0)))
+    if amount < 1 then
+        if free <= 0 then return Lever(a, false, 'stock du joueur plein') end
+        return Lever(a, false, 'rien à donner')
+    end
+    local taken = brain:TakeResource(key, amount) or 0
+    if taken < 1 then return Lever(a, false, 'rien à donner') end
+    player:GiveResource(key, taken)
+    LastGift[k] = now
+    pcall(function()
+        if key == 'MASS' then
+            brain:SendChatToAllies("<LOC chat_resources_received_mass>%s sent %s %d mass.",
+                { brain.Nickname, player.Nickname, math.floor(taken) }, nil, 'ReceiveResources')
+        else
+            brain:SendChatToAllies("<LOC chat_resources_received_energy>%s sent %s %d energy.",
+                { brain.Nickname, player.Nickname, math.floor(taken) }, nil, 'ReceiveResources')
+        end
+    end)
+    return Lever(a, true, tostring(math.floor(taken)))
+end
+
+-- Marqueur texte sur une zone dont l'IA parle (ou sur sa base pour un changement
+-- de production / posture). Un marqueur par zone et par IA toutes les 30 s.
+Actions.mark = function(a)
+    local brain = FindAIBrain(a.army)
+    if not brain then return Lever(a, false, 'armee inconnue') end
+    local i = ArmyIndexOf(brain)
+    local x, z
+    local key
+    local base = tonumber(a.base)
+    if base and ArmyBrains[base] then
+        x, z = StartPos(ArmyBrains[base])
+        key = i .. ':b' .. base
+    elseif type(a.zone) == 'string' then
+        x, z = ZonePoint(i, a.zone)
+        key = i .. ':' .. a.zone
+    end
+    if not x then return 'cible inconnue' end
+    local now = GetGameTimeSeconds()
+    if now - (LastMark[key] or -1000) < MARK_SECONDS then return nil end
+    if a.signal == 'alert' or a.signal == 'attack' or a.signal == 'move' then
+        SpawnPing(i, a.signal, x, z)
+    end
+    if SpawnPing(i, 'marker', x, z, a.text, MARK_SECONDS) then LastMark[key] = now end
+    return nil
+end
+
+local function RestoreFocus(i)
+    local f = Focus[i]
+    local brain = ArmyBrains[i]
+    if not f then return end
+    if brain then
+        for _, flag in ipairs(ALL_FLAGS) do brain[flag] = f.orig[flag] end
+    end
+    Focus[i] = nil
+    Json.Emit('lever', { army = i, type = 'focus', arg = 'normal', ok = true, why = 'fin', tick = GetGameTick() })
+end
+
+-- Orientation de la production : drapeaux de personnalite de M28, relus en continu
+-- par ses usines et ingenieurs. Valeurs d'origine retablies a l'expiration.
+Actions.focus = function(a)
+    local brain = FindAIBrain(a.army)
+    if not brain or not brain.M28AI then return Lever(a, false, 'pas une IA M28') end
+    local i = ArmyIndexOf(brain)
+    if a.focus == 'none' then
+        RestoreFocus(i)
+        return Lever(a, true)
+    end
+    local flag = FOCUS_FLAGS[a.focus or '']
+    if not flag then return Lever(a, false, 'orientation inconnue') end
+    local minutes = math.max(1, math.min(MAX_MINUTES, tonumber(a.minutes) or 5))
+    if not Focus[i] then
+        local orig = {}
+        for _, f in ipairs(ALL_FLAGS) do orig[f] = brain[f] end
+        Focus[i] = { orig = orig }
+    end
+    for _, f in ipairs(ALL_FLAGS) do brain[f] = nil end
+    brain[flag] = true
+    Focus[i].untilTick = GetGameTick() + minutes * 600
+    Focus[i].name = a.focus
+    local bx, bz = StartPos(brain)
+    if bx then SpawnPing(i, 'marker', bx, bz, 'Prod ' .. a.focus .. ' ' .. minutes .. ' min', 20) end
+    return Lever(a, true, minutes .. ' min')
+end
+
+-- Posture : phase adaptative de DarkLegacyAI (RUSH, TECH, TURTLE, COUNTER), tenue
+-- pendant la duree demandee (hook WAFL_SetPhase sur DLAIBrain.lua).
+Actions.posture = function(a)
+    local brain = FindAIBrain(a.army)
+    if not brain then return Lever(a, false, 'armee inconnue') end
+    local B = TryImport(DLAI .. 'DLAIBrain.lua')
+    if not B or not B.WAFL_SetPhase then return Lever(a, false, 'DarkLegacyAI absent') end
+    local minutes = math.max(1, math.min(MAX_MINUTES, tonumber(a.minutes) or 5))
+    local ok, done, why = pcall(B.WAFL_SetPhase, brain, a.phase, minutes * 60)
+    if not ok then return Lever(a, false, tostring(done)) end
+    if not done then return Lever(a, false, why or 'refusé') end
+    Posture[ArmyIndexOf(brain)] = { phase = a.phase, untilTick = GetGameTick() + minutes * 600 }
+    local bx, bz = StartPos(brain)
+    if bx then SpawnPing(ArmyIndexOf(brain), 'marker', bx, bz, 'Posture ' .. a.phase .. ' ' .. minutes .. ' min', 20) end
+    return Lever(a, true, minutes .. ' min')
+end
+
+--- Etat des leviers d'une IA, pour que le modele sache ce qui est possible et en cours.
+function LeverState(i)
+    local now = GetGameTick()
+    local st = {}
+    local cd = ORDER_COOLDOWN - (GetGameTimeSeconds() - (LastOrder[i] or -1000))
+    if cd > 0 then st.order_cd = math.ceil(cd) end
+    local f = Focus[i]
+    if f and f.untilTick > now then st.focus = f.name; st.focus_s = math.ceil((f.untilTick - now) / 10) end
+    local p = Posture[i]
+    if p and p.untilTick > now then st.phase = p.phase; st.phase_s = math.ceil((p.untilTick - now) / 10) end
+    return st
+end
+
+LeverTick = function()
+    local now = GetGameTick()
+    for i = 1, table.getn(ArmyBrains) do
+        local f = Focus[i]
+        if f and (now >= f.untilTick or ArmyBrains[i]:IsDefeated()) then RestoreFocus(i) end
+    end
+end
+
+--- Point d'entree du SimCallback 'WAFL_LLM'. data = { seq = n, actions = {...} }
+function OnCallback(data)
+    if type(data) ~= 'table' then return end
+    local source = GetCurrentCommandSource()
+    if MasterSource == nil then
+        MasterSource = source
+        Json.Emit('master', { source = source, tick = GetGameTick() })
+    elseif source ~= MasterSource then
+        -- un second pont tourne chez un autre joueur : on l'ignore
+        Json.Emit('ignored', { source = source, seq = data.seq })
+        return
+    end
+    local seq = tonumber(data.seq) or 0
+    if seq <= LastSeq then
+        Json.Emit('dup', { seq = seq })
+        return
+    end
+    LastSeq = seq
+    local errors = {}
+    if type(data.actions) == 'table' then
+        for n, a in ipairs(data.actions) do
+            local fn = type(a) == 'table' and Actions[a.type]
+            if fn then
+                local ok, res = pcall(fn, a)
+                if not ok then res = tostring(res) end
+                if res then table.insert(errors, { n = n, err = res }) end
+            else
+                table.insert(errors, { n = n, err = 'action inconnue' })
+            end
+        end
+    end
+    Json.Emit('ack', { seq = seq, tick = GetGameTick(), errors = errors })
+end

@@ -74,7 +74,11 @@ pub fn spawn(dir: PathBuf, from_start: bool, tx: Sender<LogEvent>) {
             if let Some(f) = file.as_mut() {
                 let len = f.metadata().map(|m| m.len()).unwrap_or(pos);
                 if len < pos {
-                    pos = 0; // fichier tronqué : on reprend au début
+                    // Fichier réécrit (le client FAF peut recopier le log en fin de partie) :
+                    // on ne relit surtout pas les anciens événements, qui relanceraient des
+                    // appels au LLM et des leviers. On repart de la fin.
+                    eprintln!("[pont] le log de la partie a été réécrit : anciens événements ignorés");
+                    pos = len;
                     partial.clear();
                 }
                 if len > pos && f.seek(SeekFrom::Start(pos)).is_ok() {
