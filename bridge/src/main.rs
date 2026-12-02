@@ -1,4 +1,4 @@
-//! wafl-llm-bridge : pont entre une partie FAF (mod [WAFL] LLM Bridge) et un LLM.
+//! wafl-llm-bridge : pont entre une partie FAF (mod [WAFL] LLM Commander) et un LLM.
 //!
 //! Jeu -> pont : le mod écrit des lignes `WAFLLLM {json}` dans le log de la partie.
 //! Pont -> jeu : le pont dépose des lots `inbox/bNNNNNN.lua` que le jeu lit et
@@ -8,10 +8,12 @@
 
 mod follow;
 mod inbox;
+mod levers;
 mod llm;
 
 use follow::LogEvent;
 use inbox::{Action, Inbox};
+use levers::Scope;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
@@ -23,6 +25,8 @@ const MAX_ACTIONS: usize = 16;
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
 const ACK_TIMEOUT: Duration = Duration::from_secs(5);
 const HISTORY: usize = 12;
+/// Phrases dites au plus par réponse du LLM : le chat doit rester lisible.
+const MAX_SENTENCES: usize = 2;
 
 #[derive(PartialEq, Clone, Copy)]
 enum Mode {
@@ -39,6 +43,27 @@ struct Config {
     all_chat: bool,
     from_start: bool,
     limits: Limits,
+    alerts: Alerts,
+}
+
+/// Alertes automatiques : l'IA prévient (et peut défendre) quand une menace grossit près d'une base.
+struct Alerts {
+    on: bool,
+    /// unités mobiles ennemies près d'une base à partir desquelles on alerte
+    min_units: i64,
+    /// délai minimal entre deux alertes pour la même base
+    cooldown: Duration,
+    /// intervalle des points stratégiques autonomes (production, posture) ; None = jamais
+    review: Option<Duration>,
+}
+
+/// Une question au LLM : qui l'a posée, et quels leviers sont permis.
+#[derive(Clone)]
+struct Ask {
+    from: String,
+    question: String,
+    requester: Option<i64>,
+    scope: Scope,
 }
 
 /// Garde-fous de coût, valables pour toute la durée du pont (toutes parties confondues).
@@ -100,6 +125,11 @@ Garde-fous de coût (pour toute la durée du pont) :
   --all-chat             répondre à tous les messages des alliés humains
                          (sinon seulement à « ia ... », « !ia ... » ou au pseudo de l'IA)
   --from-start           relire le log en cours depuis le début
+  --no-alerts            pas d'alerte automatique des IA alliées (menace près d'une base)
+  --alert-min N          unités ennemies près d'une base pour déclencher l'alerte (défaut : 8)
+  --alert-cooldown S     délai entre deux alertes pour une même base (défaut : 120)
+  --review MINUTES       point stratégique autonome de chaque IA alliée : elle peut changer
+                         sa production et sa posture d'elle-même (défaut : 3 ; 0 = jamais)
 Exemples :
   wafl-llm-bridge --mode llm --base-url http://localhost:11434/v1 --model qwen3:8b
   wafl-llm-bridge --mode llm --provider anthropic";
@@ -120,6 +150,7 @@ fn parse_args() -> Result<Config, String> {
         mods: default_mods(),
         all_chat: false,
         limits: Limits { cooldown: Duration::from_secs(5), ..Default::default() },
+        alerts: Alerts { on: true, min_units: 8, cooldown: Duration::from_secs(120), review: Some(Duration::from_secs(180)) },
         from_start: false,
     };
     let mut kind = llm::Kind::OpenAi;
@@ -169,6 +200,13 @@ fn parse_args() -> Result<Config, String> {
             "--mods" => c.mods = PathBuf::from(val()?),
             "--all-chat" => c.all_chat = true,
             "--from-start" => c.from_start = true,
+            "--no-alerts" => c.alerts.on = false,
+            "--review" => {
+                let m = num(&val()?, "--review")?;
+                c.alerts.review = if m <= 0.0 { None } else { Some(Duration::from_secs_f64(m * 60.0)) };
+            }
+            "--alert-min" => c.alerts.min_units = num(&val()?, "--alert-min")? as i64,
+            "--alert-cooldown" => c.alerts.cooldown = Duration::from_secs_f64(num(&val()?, "--alert-cooldown")?),
             "-h" | "--help" => return Err(USAGE.into()),
             _ => return Err(format!("option inconnue : {a}\n\n{USAGE}")),
         }
@@ -225,7 +263,22 @@ struct Bridge {
     pings: HashMap<String, Instant>,
     ping_counter: u64,
     /// appels LLM en cours, par IA ; le message suivant attend son tour
-    busy: HashMap<i64, Option<(String, String)>>,
+    busy: HashMap<i64, Option<Ask>>,
+    /// requête en cours, par IA (pour savoir à qui profite un levier et lesquels sont permis)
+    current: HashMap<i64, Ask>,
+    /// dernière alerte automatique, par (IA, base menacée)
+    alert_at: HashMap<(i64, i64), Instant>,
+    /// dernier point stratégique autonome, par IA
+    review_at: HashMap<i64, Instant>,
+    /// partie jouée en direct chez nous (signal ui_hello ou poll de l'UI) : sinon replay ou
+    /// observateur, et le pont ne fait rien (aucun appel au LLM)
+    live: bool,
+    /// phrases d'un point stratégique, dites seulement s'il décide un changement
+    review_text: HashMap<i64, Vec<String>>,
+    /// un levier a été accepté pendant la requête en cours
+    acted: HashSet<i64>,
+    /// phrases déjà dites pour la requête en cours (au-delà de MAX_SENTENCES, on se tait)
+    said: HashMap<i64, usize>,
     /// IA qui ont déjà dit au moins une phrase pour la requête en cours
     spoke: HashSet<i64>,
     /// dépense cumulée ($), requêtes envoyées, coût inconnu signalé
@@ -331,6 +384,12 @@ impl Bridge {
         println!("\n[pont] === partie : {} ===", path.display());
         self.armies.clear();
         self.intel.clear();
+        self.live = false;
+        self.review_text.clear();
+        self.acted.clear();
+        self.current.clear();
+        self.alert_at.clear();
+        self.review_at.clear();
         self.history.clear();
         self.pending.clear();
         self.in_flight = None;
@@ -351,12 +410,14 @@ impl Bridge {
                 if v["observer"] == true {
                     println!("[pont] tu es observateur : le pont ne peut pas envoyer d'ordres");
                 } else {
+                    self.live = true;
                     self.next_seq = v["next"].as_u64();
                     println!("[pont] jeu prêt (UI), prochain lot attendu : {:?}", self.next_seq);
                 }
             }
             "sim_hello" => println!("[pont] jeu prêt (sim)"),
             "poll" => {
+                self.live = true;
                 if self.next_seq.is_none() {
                     self.next_seq = v["next"].as_u64();
                     println!("[pont] reprise en cours de partie, prochain lot : {:?}", self.next_seq);
@@ -377,6 +438,7 @@ impl Bridge {
                 self.game_tick = v["tick"].as_i64().unwrap_or(0);
                 if let Some(i) = v["intel"].as_array() {
                     self.intel = i.clone();
+                    self.check_alerts();
                 }
                 if let Some(a) = v["armies"].as_array() {
                     let first = self.armies.is_empty();
@@ -444,20 +506,61 @@ impl Bridge {
             "ignored" => eprintln!("[pont] ⚠ un autre joueur fait tourner un pont : ses ordres sont ignorés"),
             "err" => eprintln!("[pont] erreur dans le jeu ({}) : {}", v["where"], v["msg"]),
             "chat" => self.on_chat(v, at),
+            "lever" => self.on_lever(v),
             _ => {}
+        }
+    }
+
+    /// Résultat d'un levier appliqué (ou refusé) par le sim.
+    fn on_lever(&mut self, v: Value) {
+        let army = v["army"].as_i64().unwrap_or(-1);
+        let nick = self.nick(army);
+        let what = format!(
+            "{} {}{}",
+            v["type"].as_str().unwrap_or("?"),
+            v["arg"].as_str().unwrap_or(""),
+            v["target"].as_str().map(|t| format!(" {t}")).unwrap_or_default()
+        );
+        let why = v["why"].as_str().unwrap_or("");
+        if v["ok"] == true {
+            println!("[levier] ✓ {nick} : {what} appliqué{}", if why.is_empty() { String::new() } else { format!(" ({why})") });
+            self.history.push_back(format!("(levier de {nick} appliqué : {what})"));
+        } else {
+            eprintln!("[levier] ✗ {nick} : {what} refusé par le jeu : {why}");
+            self.history.push_back(format!("(levier de {nick} refusé par le jeu : {what}, {why})"));
+            self.say(army, format!("(impossible pour l'instant : {why})"), None);
+        }
+        while self.history.len() > HISTORY {
+            self.history.pop_front();
         }
     }
 
     fn on_chat(&mut self, v: Value, at: Instant) {
         let from = v["from"].as_str().unwrap_or("?").to_string();
         let text = v["text"].as_str().unwrap_or("").trim().to_string();
-        let ai = v["ai"] == true;
+        let mut ai = v["ai"] == true;
+        let mut text = text;
+        if text.starts_with("<LOC") {
+            // ligne du moteur (don de ressources…) relayée telle quelle : ce n'est pas un joueur
+            ai = true;
+            text = if text.contains("mass") {
+                "(a envoyé de la masse)".to_string()
+            } else if text.contains("energy") {
+                "(a envoyé de l'énergie)".to_string()
+            } else {
+                "(message du jeu)".to_string()
+            };
+        }
         println!("[chat] {from}{} : {text}", if ai { " (IA)" } else { "" });
         self.history.push_back(format!("{from} : {text}"));
         while self.history.len() > HISTORY {
             self.history.pop_front();
         }
         if ai || text.is_empty() {
+            return;
+        }
+        if !self.live {
+            println!("[pont] (replay ou observateur : message ignoré)");
             return;
         }
         let Some(army) = self.ai_for(&from) else {
@@ -505,7 +608,8 @@ impl Bridge {
                     }
                 }
                 self.last_ask.insert(from.clone(), Instant::now());
-                self.ask_llm(army, from, question)
+                let requester = self.army(|a| a["nick"].as_str() == Some(from.as_str())).and_then(|a| a["i"].as_i64());
+                self.ask_llm(army, Ask { from, question, requester, scope: Scope::Request })
             }
         }
     }
@@ -591,7 +695,27 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
             }
         }
         s.push_str(&self.describe_intel(me, &allies));
+        s.push_str(&self.describe_levers(me));
         s
+    }
+
+    /// Ce que l'IA a en cours et peut faire tout de suite (délais des leviers).
+    fn describe_levers(&self, me: i64) -> String {
+        let Some(lv) = self.intel.iter().find(|t| t["army"] == me).map(|t| &t["levers"]) else {
+            return String::new();
+        };
+        let mut parts = Vec::new();
+        match lv["order_cd"].as_i64() {
+            Some(cd) => parts.push(format!("prochain ordre de combat possible dans {cd} s")),
+            None => parts.push("ordre de combat possible maintenant".to_string()),
+        }
+        if let Some(f) = lv["focus"].as_str() {
+            parts.push(format!("production orientée « {f} » encore {} s", ival(lv, "focus_s")));
+        }
+        if let Some(p) = lv["phase"].as_str() {
+            parts.push(format!("posture {p} encore {} s", ival(lv, "phase_s")));
+        }
+        format!("Tes leviers : {}.\n", parts.join(" ; "))
     }
 
     /// Relevé de renseignement de notre équipe (fourni par une IA de l'équipe).
@@ -614,8 +738,9 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
                 .to_string()
         };
         let mut s = String::from(
-            "Ennemis repérés par notre équipe (vue, radar, sonar), carte en 3x3 (NO, N, NE, O, C, E, SO, S, SE). \
-Évolution = unités mobiles en plus ou en moins depuis le relevé précédent (5 s avant) :\n",
+            "Ennemis repérés par notre équipe (vue, radar, sonar), carte en 3x3 (NO, N, NE, O, C, E, SO, S, SE) : \
+unités mobiles vues depuis moins de 30 s (à leur dernière position connue) et bâtiments connus. \
+Évolution = unités mobiles en plus ou en moins sur les 15 dernières secondes :\n",
         );
         let zones = intel["zones"].as_array().cloned().unwrap_or_default();
         if zones.is_empty() {
@@ -678,29 +803,47 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
         }
     }
 
-    fn ask_llm(&mut self, army: i64, from: String, question: String) {
+    fn ask_llm(&mut self, army: i64, ask: Ask) {
         if let Some(slot) = self.busy.get_mut(&army) {
-            // l'IA réfléchit déjà : on garde seulement la dernière question
-            *slot = Some((from, question));
+            // l'IA réfléchit déjà : on garde seulement la dernière question (une alerte ne remplace pas un joueur)
+            if ask.scope == Scope::Request || slot.is_none() {
+                *slot = Some(ask);
+            }
             return;
         }
         if let Some(why) = self.over_limit() {
             println!("[llm] {why} : le LLM n'est plus consulté");
-            self.say(army, "(j'ai épuisé mon budget de réflexion pour cette session)", None);
+            if ask.scope == Scope::Request {
+                self.say(army, "(j'ai épuisé mon budget de réflexion pour cette session)", None);
+            }
             return;
         }
         self.busy.insert(army, None);
         self.requests += 1;
         let nick = self.nick(army);
         let history: Vec<String> = self.history.iter().cloned().collect();
+        let message = match ask.scope {
+            Scope::Request => format!("Message de {} : {}", ask.from, ask.question),
+            Scope::Alert | Scope::Review => ask.question.clone(),
+        };
         let user_content = format!(
-            "Tu es {nick}.\n{}\nDerniers messages du chat :\n{}\n\nMessage de {from} : {question}",
+            "Tu es {nick}.\n{}\nDerniers messages du chat :\n{}\n\n{}\n\n{message}",
             self.describe_state(army),
-            history.join("\n")
+            history.join("\n"),
+            levers::help(ask.scope)
         );
         let Some(provider) = self.cfg.llm.clone() else { return };
         let tx = self.tx.clone();
-        println!("[llm] {nick} réfléchit…");
+        println!(
+            "[llm] {nick} réfléchit…{}",
+            match ask.scope {
+                Scope::Alert => " (alerte automatique)",
+                Scope::Review => " (point stratégique)",
+                Scope::Request => "",
+            }
+        );
+        self.current.insert(army, ask);
+        self.said.remove(&army);
         thread::spawn(move || {
             llm::stream(&provider, llm::SYSTEM_PROMPT, &user_content, |chunk| {
                 let _ = tx.send(Ev::Llm { army, chunk });
@@ -708,13 +851,172 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
         });
     }
 
+    /// Phrase du modèle : balises de leviers retirées et exécutées, le reste dit dans le chat.
+    fn on_sentence(&mut self, army: i64, s: String) {
+        let (text, tags) = levers::extract(&s);
+        let nick = self.nick(army);
+        let quiet = text.trim_matches(|c: char| !c.is_alphanumeric()).eq_ignore_ascii_case("ras");
+        let review = self.current.get(&army).is_some_and(|a| a.scope == Scope::Review);
+        if quiet {
+            println!("[llm] {nick} : RAS");
+        } else if review && !text.is_empty() {
+            // point stratégique : on ne parle que s'il change quelque chose (voir fin de flux)
+            println!("[llm] {nick} (point stratégique, en attente) : {text}");
+            self.review_text.entry(army).or_default().push(text);
+        } else if !text.is_empty() && *self.said.get(&army).unwrap_or(&0) >= MAX_SENTENCES {
+            println!("[llm] {nick} (coupé, réponse trop longue) : {text}");
+        } else if !text.is_empty() {
+            *self.said.entry(army).or_default() += 1;
+            self.mark_zones(army, &text);
+            println!("[llm] {nick} : {text}");
+            self.spoke.insert(army);
+            self.say(army, text, None);
+        }
+        let (requester, scope) = self
+            .current
+            .get(&army)
+            .map(|a| (a.requester, a.scope))
+            .unwrap_or((None, Scope::Request));
+        for tag in tags {
+            match levers::parse(&tag, army, requester, scope) {
+                Ok(t) => {
+                    if let Some(why) = self.already_active(army, &t.action) {
+                        println!("[levier] {nick} → {} : ignoré ({why})", t.label);
+                        continue;
+                    }
+                    println!("[levier] {nick} → {}", t.label);
+                    self.acted.insert(army);
+                    self.queue(t.action, None);
+                }
+                Err(e) => {
+                    eprintln!("[levier] {nick} : balise [[{tag}]] refusée : {e}");
+                    self.history.push_back(format!("(levier de {nick} refusé par le pont : {e})"));
+                }
+            }
+        }
+    }
+
+    /// Marqueur texte sur chaque zone citée (« zone N ») : ce qu'on y sait de l'ennemi.
+    fn mark_zones(&mut self, army: i64, text: &str) {
+        let zones = levers::zones_in(text);
+        let team_zones: Vec<Value> = self
+            .intel
+            .iter()
+            .find(|t| t["army"] == army)
+            .and_then(|t| t["zones"].as_array().cloned())
+            .unwrap_or_default();
+        for z in zones.into_iter().take(2) {
+            let label = match team_zones.iter().find(|t| t["z"] == z) {
+                Some(t) => {
+                    let mut parts = Vec::new();
+                    for (k, l) in [("land", "terre"), ("air", "air"), ("naval", "mer"), ("exp", "exp"), ("struct", "bât")] {
+                        let n = ival(t, k);
+                        if n > 0 {
+                            parts.push(format!("{n} {l}"));
+                        }
+                    }
+                    let d = ival(t, "d");
+                    let tr = if d > 0 { format!(" (+{d})") } else if d < 0 { format!(" ({d})") } else { String::new() };
+                    if parts.is_empty() { format!("{z} : rien de vu") } else { format!("{z} : {}{tr}", parts.join(" ")) }
+                }
+                None => format!("{z} : rien de vu"),
+            };
+            self.queue(Action::Lever { army, kind: "mark", fields: vec![("zone", z.to_string()), ("text", label)] }, None);
+        }
+    }
+
+    /// Une orientation de production ou une posture identique est déjà en cours (plus d'1 min) :
+    /// le point stratégique ne la renouvelle pas sans arrêt.
+    fn already_active(&self, army: i64, action: &Action) -> Option<String> {
+        let Action::Lever { kind, fields, .. } = action else { return None };
+        let lv = self.intel.iter().find(|t| t["army"] == army).map(|t| &t["levers"])?;
+        let field = |k: &str| fields.iter().find(|(f, _)| *f == k).map(|(_, v)| v.as_str());
+        let (cur, left) = match *kind {
+            "focus" => (lv["focus"].as_str(), ival(lv, "focus_s")),
+            "posture" => (lv["phase"].as_str(), ival(lv, "phase_s")),
+            _ => return None,
+        };
+        let wanted = field(if *kind == "focus" { "focus" } else { "phase" })?;
+        (cur == Some(wanted) && left > 60).then(|| format!("déjà en cours, encore {left} s"))
+    }
+
+    /// Point stratégique autonome : une IA alliée libre revoit sa production et sa posture.
+    fn check_review(&mut self) {
+        let Some(every) = self.cfg.alerts.review else { return };
+        let ais: Vec<i64> = self.intel.iter().filter_map(|t| t["army"].as_i64()).collect();
+        for ai in ais {
+            if self.busy.contains_key(&ai) {
+                continue;
+            }
+            // le premier point arrive un intervalle après le début du suivi
+            let last = *self.review_at.entry(ai).or_insert_with(Instant::now);
+            if last.elapsed() < every {
+                continue;
+            }
+            self.review_at.insert(ai, Instant::now());
+            println!("[stratégie] point périodique de {}", self.nick(ai));
+            let question = "Fais ton point stratégique.".to_string();
+            self.ask_llm(ai, Ask { from: "pont".into(), question, requester: None, scope: Scope::Review });
+            return; // un seul appel par relevé
+        }
+    }
+
+    /// Menace qui grossit près d'une base alliée : l'IA qui la voit prévient, et peut défendre.
+    fn check_alerts(&mut self) {
+        if self.cfg.mode != Mode::Llm || !self.live {
+            return;
+        }
+        if !self.cfg.alerts.on {
+            self.check_review();
+            return;
+        }
+        let mut todo = None;
+        for t in &self.intel {
+            let Some(ai) = t["army"].as_i64() else { continue };
+            if self.busy.contains_key(&ai) {
+                continue;
+            }
+            for b in t["near"].as_array().into_iter().flatten() {
+                let (n, d) = (ival(b, "n"), ival(b, "d"));
+                let Some(base) = b["army"].as_i64() else { continue };
+                if n < self.cfg.alerts.min_units || d <= 0 {
+                    continue;
+                }
+                if self.alert_at.get(&(ai, base)).is_some_and(|t| t.elapsed() < self.cfg.alerts.cooldown) {
+                    continue;
+                }
+                todo = Some((ai, base, n, d, b["zone"].as_str().unwrap_or("?").to_string()));
+                break;
+            }
+            if todo.is_some() {
+                break;
+            }
+        }
+        let Some((ai, base, n, d, zone)) = todo else {
+            self.check_review();
+            return;
+        };
+        self.alert_at.insert((ai, base), Instant::now());
+        // signal Alerte + marqueur sur la base menacée, sans attendre le LLM
+        self.queue(
+            Action::Lever {
+                army: ai,
+                kind: "mark",
+                fields: vec![("base", base.to_string()), ("signal", "alert".into()), ("text", format!("Menace : {n} ennemis (+{d})"))],
+            },
+            None,
+        );
+        let who = self.nick(base);
+        println!("[alerte] {n} ennemis près de la base de {who} (zone {zone}, +{d}) : {} est prévenue", self.nick(ai));
+        let question = format!(
+            "ALERTE AUTOMATIQUE : {n} unités mobiles ennemies près de la base de {who} (zone {zone}), en hausse de {d} depuis 5 s."
+        );
+        self.ask_llm(ai, Ask { from: "pont".into(), question, requester: Some(base), scope: Scope::Alert });
+    }
+
     fn on_llm(&mut self, army: i64, chunk: llm::Chunk) {
         match chunk {
-            llm::Chunk::Sentence(s) => {
-                println!("[llm] {} : {s}", self.nick(army));
-                self.spoke.insert(army);
-                self.say(army, s, None);
-            }
+            llm::Chunk::Sentence(s) => self.on_sentence(army, s),
             llm::Chunk::Error(e) => eprintln!("[llm] erreur : {e}"),
             llm::Chunk::Retry { code, wait_ms } => println!("[llm] serveur occupé (HTTP {code}), nouvel essai dans {wait_ms} ms"),
             llm::Chunk::Done { first_ms, total_ms, stop, usage } => {
@@ -739,15 +1041,27 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
                     eprintln!("[llm] ⚠ réponse vide : le modèle a tout dépensé en réflexion. Désactive le raisonnement \
                                (OpenRouter : --extra-body '{{\"reasoning\":{{\"enabled\":false}}}}').");
                 }
+                let acted = self.acted.remove(&army);
+                let held = self.review_text.remove(&army).unwrap_or_default();
+                if acted {
+                    // le point stratégique a décidé un changement : on l'annonce (2 phrases au plus)
+                    for t in held.into_iter().rev().take(MAX_SENTENCES).collect::<Vec<_>>().into_iter().rev() {
+                        self.mark_zones(army, &t);
+                        self.say(army, t, None);
+                    }
+                }
                 let spoke = self.spoke.remove(&army);
-                if llm::is_refusal(&stop) {
+                let auto = self.current.remove(&army).is_some_and(|a| a.scope != Scope::Request);
+                if auto {
+                    // une alerte ou un point stratégique sans réponse reste silencieux
+                } else if llm::is_refusal(&stop) {
                     self.say(army, "(je ne peux pas répondre à ça)", None);
                 } else if !spoke {
                     // le joueur doit savoir que son message est arrivé, même sans réponse du LLM
                     self.say(army, "(je n'arrive pas à réfléchir pour l'instant, réessaie plus tard)", None);
                 }
-                if let Some(Some((from, q))) = self.busy.remove(&army) {
-                    self.ask_llm(army, from, q);
+                if let Some(Some(next)) = self.busy.remove(&army) {
+                    self.ask_llm(army, next);
                 }
             }
         }
@@ -816,7 +1130,7 @@ fn totals_line(fields: &[(&str, &str)], ours: &[i64], theirs: &[i64]) -> String 
 }
 
 fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
-    let inbox = Inbox::new(cfg.mods.join("WAFL_LLMBridge").join("inbox"));
+    let inbox = Inbox::new(cfg.mods.join("WAFL_LLMCommander").join("inbox"));
     let mut b = Bridge {
         cfg,
         inbox,
@@ -833,6 +1147,13 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         pings: HashMap::new(),
         ping_counter: 0,
         busy: HashMap::new(),
+        current: HashMap::new(),
+        alert_at: HashMap::new(),
+        review_at: HashMap::new(),
+        review_text: HashMap::new(),
+        live: false,
+        acted: HashSet::new(),
+        said: HashMap::new(),
         spoke: HashSet::new(),
         spent: 0.0,
         requests: 0,
@@ -860,7 +1181,7 @@ fn main() {
             std::process::exit(2);
         }
     };
-    let inbox_dir = cfg.mods.join("WAFL_LLMBridge").join("inbox");
+    let inbox_dir = cfg.mods.join("WAFL_LLMCommander").join("inbox");
     println!("[WAFL] pont LLM v{} — auteur Wafèlmolt", env!("CARGO_PKG_VERSION"));
     match &cfg.llm {
         Some(p) => {
@@ -884,7 +1205,7 @@ fn main() {
         ok = false;
     }
     if !inbox_dir.is_dir() {
-        eprintln!("  ✗ inbox introuvable : le mod WAFL_LLMBridge est-il installé ? (option --mods)");
+        eprintln!("  ✗ inbox introuvable : le mod WAFL_LLMCommander est-il installé ? (option --mods)");
         ok = false;
     }
     if !ok {

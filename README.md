@@ -1,10 +1,10 @@
-# [WAFL] LLM Bridge — prototype (étape 1)
+# [WAFL] LLM Commander — prototype
 
 Pont entre une partie FAF et un LLM. Une IA alliée répond dans le chat. Dans
 cette version, elle ne commande pas encore ses unités.
 
 ## Contenu du dépôt
-- `mod/WAFL_LLMBridge/` : le mod (sim + UI), signé Wafèlmolt. À copier dans `mods/`.
+- `mod/WAFL_LLMCommander/` : le mod (sim + UI), signé Wafèlmolt. À copier dans `mods/`.
 - `bridge/` : programme pont en Rust (`cargo build --release` ; Windows : `--target x86_64-pc-windows-gnu`).
 - `tools/fake_game.py` : banc de test hors jeu (vrai Lua du mod + faux moteur, nécessite `pip install lupa`).
 - `tools/mock_llm.py` : faux serveur LLM local (flux OpenAI ou Anthropic) pour tester sans clé.
@@ -38,8 +38,58 @@ cette version, elle ne commande pas encore ses unités.
   des bâtiments repérés. Le pont ne donne jamais au modèle l'économie ni les effectifs réels de l'ennemi
   (ils restent dans le log pour l'analyse).
 
+## Signaux et marqueurs (mod v6, demande de Wafèlmolt du 01/12)
+Pour suivre l'IA sans lire le chat, et vérifier que ses décisions collent au jeu :
+- chaque « zone X » citée par l'IA pose un **marqueur texte** (30 s) sur la zone, avec ce qu'on y sait
+  de l'ennemi (« N : 21 terre 4 mer (+3) ») ; une zone par IA toutes les 30 s ;
+- une action immédiate émet le **signal** du jeu au point visé : Alerte (défendre), Déplacement (tenir),
+  Attaque (frapper) — fonction standard `AISendPing` de FAF, visible des alliés seulement ;
+- une alerte automatique pose un signal Alerte et un marqueur « Menace » sur la base visée, sans
+  attendre le LLM ; un changement de production ou de posture pose un marqueur sur la base de l'IA.
+- Marqueurs : jamais « engi » ni « smd » (M28 les lit comme des demandes).
+Réponses courtes : une phrase (deux au plus dites dans le chat, le reste est coupé) ; le point
+stratégique ne parle que s'il change quelque chose.
+
+## Leviers de l'IA (étape 3, mod v5)
+L'IA agit sur elle-même en ajoutant des balises à sa réponse ; le pont les retire du chat,
+vérifie qu'elles sont permises, et les envoie au mod (SimCallback : identique chez tous, et au replay).
+- `[[defendre ZONE]]`, `[[tenir ZONE]]`, `[[frapper ZONE]]`, `[[defendre base]]` : groupe d'attaque de
+  DarkLegacyAI (`DLAIAttack.PingOrder`, comme les signaux Attaque/Déplacement/Alerte). Un ordre / 30 s.
+  Une frappe vise le centre des ennemis vus dans la zone.
+- `[[donner masse|energie N]]` : don au joueur qui parle (au plus la moitié du stock, un don / 45 s).
+- `[[production terre|air|mer|tech|rush|defense|normale MIN]]` : drapeaux de personnalité de M28
+  (`M28PersLand`…), valeurs d'origine rétablies à l'expiration (10 min au plus).
+- `[[posture rush|tech|tortue|contre MIN]]` : phase adaptative de DarkLegacyAI, tenue pendant la durée
+  (hook `WAFL_SetPhase` sur `DLAIBrain.lua`), puis DLAI reprend la main.
+
+Quand l'IA peut agir (choix de Wafèlmolt, 01/12) :
+- **sur demande** d'un joueur humain : tous les leviers ;
+- **alerte automatique** (≥ 8 ennemis mobiles près d'une base alliée, en hausse ; une par base / 2 min) :
+  elle prévient, et peut seulement défendre ou tenir ;
+- **point stratégique** toutes les 3 min : elle peut changer sa production et sa posture d'elle-même,
+  en l'annonçant ; sinon elle répond « RAS » et ne dit rien.
+Options : `--no-alerts`, `--alert-min N`, `--alert-cooldown S`, `--review MIN` (0 = jamais).
+Le modèle voit ses délais et leviers en cours (« Tes leviers : … »). Un refus du jeu est dit dans le chat.
+
+Attention : le minimum naval de [WAFL] DarkLegacyAI Coop Patch change aussi `M28PersNavy`.
+
+## Build et paquet (CI GitHub, depuis la v7)
+Chaque push lance `.github/workflows/package.yml` : tests du pont, compilation Linux et Windows,
+test de bout en bout hors jeu (`tools/e2e.sh`), puis une archive téléchargeable dans l'onglet
+Actions du run : `WAFL_LLMCommander_vN-SNAPSHOT.aaaammjj+SHA.zip` (mod, binaires, lanceur).
+Un tag `vN` (version validée en partie) publie une Release sans le suffixe SNAPSHOT.
+
+## Lancement automatique avec le jeu (Linux)
+`bin/wafl-llm-run.sh` démarre le pont, lance le jeu, puis arrête le pont à la sortie. Dans le client
+FAF, Options de ligne de commande : `"/chemin/bin/wafl-llm-run.sh" "/chemin/faf-optimize.sh" %s`
+(ou `"/chemin/bin/wafl-llm-run.sh" %s`). Configuration : copier `bin/env.example` dans
+`~/.config/wafl-llm/env` (clé, modèle, options ; `chmod 600`). Journal : `~/.local/state/wafl-llm/bridge.log`.
+Replays et observateurs : le mod n'envoie rien et le pont n'appelle jamais le LLM.
+Limite : si la commande du jeu rend la main avant la fin de la partie (lanceur qui se détache),
+le pont s'arrête trop tôt.
+
 ## Installation
-1. Copier `WAFL_LLMBridge` dans le dossier `mods/` (AzKite aussi : c'est un mod sim,
+1. Copier `WAFL_LLMCommander` dans le dossier `mods/` (et supprimer l'ancien `WAFL_LLMBridge` s'il existe) (AzKite aussi : c'est un mod sim,
    à activer au lobby). Il charge après tous les mods WAFL. Il n'est pas dans
    `wafl_order.py` : c'est un prototype, et l'y ajouter obligerait à republier les autres.
 2. Lancer le pont **chez un seul joueur** :

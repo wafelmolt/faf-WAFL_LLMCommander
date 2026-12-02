@@ -1,0 +1,38 @@
+--------------------------------------------------------------------------------
+-- [WAFL] LLM Commander - hook de DarkLegacyAI/lua/AI/DLAIBrain.lua (ajoute a la fin
+-- du fichier d'origine : ses locales tPhases, tPhasesEasy et tAdaptState sont
+-- visibles ici).
+-- WAFL_SetPhase impose une phase adaptative (RUSH, TECH, TURTLE, COUNTER) pendant
+-- iSeconds : on repousse le prochain diagnostic de DLAI (st.nextAt), qui reprend
+-- ensuite la main normalement. Appele seulement par une action SimCallback.
+--------------------------------------------------------------------------------
+function WAFL_SetPhase(aiBrain, sPhase, iSeconds)
+    if not aiBrain or not aiBrain.DLAICfg then return false, 'pas une IA DarkLegacyAI' end
+    local tSet = (aiBrain.M28Easy and tPhasesEasy or tPhases)[sPhase or '']
+    if not tSet then return false, 'phase inconnue' end
+    local iNow = GetGameTimeSeconds()
+    local st = tAdaptState[aiBrain:GetArmyIndex()]
+    if st then
+        st.phase = sPhase
+        st.lastSwitch = iNow
+        st.nextAt = iNow + iSeconds
+        for k, v in pairs(tSet) do aiBrain.DLAICfg[k] = v end
+    else
+        -- style non adaptatif : on applique, puis on remet les anciennes valeurs
+        local tOld = {}
+        local tKeys = {}
+        for k, v in pairs(tSet) do
+            table.insert(tKeys, k)
+            tOld[k] = aiBrain.DLAICfg[k]
+            aiBrain.DLAICfg[k] = v
+        end
+        ForkThread(function()
+            WaitSeconds(iSeconds)
+            if aiBrain.DLAICfg then
+                for _, k in ipairs(tKeys) do aiBrain.DLAICfg[k] = tOld[k] end
+            end
+        end)
+    end
+    LOG('[WAFL LLM] ' .. (aiBrain.Nickname or 'AI') .. ' : phase ' .. sPhase .. ' imposee pour ' .. iSeconds .. ' s')
+    return true
+end

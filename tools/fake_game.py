@@ -13,7 +13,7 @@ import os, sys, time
 from lupa import LuaRuntime
 
 logs, mods = sys.argv[1], sys.argv[2]
-MOD = os.path.join(mods, 'WAFL_LLMBridge')
+MOD = os.path.join(mods, 'WAFL_LLMCommander')
 logfile = open(os.path.join(logs, f'game_{int(time.time())}.log'), 'a', encoding='utf-8')
 tick = [0]
 
@@ -25,10 +25,10 @@ def LOG(s):
 
 def vfs(path):
     p = str(path)
-    assert p.lower().startswith('/mods/wafl_llmbridge/'), p
+    assert p.lower().startswith('/mods/wafl_llmcommander/'), p
     # le VFS de FA ignore la casse : on la retrouve composant par composant
     cur = MOD
-    for part in [x for x in p[len('/mods/wafl_llmbridge/'):].split('/') if x]:
+    for part in [x for x in p[len('/mods/wafl_llmcommander/'):].split('/') if x]:
         names = os.listdir(cur) if os.path.isdir(cur) else []
         cur = os.path.join(cur, next((n for n in names if n.lower() == part.lower()), part))
     return cur
@@ -66,6 +66,7 @@ function Brain:GetListOfUnits(c, b) return {1, 2, 3} end
 function Brain:GetEconomyRequested(r) return r == "MASS" and 1.0 or 50 end
 function Brain:GetEconomyStoredRatio(r) return r == "MASS" and (self.BrainType == "Human" and 0.92 or 0.3) or 0.05 end
 function Brain:GetArmyStartPos() return self.sx, self.sz end
+function Brain:GetArmyIndex() for i, b in ipairs(ArmyBrains) do if b == self then return i end end end
 local Blip = {}
 Blip.__index = Blip
 function Blip:IsSeenNow(a) return self.seen end
@@ -112,12 +113,42 @@ function EntityCategoryContains(c, u)
   return u.kind == k
 end
 ScenarioInfo = { size = {512, 512} }
+MODS = {}
+function GetGameTimeSeconds() return GetGameTick() / 10 end
+function GetSurfaceHeight(x, z) return 10 end
+function ForkThread(f, ...) end
+function WaitSeconds(s) end
+function Brain:TakeResource(k, n) local s = self.stock or 350; local t = math.min(s, n); self.stock = s - t; return t end
+function Brain:GiveResource(k, n) _event("don reçu par " .. self.Nickname .. " : " .. n .. " " .. k) end
+function Brain:GetArmyStat(name, d) return {Value = 4000} end
+function Brain:SendChatToAllies(fmt, args) _event("chat moteur : " .. string.format((string.gsub(string.gsub(fmt, "<LOC [^>]*>", ""), "%%d", "%%.0f")), args[1], args[2], args[3])) end
+-- faux DarkLegacyAI : PingOrder trace l'ordre ; DLAIBrain = vraies tables de phases
+-- (extrait) + notre hook, pour tester WAFL_SetPhase
+MODS["/lua/ai/sorianutilities.lua"] = { AISendPing = function(pos, kind, army)
+  _event(string.format("SIGNAL %s de l'armée %d en (%.0f, %.0f)", kind, army, pos[1], pos[3])) end }
+local PingId = {}
+MODS["/lua/simping.lua"] = {
+  SpawnPing = function(d) PingId[d.Owner] = (PingId[d.Owner] or 0) + 1
+    _event(string.format("MARQUEUR « %s » de l'armée %d en (%.0f, %.0f)", d.Name, d.Owner + 1, d.Location[1], d.Location[3])) end,
+  GetPingID = function(o) return (PingId[o] or 0) + 1 end,
+  UpdateMarker = function(d) end }
+MODS["/mods/darklegacyai/lua/ai/dlaiattack.lua"] = { PingOrder = function(b, pos, kind)
+  _event(string.format("DLAI %s : %s vers (%.0f, %.0f)", b.Nickname, kind, pos[1], pos[3])); return true end }
+do
+  local src = "local tPhases = { TURTLE = { bDefenseCreep = true, fAttackRatio = 0.8 }, RUSH = { fAttackRatio = 0.35 } }\\n"
+    .. "local tPhasesEasy = tPhases\\nlocal tAdaptState = { [2] = { phase = 'RUSH', nextAt = 0 } }\\n"
+    .. _read("/mods/WAFL_LLMCommander/hook/mods/DarkLegacyAI/lua/AI/DLAIBrain.lua")
+  local m = setmetatable({}, {__index = _G})
+  assert(load(src, "DLAIBrain.lua", "t", m))()
+  MODS["/mods/darklegacyai/lua/ai/dlaibrain.lua"] = m
+  _G.DLAIState = m
+end
 ArmyBrains = {
   setmetatable({Nickname = "Wafèlmolt", BrainType = "Human", sx = 50, sz = 460}, Brain),
-  setmetatable({Nickname = "M28 Allié", BrainType = "AI", sx = 100, sz = 300}, Brain),
+  setmetatable({Nickname = "M28 Allié", BrainType = "AI", sx = 100, sz = 300, M28AI = true, DLAICfg = {}, M28PersNavy = true}, Brain),
   setmetatable({Nickname = "M28 Ennemi", BrainType = "AI", sx = 460, sz = 50}, Brain),
 }
-MODS = {}
+MODS = MODS or {}
 function import(p)
   p = string.lower(p)
   if MODS[p] then return MODS[p] end
@@ -132,16 +163,20 @@ function import(p)
   return m
 end
 function SimCallback(cb, sel)
-  import("/mods/WAFL_LLMBridge/lua/sim/LLMSim.lua").OnCallback(cb.Args)
+  import("/mods/WAFL_LLMCommander/lua/sim/LLMSim.lua").OnCallback(cb.Args)
 end
 ''')
+def event(t):
+    print(f'  [jeu] {t}')
+g._event = event
+
 def aichat(sender, text):
     print(f'  [jeu] chat IA affiché : {sender} : {text}')
     ui.OnChat(sender, lua.table_from({'text': text, 'to': 'allies', 'aisender': sender}))
 g._aichat = aichat
 
-ui = lua.eval('import("/mods/WAFL_LLMBridge/lua/ui/Bridge.lua")')
-sim = lua.eval('import("/mods/WAFL_LLMBridge/lua/sim/LLMSim.lua")')
+ui = lua.eval('import("/mods/WAFL_LLMCommander/lua/ui/Bridge.lua")')
+sim = lua.eval('import("/mods/WAFL_LLMCommander/lua/sim/LLMSim.lua")')
 
 def chat(sender, text):
     print(f'  [jeu] {sender} écrit : {text}')
@@ -149,6 +184,7 @@ def chat(sender, text):
 
 # démarrage
 LOG('WAFLLLM {"k":"ui_hello","proto":1,"next":1,"focus":1}')
+ui.Start(False)  # active l'UI (le fil Run n'est pas lancé : ForkThread est un bouchon)
 sim.EmitState()
 script = sys.argv[3] if len(sys.argv) > 3 else 'ia ping|ia couvre mon flanc naval|bonjour tout le monde|ia état ?'
 messages = script.split('|')

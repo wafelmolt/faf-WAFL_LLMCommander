@@ -1,5 +1,5 @@
 --------------------------------------------------------------------------------
--- [WAFL] LLM Bridge - encodeur JSON minimal (Lua 5.0, sim et UI).
+-- [WAFL] LLM Commander - encodeur JSON minimal (Lua 5.0, sim et UI).
 -- Sert uniquement a ecrire des lignes de log lisibles par le pont externe.
 --------------------------------------------------------------------------------
 
