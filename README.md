@@ -103,6 +103,30 @@ Replays et observateurs : le mod n'envoie rien et le pont n'appelle jamais le LL
 Limite : si la commande du jeu rend la main avant la fin de la partie (lanceur qui se détache),
 le pont s'arrête trop tôt.
 
+## Synthèse vocale (v13, option `--tts`)
+Les messages des IA alliées sont lus à voix haute, hors ligne, par [Piper](https://github.com/rhasspy/piper)
+(programme séparé, non embarqué). Installation, Linux ou Git Bash sous Windows :
+`bash bin/install-voix.sh` (Piper et 4 voix françaises dans `~/.local/share/wafl-llm/`).
+- **Voix fixe par personnage M28** (`aiBrain['M28ChatPers']`, transmis par le mod) : Fletcher, Hall,
+  Celene, Rhiza, Vendetta, Amalia, Kael, Gari, Dostya, Hex5, Brackman, QAI, Thel-Uuthow, Oum-Eoshi.
+  Genre, vitesse et hauteur dans `bridge/src/tts.rs`. QAI : voix quasi humaine, très monotone, sans
+  effet. Seraphim : français seul, grave et lent, légère réverbération, pas de voix de fond.
+  Autre IA : voix tirée de son nom, stable d'une partie à l'autre.
+- Le LLM reçoit aussi le ton du personnage (Fletcher gouailleur, Kael glaciale…).
+- Ne sont pas lus : les lignes du jeu « (… envoyés à …) » et les répliques enregistrées « [Fletcher] … »,
+  déjà doublées par le jeu.
+- `--mode ecoute` : pour un joueur qui n'est pas l'hôte (AzKite). Pas de LLM ni de clé, rien n'est
+  envoyé au jeu ; seulement la voix.
+- Essai sans partie : `wafl-llm-bridge --tts --tts-test QAI "Votre défaite est calculée."`
+- Surcharge par IA dans `~/.config/wafl-llm/voix.toml` :
+  ```toml
+  [Fletcher]
+  modele = "fr_FR-gilles-low"
+  vitesse = 1.0
+  hauteur = -2
+  ```
+- Lecture : `pw-play`, `paplay` ou `aplay` sous Linux ; lecteur intégré de Windows.
+
 ## Installation
 1. Copier `WAFL_LLMCommander` dans le dossier `mods/` (et supprimer l'ancien `WAFL_LLMBridge` s'il existe) (AzKite aussi : c'est un mod sim,
    à activer au lobby). Il charge après tous les mods WAFL. Il n'est pas dans

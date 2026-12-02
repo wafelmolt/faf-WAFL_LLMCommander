@@ -64,6 +64,9 @@ class H(BaseHTTPRequestHandler):
             sys.stderr.write("[mock] → 429\n")
             self.send_response(429); self.send_header('retry-after', '1'); self.end_headers()
             self.wfile.write(b'{"error":{"message":"rate limited"}}'); return
+        m = re.search(r"personnage de ([\w-]+)", msgs[-1]['content'] if msgs else '')
+        if m:
+            sys.stderr.write(f"[mock] personnage de {m.group(1)}\n")
         if os.environ.get('MOCK_SHOW_PROMPT'):
             sys.stderr.write("[mock] prompt :\n" + msgs[-1]['content'] + "\n")
         self.send_response(200)

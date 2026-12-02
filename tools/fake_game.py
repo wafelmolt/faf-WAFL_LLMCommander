@@ -154,7 +154,7 @@ do
 end
 ArmyBrains = {
   setmetatable({Nickname = "Wafèlmolt", BrainType = "Human", sx = 50, sz = 460}, Brain),
-  setmetatable({Nickname = "M28 Allié", BrainType = "AI", sx = 100, sz = 300, M28AI = true, DLAICfg = {}, M28PersNavy = true}, Brain),
+  setmetatable({Nickname = "M28 Allié", BrainType = "AI", sx = 100, sz = 300, M28AI = true, DLAICfg = {}, M28PersNavy = true, M28ChatPers = 12}, Brain),
   setmetatable({Nickname = "M28 Ennemi", BrainType = "AI", sx = 460, sz = 50}, Brain),
 }
 MODS = MODS or {}

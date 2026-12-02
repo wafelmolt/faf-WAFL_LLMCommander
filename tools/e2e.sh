@@ -10,8 +10,20 @@ cp -r "$ROOT/mod/WAFL_LLMCommander" "$W/mods/"
 python3 "$ROOT/tools/mock_llm.py" 8799 >"$W/mock.txt" 2>&1 &
 MOCK=$!
 sleep 1
-"$BIN" --mode llm --base-url http://127.0.0.1:8799/v1 --model mock --logs "$W/logs" --mods "$W/mods" \
-    --review 0.3 --cooldown 0 ${E2E_ARGS:-} >"$W/bridge.txt" 2>&1 &
+# synthèse vocale : faux Piper et faux lecteur audio, qui notent ce qu'ils reçoivent
+mkdir -p "$W/bin" "$W/voix"
+cat >"$W/bin/piper" <<'P'
+#!/usr/bin/env bash
+{ echo "ARGS $*"; echo "TEXTE $(cat)"; } >>"$(dirname "$0")/../piper.txt"
+head -c 4410 /dev/zero
+P
+printf '#!/usr/bin/env bash\ncat >/dev/null; echo lu >>"$(dirname "$0")/../lecteur.txt"\n' >"$W/bin/pw-play"
+chmod +x "$W/bin/piper" "$W/bin/pw-play"
+for m in siwis-medium tom-medium gilles-low upmc-medium; do
+    : >"$W/voix/fr_FR-$m.onnx"; echo '{"audio":{"sample_rate":22050}}' >"$W/voix/fr_FR-$m.onnx.json"
+done
+PATH="$W/bin:$PATH" "$BIN" --mode llm --base-url http://127.0.0.1:8799/v1 --model mock --logs "$W/logs" --mods "$W/mods" \
+    --review 0.3 --cooldown 0 --tts --piper "$W/bin/piper" --voix "$W/voix" ${E2E_ARGS:-} >"$W/bridge.txt" 2>&1 &
 BRIDGE=$!
 sleep 1
 FAKE_DURATION=32 python3 "$ROOT/tools/fake_game.py" "$W/logs" "$W/mods" \
@@ -28,6 +40,12 @@ done
 for want in "SIGNAL alert" "MARQUEUR" "Je t'envoie de la masse." "sur 300 demandés"; do
     if ! grep -q "$want" "$W/game.txt"; then echo "ÉCHEC : « $want » absent du faux jeu"; fail=1; fi
 done
+# voix : l'IA alliée a le personnage QAI (12) → upmc/pierre, ton monotone ; pas de ligne du jeu lue
+grep -q "fr_FR-upmc-medium.onnx .*--noise_scale 0.15 .*--speaker 1" "$W/piper.txt" 2>/dev/null \
+    || { echo "ÉCHEC : voix de QAI jamais synthétisée"; fail=1; }
+grep -q "^TEXTE (" "$W/piper.txt" 2>/dev/null && { echo "ÉCHEC : ligne du jeu lue à voix haute"; fail=1; }
+[ -s "$W/lecteur.txt" ] || { echo "ÉCHEC : rien joué par le lecteur audio"; fail=1; }
+grep -q "personnage de QAI" "$W/mock.txt" || { echo "ÉCHEC : ton du personnage absent du prompt"; fail=1; }
 # audit de la partie : XML conforme au schéma, réponses et leviers vus
 python3 "$ROOT/tools/audit.py" "$W"/logs/*.log --bridge "$W/bridge.txt" -o "$W/audit.xml"
 # leviers en outils (défaut) : appels reçus, et réflexion pour le point stratégique seulement
