@@ -81,8 +81,9 @@ Un tag `vN` (version validée en partie) publie une Release sans le suffixe SNAP
 
 ## Lancement automatique avec le jeu (Linux)
 `bin/wafl-llm-run.sh` démarre le pont, lance le jeu, puis arrête le pont à la sortie. Dans le client
-FAF, Options de ligne de commande : `"/chemin/bin/wafl-llm-run.sh" "/chemin/faf-optimize.sh" %s`
-(ou `"/chemin/bin/wafl-llm-run.sh" %s`). Configuration : copier `bin/env.example` dans
+FAF, Options de ligne de commande : `bash "/chemin/bin/wafl-llm-run.sh" "/chemin/faf-optimize.sh" %s`
+(ou `bash "/chemin/bin/wafl-llm-run.sh" %s`). Le `bash` devant est nécessaire avec l'archive de la CI,
+qui ne garde pas les droits d'exécution (le lanceur rend le pont exécutable tout seul). Configuration : copier `bin/env.example` dans
 `~/.config/wafl-llm/env` (clé, modèle, options ; `chmod 600`). Journal : `~/.local/state/wafl-llm/bridge.log`.
 Replays et observateurs : le mod n'envoie rien et le pont n'appelle jamais le LLM.
 Limite : si la commande du jeu rend la main avant la fin de la partie (lanceur qui se détache),

@@ -66,11 +66,13 @@ jobs:
           cp README.md "$P/LISEZMOI.md"
           (cd dist && zip -qr "${{ steps.name.outputs.pkg }}.zip" "${{ steps.name.outputs.pkg }}")
 
-      # L'artefact garde les droits d'exécution grâce au zip intérieur.
+      # Artefact = le dossier lui-même (un seul zip, fait par GitHub). GitHub y perd les droits
+      # d'exécution : le lanceur se lance avec « bash » et rend le pont exécutable lui-même.
+      # Le .zip (droits conservés) sert seulement aux Releases.
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.name.outputs.pkg }}
-          path: dist/${{ steps.name.outputs.pkg }}.zip
+          path: dist/${{ steps.name.outputs.pkg }}/
           retention-days: 30
 
       - name: Release (tag vN seulement)
