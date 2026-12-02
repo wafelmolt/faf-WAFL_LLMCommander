@@ -135,6 +135,27 @@ le pont s'arrête trop tôt.
   combien de fichiers le jeu voit. Dans ce cas, passer au plan B : DLL ou frappe simulée.
 - Le délai du log : le pont affiche « lot N lu par le jeu en X ms » et l'aller-retour du ping.
 
+## Audit d'une partie (sans LLM, gratuit)
+Après une partie, chez toi :
+```bash
+python3 tools/audit.py ~/.faforever/logs/game_NNN.log --bridge ~/.local/state/wafl-llm/bridge.log -o audit-NNN.xml
+python3 tools/audit.py ~/.faforever/logs/game_NNN.log --bridge ~/.local/state/wafl-llm/bridge.log --format text
+```
+Le script croise le log du jeu et la partie du journal du pont qui le concerne :
+- **cohérence** : dons annoncés mais non partis, leviers inexistants (éclaireur, repli…), chiffres
+  cités introuvables dans l'état, demandes de joueurs sans réponse en 30 s ;
+- **tactique** : ennemis dans la zone d'un ordre avant, 60 s et 120 s après ; menaces près d'une base
+  (≥ 8 ennemis) et réaction de l'IA (ordre, alerte ou aucune) ;
+- **stratégie** : forces par catégorie (nous, ennemis vus, ennemis réels) à chaque changement de
+  production ou de posture et 3 min après ; part des forces ennemies réellement vues ;
+- **coût et performances** : appels au LLM par type, RAS, coût, refus 429, vitesse du jeu par
+  tranche de 5 min, heap, plantage mémoire probable.
+
+Sortie XML par défaut, conforme à `tools/audit-1.0.xsd` (espace de noms
+`urn:wafl:llmcommander:audit:1`, attribut `schemaVersion`). Vérification :
+`xmllint --noout --schema tools/audit-1.0.xsd audit-NNN.xml`. Un ajout facultatif au rapport passe
+le schéma en 1.x ; un changement incompatible, en 2.0 avec un nouvel espace de noms.
+
 ## Tests faits (01/12/2026)
 - Le Lua du mod se charge (interpréteur 5.4, bouchons FA), et l'encodeur JSON est vérifié.
 - Bout à bout hors jeu (`fake_game.py` + binaire Linux) : ping → pong, réponses écho,
