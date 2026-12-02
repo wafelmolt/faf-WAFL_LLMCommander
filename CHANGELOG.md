@@ -7,8 +7,6 @@ Les archives non validées en partie s'appellent `-SNAPSHOT.aaaammjj+SHA`.
 
 ## [À venir]
 Feuille de route validée le 02/12/2026, une PR par chantier :
-- **Audit qualité** : script local, sans appel au LLM, qui croise le log du jeu et le journal du pont
-  (cohérence, tactique, stratégie, coût, performances). Sortie XML par défaut, schéma XSD versionné.
 - **Leviers en appels d'outils** (function calling natif) : le modèle ne peut plus appeler qu'un levier
   qui existe, avec des arguments validés. `max_tokens` porté à 600. Réflexion dynamique : raisonnement
   activé selon le type d'appel (points stratégiques d'abord), sans option de ligne de commande.
@@ -18,6 +16,14 @@ Feuille de route validée le 02/12/2026, une PR par chantier :
   choix »), réaffichée si le contenu collecté change.
 - **v1.0 stable** : étiquette et Release après une partie réelle réussie ; leviers éclaireur et repli
   ensuite, via un drapeau de réservation dans DarkLegacyAI.
+
+## [Outils] — 02/12/2026 — Audit qualité d'une partie
+- `tools/audit.py` : croise le log du jeu et le journal du pont, sans appel au LLM. Cohérence (dons
+  annoncés non partis, leviers inexistants, chiffres introuvables, demandes sans réponse), tactique
+  (ordres, menaces et réaction), stratégie (forces à chaque décision), part des forces ennemies vues,
+  coût, vitesse du jeu et heap. Sortie XML par défaut, schéma `tools/audit-1.0.xsd` ; `--format text`.
+- Rejoué sur les 5 parties de test : il retrouve les promesses de dons et les éclaireurs inventés, et
+  les trois plantages mémoire (heap ≥ 1,47 Go).
 
 ## [v11] — 02/12/2026 — Cohérence des dons, signaux des joueurs
 Suite à l'analyse de la partie game_28209120.
