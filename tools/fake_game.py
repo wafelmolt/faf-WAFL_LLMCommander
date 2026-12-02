@@ -188,6 +188,12 @@ ui = lua.eval('import("/mods/WAFL_LLMCommander/lua/ui/Bridge.lua")')
 sim = lua.eval('import("/mods/WAFL_LLMCommander/lua/sim/LLMSim.lua")')
 
 def chat(sender, text):
+    if text.startswith('!signal '):
+        # signal d'un joueur humain (Attaque, Alerte, Déplacement) : ce que fait le hook de SimPing
+        _, kind, x, z = text.split()
+        print(f'  [jeu] {sender} lance un signal {kind} en ({x}, {z})')
+        sim.OnPing(lua.table_from({'Owner': 0, 'Type': kind, 'Location': lua.table_from([float(x), 10.0, float(z)])}))
+        return
     print(f'  [jeu] {sender} écrit : {text}')
     ui.OnChat(sender, lua.table_from({'text': text, 'to': 'allies', 'Id': f'{tick[0]}-{text}'}))
 

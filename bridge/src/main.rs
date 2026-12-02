@@ -27,6 +27,8 @@ const ACK_TIMEOUT: Duration = Duration::from_secs(5);
 const HISTORY: usize = 12;
 /// Phrases dites au plus par réponse du LLM : le chat doit rester lisible.
 const MAX_SENTENCES: usize = 2;
+/// un commentaire de signal au plus par joueur pendant ce délai
+const SIGNAL_COOLDOWN: Duration = Duration::from_secs(30);
 
 #[derive(PartialEq, Clone, Copy)]
 enum Mode {
@@ -292,6 +294,10 @@ struct Bridge {
     warned_unknown_cost: bool,
     /// dernière question adressée au LLM, par joueur
     last_ask: HashMap<String, Instant>,
+    /// dernier signal commenté, par joueur humain
+    signal_at: HashMap<i64, Instant>,
+    /// promesses de don dites sans balise : dites seulement si un don part dans la même réponse
+    promised: HashMap<i64, Vec<String>>,
 }
 
 impl Bridge {
@@ -564,6 +570,7 @@ impl Bridge {
             "err" => eprintln!("[pont] erreur dans le jeu ({}) : {}", v["where"], v["msg"]),
             "chat" => self.on_chat(v, at),
             "lever" => self.on_lever(v),
+            "signal" => self.on_signal(v),
             _ => {}
         }
     }
@@ -582,6 +589,12 @@ impl Bridge {
             }).unwrap_or_default()
         );
         let why = v["why"].as_str().unwrap_or("");
+        if v["quiet"] == true {
+            // marqueur automatique : tracé dans la console, pas dans l'historique de l'IA
+            println!("[levier] {} {nick} : {what}{}", if v["ok"] == true { "✓" } else { "✗" },
+                     if why.is_empty() { String::new() } else { format!(" ({why})") });
+            return;
+        }
         if v["ok"] == true {
             println!("[levier] ✓ {nick} : {what} appliqué{}", if why.is_empty() { String::new() } else { format!(" ({why})") });
             self.note(format!("(levier de {nick} appliqué : {what})"));
@@ -590,6 +603,42 @@ impl Bridge {
             self.note(format!("(levier de {nick} refusé par le jeu : {what}, {why})"));
             self.say(army, format!("(impossible pour l'instant : {why})"), None);
         }
+    }
+
+    /// Signal Attaque / Alerte / Déplacement d'un joueur humain : son IA alliée le commente.
+    fn on_signal(&mut self, v: Value) {
+        let army = v["army"].as_i64().unwrap_or(-1);
+        let from = self.nick(army);
+        let kind = match v["type"].as_str().unwrap_or("") {
+            "attack" => "Attaque",
+            "alert" => "Alerte",
+            "move" => "Déplacement",
+            _ => return,
+        };
+        let zone = v["zone"].as_str().unwrap_or("?").to_string();
+        // base d'une armée dans la zone signalée (la sienne, celle d'un allié ou d'un ennemi)
+        let base = self
+            .armies
+            .iter()
+            .find(|a| a["home"].as_str() == Some(zone.as_str()) && a["dead"] != true)
+            .and_then(|a| a["nick"].as_str().map(|n| n.to_string()));
+        let at_base = base.map(|n| format!(", près de la base de {n}")).unwrap_or_default();
+        println!("[signal] {from} : {kind} en zone {zone}{at_base}");
+        self.push_history(Some(from.clone()), format!("(signal {kind} en zone {zone}{at_base})"));
+        if self.cfg.mode != Mode::Llm || !self.live {
+            return;
+        }
+        let Some(ai) = self.ai_for(&from) else { return };
+        if self.busy.contains_key(&ai) {
+            return; // l'IA répond déjà à quelqu'un : un signal ne prend pas son tour
+        }
+        if self.signal_at.get(&army).is_some_and(|t| t.elapsed() < SIGNAL_COOLDOWN) {
+            println!("[signal] (moins de {} s depuis le précédent de {from} : pas de commentaire)", SIGNAL_COOLDOWN.as_secs());
+            return;
+        }
+        self.signal_at.insert(army, Instant::now());
+        let question = format!("SIGNAL {kind} de {from} en zone {zone}{at_base}.");
+        self.ask_llm(ai, Ask { from, question, requester: Some(army), scope: Scope::Signal });
     }
 
     fn on_chat(&mut self, v: Value, at: Instant) {
@@ -908,7 +957,7 @@ unités mobiles vues depuis moins de 30 s (à leur dernière position connue) et
         let history = self.render_history(army);
         let message = match ask.scope {
             Scope::Request => format!("Message de {} : {}", ask.from, ask.question),
-            Scope::Alert | Scope::Review => ask.question.clone(),
+            Scope::Alert | Scope::Review | Scope::Signal => ask.question.clone(),
         };
         let user_content = format!(
             "Tu es {nick}.\n{}\nDerniers messages du chat (heure de jeu ; les chiffres des messages d'IA sont masqués : \
@@ -924,6 +973,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             match ask.scope {
                 Scope::Alert => " (alerte automatique)",
                 Scope::Review => " (point stratégique)",
+                Scope::Signal => " (signal d'un joueur)",
                 Scope::Request => "",
             }
         );
@@ -942,8 +992,20 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         let nick = self.nick(army);
         let text = strip_own_name(&text, &nick);
         let quiet = text.trim_matches(|c: char| !c.is_alphanumeric()).eq_ignore_ascii_case("ras");
-        let review = self.current.get(&army).is_some_and(|a| a.scope == Scope::Review);
-        if quiet {
+        let scope_now = self.current.get(&army).map(|a| a.scope).unwrap_or(Scope::Request);
+        let review = scope_now == Scope::Review;
+        let gives = tags.iter().any(|t| t.trim_start().to_lowercase().starts_with("donner"));
+        // le montant réel est annoncé par le jeu : le modèle n'en cite aucun
+        let text = if promises_gift(&text) { drop_amounts(&text) } else { text };
+        if promises_gift(&text) && !gives {
+            if scope_now == Scope::Request {
+                // la balise peut venir dans une phrase suivante : on attend la fin de la réponse
+                println!("[llm] {nick} (promesse de don, en attente de sa balise) : {text}");
+                self.promised.entry(army).or_default().push(text);
+            } else {
+                println!("[llm] {nick} (promesse de don retirée : aucun don possible ici) : {text}");
+            }
+        } else if quiet {
             println!("[llm] {nick} : RAS");
         } else if review && !text.is_empty() {
             // point stratégique : on ne parle que s'il change quelque chose (voir fin de flux)
@@ -985,6 +1047,14 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                     }
                     println!("[levier] {nick} → {}", t.label);
                     self.acted.insert(army);
+                    if matches!(&t.action, Action::Lever { kind: "give", .. }) {
+                        // l'annonce passe avant le don, dont le jeu donne ensuite le montant réel
+                        for p in self.promised.remove(&army).unwrap_or_default() {
+                            *self.said.entry(army).or_default() += 1;
+                            self.spoke.insert(army);
+                            self.say(army, p, None);
+                        }
+                    }
                     self.queue(t.action, None);
                 }
                 Err(e) => {
@@ -1147,6 +1217,11 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                     eprintln!("[llm] ⚠ réponse vide : le modèle a tout dépensé en réflexion. Désactive le raisonnement \
                                (OpenRouter : --extra-body '{{\"reasoning\":{{\"enabled\":false}}}}').");
                 }
+                for p in self.promised.remove(&army).unwrap_or_default() {
+                    let nick = self.nick(army);
+                    println!("[llm] {nick} (promesse de don retirée : aucune balise de don) : {p}");
+                    self.note(format!("(promesse de don de {nick} retirée par le pont : aucun don n'est parti)"));
+                }
                 let acted = self.acted.remove(&army);
                 let held = self.review_text.remove(&army).unwrap_or_default();
                 if acted {
@@ -1225,6 +1300,63 @@ fn strip_own_name(text: &str, nick: &str) -> String {
     text.to_string()
 }
 
+/// Phrase qui annonce un don de ressources (« je t'envoie de la masse »).
+fn promises_gift(text: &str) -> bool {
+    let l = text.to_lowercase();
+    let verb = ["envoi", "envoie", "envoy", "donne", "transf", "file ", "verse", "passe "].iter().any(|v| l.contains(v));
+    let res = ["masse", "énergie", "energie", "recherche", "ressource", " rp"].iter().any(|r| l.contains(r));
+    verb && res
+}
+
+/// Retire les montants d'une annonce de don : « 3000 de masse » → « de la masse ».
+fn drop_amounts(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if !chars[i].is_ascii_digit() {
+            out.push(chars[i]);
+            i += 1;
+            continue;
+        }
+        let mut j = i;
+        while j < chars.len()
+            && (chars[j].is_ascii_digit()
+                || ((chars[j] == ' ' || chars[j] == '.' || chars[j] as u32 == 0xa0)
+                    && chars.get(j + 1).is_some_and(|c| c.is_ascii_digit())))
+        {
+            j += 1;
+        }
+        // espaces puis « de » / « d' » éventuel, puis la ressource
+        let mut k = j;
+        while k < chars.len() && chars[k] == ' ' {
+            k += 1;
+        }
+        let tail: String = chars[k..].iter().collect::<String>().to_lowercase();
+        let mut found = None;
+        'outer: for (pre_len, pre) in [(3, "de "), (2, "d'"), (2, "d’"), (0, "")] {
+            for (w, repl) in [("masse", "de la "), ("énergie", "de l'"), ("energie", "de l'"),
+                              ("points de recherche", "des "), ("pts de recherche", "des "), ("rp", "des ")] {
+                if tail.starts_with(&format!("{pre}{w}")) {
+                    found = Some((repl, pre_len));
+                    break 'outer;
+                }
+            }
+        }
+        match found {
+            Some((repl, pre_len)) => {
+                out.push_str(repl);
+                i = k + pre_len;
+            }
+            None => {
+                out.extend(&chars[i..j]);
+                i = j;
+            }
+        }
+    }
+    out
+}
+
 /// Remplace les nombres par « # » (« 9 avions en zone S » → « # avions en zone S »).
 fn mask_numbers(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -1292,6 +1424,8 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         last_ask: HashMap::new(),
         spoken: VecDeque::new(),
         marked: HashMap::new(),
+        signal_at: HashMap::new(),
+        promised: HashMap::new(),
     };
     loop {
         match rx.recv_timeout(Duration::from_millis(100)) {
@@ -1361,7 +1495,16 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{mask_numbers, strip_own_name, totals_line};
+    use super::{drop_amounts, mask_numbers, promises_gift, strip_own_name, totals_line};
+    #[test]
+    fn gift_promises() {
+        assert!(promises_gift("Je t'envoie 3000 de masse tout de suite."));
+        assert!(!promises_gift("Envoyons un éclaireur en zone N."));
+        assert_eq!(drop_amounts("Je t'envoie 3 000 de masse et 37550 d'énergie."), "Je t'envoie de la masse et de l'énergie.");
+        assert_eq!(drop_amounts("Je te donne 200 points de recherche."), "Je te donne des points de recherche.");
+        assert_eq!(drop_amounts("Zone 2 : 12 chars"), "Zone 2 : 12 chars");
+    }
+
     #[test]
     fn strips_name() {
         let n = "Hawthorne (AI: Gong Adaptive)";

@@ -56,7 +56,8 @@ vérifie qu'elles sont permises, et les envoie au mod (SimCallback : identique c
 - `[[defendre ZONE]]`, `[[tenir ZONE]]`, `[[frapper ZONE]]`, `[[defendre base]]` : groupe d'attaque de
   DarkLegacyAI (`DLAIAttack.PingOrder`, comme les signaux Attaque/Déplacement/Alerte). Un ordre / 30 s.
   Une frappe vise le centre des ennemis vus dans la zone.
-- `[[donner masse|energie N]]` : don au joueur qui parle (au plus la moitié du stock, un don / 45 s).
+- `[[donner masse|energie|recherche N PSEUDO]]` : don à un joueur humain allié, par défaut celui qui parle
+  (au plus la moitié du stock, un don / 45 s par joueur et ressource).
 - `[[production terre|air|mer|tech|rush|defense|normale MIN]]` : drapeaux de personnalité de M28
   (`M28PersLand`…), valeurs d'origine rétablies à l'expiration (10 min au plus).
 - `[[posture rush|tech|tortue|contre MIN]]` : phase adaptative de DarkLegacyAI, tenue pendant la durée
@@ -68,6 +69,14 @@ Quand l'IA peut agir (choix de Wafèlmolt, 01/12) :
   elle prévient, et peut seulement défendre ou tenir ;
 - **point stratégique** toutes les 3 min : elle peut changer sa production et sa posture d'elle-même,
   en l'annonçant ; sinon elle répond « RAS » et ne dit rien.
+- **signal d'un joueur** (mod v11) : un signal Attaque, Alerte ou Déplacement d'un humain est remonté
+  au pont (hook de `SimPing.SpawnPing`) ; DLAI l'exécute déjà, l'IA alliée le commente en une phrase
+  et peut seulement ajuster sa production ou sa posture. Un commentaire par joueur / 30 s.
+
+Cohérence (mod v11) : une phrase qui annonce un don n'est dite que si un don part dans la même réponse
+(sinon le pont la retire), et sans montant : le jeu affiche le montant réel et ce qui l'a limité
+(« 175 de masse envoyés à X sur 300 demandés : je garde la moitié de mon stock »). Nos marqueurs
+écrivent une ligne `lever` (`"quiet":true`) dans le log, pour les distinguer de ceux de M28.
 Options : `--no-alerts`, `--alert-min N`, `--alert-cooldown S`, `--review MIN` (0 = jamais).
 Le modèle voit ses délais et leviers en cours (« Tes leviers : … »). Un refus du jeu est dit dans le chat.
 
