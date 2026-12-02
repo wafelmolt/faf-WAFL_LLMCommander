@@ -149,8 +149,9 @@ def parse_bridge(path, game_path):
     for l in lines:
         m = re.match(r'\[llm\] (.+?) réfléchit…(?: \((.+)\))?$', l)
         if m:
-            kind = {'alerte automatique': 'alerte', 'point stratégique': 'point',
-                    "signal d'un joueur": 'signal'}.get(m[2] or '', 'demande')
+            label = m[2] or ''
+            kind = ('alerte' if label.startswith('alerte') else 'point' if label.startswith('point')
+                    else 'signal' if label.startswith('signal') else 'demande')
             b['calls'][kind] = b['calls'].get(kind, 0) + 1
             continue
         m = re.match(r'\[llm\] fini \((.*?)\) : premier texte (\S+) ms, total (\d+) ms', l)

@@ -31,13 +31,15 @@ ce que font tes unités en détail (ton pilote automatique les commande) : ne pr
 puis le rapport de force catégorie par catégorie (terre, air, mer, ing, bât). Signale d'abord \
 le point le plus urgent, même si la question porte sur autre chose. Ne tire pas de conclusion \
 d'un écart de 1 ou 2 unités.\n\
-- Tu commandes seulement tes propres forces, et seulement par les balises de leviers décrites \
-dans le message. Ne promets jamais une action sans mettre sa balise ; ce que les leviers ne \
+- Tu commandes seulement tes propres forces, et seulement par les leviers décrits dans le message \
+(outils ou balises). Ne promets jamais une action sans l'exécuter par son levier ; ce que les leviers ne \
 couvrent pas, dis franchement que tu ne peux pas le faire, puis donne ton avis tactique.\n\
 - Revenus en unités par seconde. 'terre', 'air', 'mer' = unités mobiles de combat, \
 'ing' = ingénieurs, 'bât' = bâtiments, 'exp' = expérimentales. Zones : N = haut de la carte.";
 
 const MAX_ATTEMPTS: u32 = 3;
+/// plafond de jetons d'un appel avec réflexion (réflexion + réponse)
+const THINK_MAX_TOKENS: u32 = 2000;
 const ANTHROPIC_VERSION: &str = "2026-10-21";
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -92,6 +94,15 @@ pub struct Provider {
     pub max_tokens: u32,
 }
 
+/// Options propres à un appel : leviers en outils, réflexion.
+#[derive(Clone, Debug, Default)]
+pub struct Call {
+    /// Outils au format neutre : [{name, description, parameters}] ; vide = pas d'outils.
+    pub tools: Vec<Value>,
+    /// Réflexion (raisonnement) pour cet appel : effort faible ; sinon coupée quand l'API le permet.
+    pub think: bool,
+}
+
 /// Jetons facturés d'une réponse, et coût exact si le serveur le donne (OpenRouter).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Usage {
@@ -109,11 +120,48 @@ impl Provider {
         }
     }
 
-    fn body(&self, system: &str, user: &str) -> Value {
+    fn body(&self, system: &str, user: &str, call: &Call) -> Value {
         let mut b = self.base_body(system, user);
         if let (Some(Value::Object(extra)), Value::Object(obj)) = (&self.extra_body, &mut b) {
             for (k, v) in extra {
                 obj.insert(k.clone(), v.clone());
+            }
+        }
+        if !call.tools.is_empty() {
+            b["tools"] = match self.kind {
+                Kind::OpenAi => Value::Array(
+                    call.tools.iter().map(|t| json!({ "type": "function", "function": t })).collect(),
+                ),
+                Kind::Anthropic => Value::Array(
+                    call.tools
+                        .iter()
+                        .map(|t| json!({ "name": t["name"], "description": t["description"], "input_schema": t["parameters"] }))
+                        .collect(),
+                ),
+            };
+            b["tool_choice"] = match self.kind {
+                Kind::OpenAi => json!("auto"),
+                Kind::Anthropic => json!({ "type": "auto" }),
+            };
+        }
+        // réflexion dynamique : elle remplace le réglage général de --extra-body pour cet appel,
+        // avec de la marge de jetons (la réflexion est comptée dans max_tokens)
+        if call.think {
+            b["max_tokens"] = json!(self.max_tokens.max(THINK_MAX_TOKENS));
+        }
+        match self.kind {
+            Kind::OpenAi => {
+                if call.think {
+                    b["reasoning"] = json!({ "effort": "low" });
+                }
+            }
+            Kind::Anthropic => {
+                if call.think {
+                    b["thinking"] = json!({ "type": "adaptive" });
+                } else {
+                    // coupée : accepté jusqu'à l'effort high (Haiku 5.5)
+                    b["thinking"] = json!({ "type": "disabled" });
+                }
             }
         }
         b
@@ -180,6 +228,13 @@ impl Provider {
                     return Event::Error(err.to_string());
                 }
                 let choice = &v["choices"][0];
+                if let Some(tc) = choice["delta"]["tool_calls"].get(0) {
+                    return Event::Tool {
+                        index: tc["index"].as_u64().unwrap_or(0),
+                        name: tc["function"]["name"].as_str().map(str::to_string),
+                        args: tc["function"]["arguments"].as_str().unwrap_or("").to_string(),
+                    };
+                }
                 let text = choice["delta"]["content"].as_str().unwrap_or("").to_string();
                 let stop = choice["finish_reason"].as_str().map(str::to_string);
                 Event::Text { text, stop }
@@ -188,6 +243,16 @@ impl Provider {
                 Some("content_block_delta") if v["delta"]["type"] == "text_delta" => Event::Text {
                     text: v["delta"]["text"].as_str().unwrap_or("").to_string(),
                     stop: None,
+                },
+                Some("content_block_start") if v["content_block"]["type"] == "tool_use" => Event::Tool {
+                    index: v["index"].as_u64().unwrap_or(0),
+                    name: v["content_block"]["name"].as_str().map(str::to_string),
+                    args: String::new(),
+                },
+                Some("content_block_delta") if v["delta"]["type"] == "input_json_delta" => Event::Tool {
+                    index: v["index"].as_u64().unwrap_or(0),
+                    name: None,
+                    args: v["delta"]["partial_json"].as_str().unwrap_or("").to_string(),
                 },
                 Some("message_delta") => Event::Text {
                     text: String::new(),
@@ -237,12 +302,16 @@ impl Provider {
 
 enum Event {
     Text { text: String, stop: Option<String> },
+    /// Début d'un appel d'outil (n° de bloc, nom) et morceau de ses arguments JSON.
+    Tool { index: u64, name: Option<String>, args: String },
     Error(String),
 }
 
 pub enum Chunk {
     /// Une phrase complète prête à être dite.
     Sentence(String),
+    /// Appel d'outil complet : nom et arguments (JSON invalide = objet vide, le pont refusera).
+    Tool { name: String, args: Value },
     /// Fin : temps jusqu'au premier texte, temps total, raison d'arrêt.
     Done { first_ms: Option<u128>, total_ms: u128, stop: String, usage: Option<Usage> },
     Error(String),
@@ -297,11 +366,11 @@ fn take_sentence(buf: &mut String, min_len: usize) -> Option<String> {
     if s.is_empty() { None } else { Some(s) }
 }
 
-pub fn stream(p: &Provider, system: &str, user: &str, mut emit: impl FnMut(Chunk)) {
+pub fn stream(p: &Provider, system: &str, user: &str, call: &Call, mut emit: impl FnMut(Chunk)) {
     let start = Instant::now();
     // Nouvel essai sur 429 (débit limité, fréquent en gratuit) et erreurs 5xx,
     // avant tout texte reçu : on respecte Retry-After s'il est court.
-    let body = p.body(system, user);
+    let body = p.body(system, user, call);
     let mut attempt = 0;
     let resp = loop {
         attempt += 1;
@@ -337,6 +406,8 @@ pub fn stream(p: &Provider, system: &str, user: &str, mut emit: impl FnMut(Chunk
     let mut first_ms = None;
     let mut stop = String::from("?");
     let mut usage = Usage::default();
+    // appels d'outils en cours de réception, par n° de bloc (dans l'ordre d'arrivée)
+    let mut tools: Vec<(u64, String, String)> = Vec::new();
     for line in BufReader::new(resp.into_reader()).lines() {
         let line = match line {
             Ok(l) => l,
@@ -367,12 +438,26 @@ pub fn stream(p: &Provider, system: &str, user: &str, mut emit: impl FnMut(Chunk
                     stop = s;
                 }
             }
+            Event::Tool { index, name, args } => {
+                if first_ms.is_none() {
+                    first_ms = Some(start.elapsed().as_millis());
+                }
+                match tools.iter_mut().find(|t| t.0 == index) {
+                    Some(t) => t.2.push_str(&args),
+                    None => tools.push((index, name.unwrap_or_default(), args)),
+                }
+            }
             Event::Error(e) => emit(Chunk::Error(format!("API : {e}"))),
         }
     }
     let rest = buf.trim();
     if !rest.is_empty() {
         emit(Chunk::Sentence(rest.to_string()));
+    }
+    // les outils après le texte : une annonce de don attend sa balise (voir le pont)
+    for (_, name, args) in tools {
+        let args = if args.trim().is_empty() { json!({}) } else { serde_json::from_str(&args).unwrap_or(json!({})) };
+        emit(Chunk::Tool { name, args });
     }
     let usage = if usage == Usage::default() { None } else { Some(usage) };
     emit(Chunk::Done { first_ms, total_ms: start.elapsed().as_millis(), stop, usage });
@@ -415,7 +500,7 @@ mod tests {
         assert!(matches!(p.parse_event(&v), Event::Text { ref text, stop: None } if text == "Salut"));
         let v: Value = serde_json::from_str(r#"{"choices":[{"delta":{},"finish_reason":"stop"}]}"#).unwrap();
         assert!(matches!(p.parse_event(&v), Event::Text { ref text, stop: Some(ref s) } if text.is_empty() && s == "stop"));
-        let b = p.body("sys", "u");
+        let b = p.body("sys", "u", &Call::default());
         assert_eq!(b["messages"][0]["role"], "system");
         assert!(b.get("reasoning_effort").is_none());
     }
@@ -427,7 +512,7 @@ mod tests {
         let v: Value = serde_json::from_str(r#"{"choices":[],"usage":{"prompt_tokens":1500,"completion_tokens":80,"cost":0.00019}}"#).unwrap();
         p.read_usage(&v, &mut u);
         assert_eq!(u, Usage { input: 1500, output: 80, cost: Some(0.00019) });
-        assert_eq!(p.body("s", "u")["stream_options"]["include_usage"], true);
+        assert_eq!(p.body("s", "u", &Call::default())["stream_options"]["include_usage"], true);
         let p = provider(Kind::Anthropic);
         let mut u = Usage::default();
         p.read_usage(&serde_json::from_str(r#"{"type":"message_start","message":{"usage":{"input_tokens":1200,"cache_read_input_tokens":300,"output_tokens":1}}}"#).unwrap(), &mut u);
@@ -448,10 +533,31 @@ mod tests {
     fn extra_body_merged() {
         let mut p = provider(Kind::OpenAi);
         p.extra_body = Some(serde_json::from_str(r#"{"reasoning":{"enabled":false},"max_tokens":300}"#).unwrap());
-        let b = p.body("sys", "u");
+        let b = p.body("sys", "u", &Call::default());
         assert_eq!(b["reasoning"]["enabled"], false);
         assert_eq!(b["max_tokens"], 300);
         assert_eq!(b["model"], "m");
+    }
+
+    #[test]
+    fn tools_and_thinking() {
+        let tool = json!({ "name": "don", "description": "d", "parameters": { "type": "object" } });
+        let call = Call { tools: vec![tool], think: true };
+        let mut p = provider(Kind::OpenAi);
+        p.extra_body = Some(json!({ "reasoning": { "enabled": false } }));
+        let b = p.body("s", "u", &call);
+        assert_eq!(b["tools"][0]["function"]["name"], "don");
+        assert_eq!(b["reasoning"]["effort"], "low");
+        assert_eq!(p.body("s", "u", &Call::default())["reasoning"]["enabled"], false);
+        let v = json!({"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"don","arguments":"{\"ress"}}]}}]});
+        assert!(matches!(p.parse_event(&v), Event::Tool { index: 0, name: Some(ref n), ref args } if n == "don" && args == "{\"ress"));
+        let p = provider(Kind::Anthropic);
+        let b = p.body("s", "u", &call);
+        assert_eq!(b["tools"][0]["input_schema"]["type"], "object");
+        assert_eq!(b["thinking"]["type"], "adaptive");
+        assert_eq!(p.body("s", "u", &Call::default())["thinking"]["type"], "disabled");
+        let v = json!({"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{}"}});
+        assert!(matches!(p.parse_event(&v), Event::Tool { index: 1, name: None, ref args } if args == "{}"));
     }
 
     #[test]
@@ -459,7 +565,7 @@ mod tests {
         let p = provider(Kind::Anthropic);
         let v: Value = serde_json::from_str(r#"{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hi"}}"#).unwrap();
         assert!(matches!(p.parse_event(&v), Event::Text { ref text, .. } if text == "Hi"));
-        let b = p.body("sys", "u");
+        let b = p.body("sys", "u", &Call::default());
         assert_eq!(b["system"], "sys");
     }
 }

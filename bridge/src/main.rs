@@ -43,6 +43,8 @@ struct Config {
     logs: PathBuf,
     mods: PathBuf,
     all_chat: bool,
+    /// leviers donnés au modèle en outils (function calling) plutôt qu'en balises [[...]]
+    tools: bool,
     from_start: bool,
     limits: Limits,
     alerts: Alerts,
@@ -114,7 +116,13 @@ const USAGE: &str = "wafl-llm-bridge [options]
   --extra-body JSON      champs ajoutés au corps de la requête, pour les options propres
                          à un serveur. OpenRouter, modèles qui raisonnent :
                          --extra-body '{\"reasoning\":{\"enabled\":false}}'
-  --max-tokens N         plafond de jetons générés par réponse (défaut : 300)
+  --max-tokens N         plafond de jetons générés par réponse (défaut : 600 ; un appel avec
+                         réflexion en a au moins 2000)
+  --leviers outils|balises
+                         outils (défaut) : leviers donnés en appels d'outils (function calling) ;
+                         balises : leviers écrits [[...]] dans le texte (modèles sans outils)
+Réflexion dynamique : activée (effort faible) pour les points stratégiques, coupée ailleurs
+quand l'API le permet ; elle remplace pour ces appels le réglage de --extra-body.
 Garde-fous de coût (pour toute la durée du pont) :
   --budget DOLLARS       au-delà, l'IA ne consulte plus le LLM (ex. 0.50)
   --price-in P           prix en $ par million de jetons d'entrée   } si le serveur ne
@@ -151,6 +159,7 @@ fn parse_args() -> Result<Config, String> {
         logs: home().join(".faforever").join("logs"),
         mods: default_mods(),
         all_chat: false,
+        tools: true,
         limits: Limits { cooldown: Duration::from_secs(5), ..Default::default() },
         alerts: Alerts { on: true, min_units: 8, cooldown: Duration::from_secs(120), review: Some(Duration::from_secs(180)) },
         from_start: false,
@@ -158,7 +167,7 @@ fn parse_args() -> Result<Config, String> {
     let mut kind = llm::Kind::OpenAi;
     let (mut base_url, mut model, mut key_env, mut effort) = (None, None, None, None);
     let mut extra_body: Option<Value> = None;
-    let mut max_tokens: u32 = 300;
+    let mut max_tokens: u32 = 600;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         let mut val = || args.next().ok_or(format!("{a} attend une valeur"));
@@ -201,6 +210,13 @@ fn parse_args() -> Result<Config, String> {
             "--logs" => c.logs = PathBuf::from(val()?),
             "--mods" => c.mods = PathBuf::from(val()?),
             "--all-chat" => c.all_chat = true,
+            "--leviers" => {
+                c.tools = match val()?.as_str() {
+                    "outils" => true,
+                    "balises" => false,
+                    _ => return Err("--leviers attend outils ou balises".into()),
+                }
+            }
             "--from-start" => c.from_start = true,
             "--no-alerts" => c.alerts.on = false,
             "--review" => {
@@ -964,15 +980,20 @@ unités mobiles vues depuis moins de 30 s (à leur dernière position connue) et
 ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\n\n{}\n\n{message}",
             self.describe_state(army),
             history,
-            levers::help(ask.scope)
+            if self.cfg.tools { levers::help_tools(ask.scope) } else { levers::help(ask.scope) }
         );
+        let call = llm::Call {
+            tools: if self.cfg.tools { levers::tools(ask.scope) } else { Vec::new() },
+            // réflexion dynamique : seulement quand personne n'attend la réponse
+            think: ask.scope == Scope::Review,
+        };
         let Some(provider) = self.cfg.llm.clone() else { return };
         let tx = self.tx.clone();
         println!(
             "[llm] {nick} réfléchit…{}",
             match ask.scope {
                 Scope::Alert => " (alerte automatique)",
-                Scope::Review => " (point stratégique)",
+                Scope::Review => " (point stratégique, avec réflexion)",
                 Scope::Signal => " (signal d'un joueur)",
                 Scope::Request => "",
             }
@@ -980,7 +1001,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         self.current.insert(army, ask);
         self.said.remove(&army);
         thread::spawn(move || {
-            llm::stream(&provider, llm::SYSTEM_PROMPT, &user_content, |chunk| {
+            llm::stream(&provider, llm::SYSTEM_PROMPT, &user_content, &call, |chunk| {
                 let _ = tx.send(Ev::Llm { army, chunk });
             });
         });
@@ -1020,6 +1041,14 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             self.spoke.insert(army);
             self.say(army, text, None);
         }
+        for tag in tags {
+            self.apply_tag(army, &tag);
+        }
+    }
+
+    /// Levier demandé par le modèle (balise écrite ou appel d'outil converti) : vérifié puis envoyé.
+    fn apply_tag(&mut self, army: i64, tag: &str) {
+        let nick = self.nick(army);
         let (requester, scope) = self
             .current
             .get(&army)
@@ -1038,29 +1067,27 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             .filter_map(|a| Some((a["nick"].as_str()?.to_string(), a["i"].as_i64()?)))
             .filter(|(_, i)| allies.contains(i))
             .collect();
-        for tag in tags {
-            match levers::parse(&tag, army, requester, scope, &players) {
-                Ok(t) => {
-                    if let Some(why) = self.already_active(army, &t.action) {
-                        println!("[levier] {nick} → {} : ignoré ({why})", t.label);
-                        continue;
-                    }
-                    println!("[levier] {nick} → {}", t.label);
-                    self.acted.insert(army);
-                    if matches!(&t.action, Action::Lever { kind: "give", .. }) {
-                        // l'annonce passe avant le don, dont le jeu donne ensuite le montant réel
-                        for p in self.promised.remove(&army).unwrap_or_default() {
-                            *self.said.entry(army).or_default() += 1;
-                            self.spoke.insert(army);
-                            self.say(army, p, None);
-                        }
-                    }
-                    self.queue(t.action, None);
+        match levers::parse(tag, army, requester, scope, &players) {
+            Ok(t) => {
+                if let Some(why) = self.already_active(army, &t.action) {
+                    println!("[levier] {nick} → {} : ignoré ({why})", t.label);
+                    return;
                 }
-                Err(e) => {
-                    eprintln!("[levier] {nick} : balise [[{tag}]] refusée : {e}");
-                    self.note(format!("(levier de {nick} refusé par le pont : {e})"));
+                println!("[levier] {nick} → {}", t.label);
+                self.acted.insert(army);
+                if matches!(&t.action, Action::Lever { kind: "give", .. }) {
+                    // l'annonce passe avant le don, dont le jeu donne ensuite le montant réel
+                    for p in self.promised.remove(&army).unwrap_or_default() {
+                        *self.said.entry(army).or_default() += 1;
+                        self.spoke.insert(army);
+                        self.say(army, p, None);
+                    }
                 }
+                self.queue(t.action, None);
+            }
+            Err(e) => {
+                eprintln!("[levier] {nick} : balise [[{tag}]] refusée : {e}");
+                self.note(format!("(levier de {nick} refusé par le pont : {e})"));
             }
         }
     }
@@ -1193,6 +1220,17 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
     fn on_llm(&mut self, army: i64, chunk: llm::Chunk) {
         match chunk {
             llm::Chunk::Sentence(s) => self.on_sentence(army, s),
+            llm::Chunk::Tool { name, args } => match levers::tool_to_tag(&name, &args) {
+                Ok(tag) => {
+                    println!("[llm] {} appelle l'outil {name} {args}", self.nick(army));
+                    self.apply_tag(army, &tag);
+                }
+                Err(e) => {
+                    let nick = self.nick(army);
+                    eprintln!("[levier] {nick} : outil {name} {args} refusé : {e}");
+                    self.note(format!("(levier de {nick} refusé par le pont : {e})"));
+                }
+            },
             llm::Chunk::Error(e) => eprintln!("[llm] erreur : {e}"),
             llm::Chunk::Retry { code, wait_ms } => println!("[llm] serveur occupé (HTTP {code}), nouvel essai dans {wait_ms} ms"),
             llm::Chunk::Done { first_ms, total_ms, stop, usage } => {

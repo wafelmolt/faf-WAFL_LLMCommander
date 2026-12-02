@@ -50,9 +50,14 @@ Pour suivre l'IA sans lire le chat, et vérifier que ses décisions collent au j
 Réponses courtes : une phrase (deux au plus dites dans le chat, le reste est coupé) ; le point
 stratégique ne parle que s'il change quelque chose.
 
-## Leviers de l'IA (étape 3, mod v5)
-L'IA agit sur elle-même en ajoutant des balises à sa réponse ; le pont les retire du chat,
-vérifie qu'elles sont permises, et les envoie au mod (SimCallback : identique chez tous, et au replay).
+## Leviers de l'IA (étape 3, mod v5 ; outils depuis la v12)
+Depuis la v12, les leviers sont donnés au modèle en **appels d'outils** (function calling, API OpenAI
+comme Anthropic) : `ordre`, `don`, `production`, `posture`, avec un schéma JSON. Le modèle ne reçoit que
+les outils permis dans le contexte (alerte : `ordre` défendre/tenir ; point stratégique et signal :
+`production` et `posture`), ne peut pas en inventer, et chaque appel est converti en balise puis vérifié
+comme elle. `--leviers balises` revient à l'ancien mode, pour un modèle qui ne gère pas les outils :
+l'IA ajoute des balises à sa réponse ; le pont les retire du chat, vérifie qu'elles sont permises, et
+les envoie au mod (SimCallback : identique chez tous, et au replay).
 - `[[defendre ZONE]]`, `[[tenir ZONE]]`, `[[frapper ZONE]]`, `[[defendre base]]` : groupe d'attaque de
   DarkLegacyAI (`DLAIAttack.PingOrder`, comme les signaux Attaque/Déplacement/Alerte). Un ordre / 30 s.
   Une frappe vise le centre des ennemis vus dans la zone.
@@ -119,9 +124,13 @@ le pont s'arrête trop tôt.
      Pour un modèle qui raisonne (Nemotron, ERNIE), ajouter
      `--extra-body '{"reasoning":{"enabled":false}}'`, sinon il peut tout dépenser en réflexion
      et répondre vide.
+   - **Réflexion dynamique** (v12) : le pont active la réflexion, effort faible, pour les seuls
+     points stratégiques (personne n'attend la réponse ; plafond porté à 2000 jetons), et la coupe
+     ailleurs quand l'API le permet (OpenRouter : `reasoning.effort`, qui remplace `--extra-body`
+     pour cet appel ; Anthropic : `thinking` adaptatif ou coupé). Aucune option à régler.
    - **Garde-fous de coût** (modèle payant) : `--budget 0.50` (en $, pour toute la durée du pont),
      `--max-requests N`, `--cooldown 5` (secondes entre deux questions d'un joueur),
-     `--max-tokens 300` (défaut). Le coût vient du serveur (OpenRouter le donne) ou de
+     `--max-tokens 600` (défaut). Le coût vient du serveur (OpenRouter le donne) ou de
      `--price-in` / `--price-out` ($ par million de jetons). Budget atteint : l'IA répond
      « (j'ai épuisé mon budget de réflexion pour cette session) » sans appeler le LLM.
      Verrou absolu côté fournisseur : crédit prépayé sans recharge automatique, et une clé

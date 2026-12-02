@@ -3,6 +3,7 @@
 //! qu'elles sont permises dans ce contexte, et les traduit en actions du mod.
 
 use crate::inbox::Action;
+use serde_json::{json, Value};
 
 pub const ZONES: [&str; 9] = ["NO", "N", "NE", "O", "C", "E", "SO", "S", "SE"];
 
@@ -225,9 +226,143 @@ Si la menace est réelle, tu peux envoyer ton groupe la défendre avec [[defendr
     }
 }
 
+/// Leviers en outils (function calling) permis dans ce contexte, au format neutre
+/// {name, description, parameters} ; le pont les convertit en balises et les vérifie comme elles.
+pub fn tools(scope: Scope) -> Vec<Value> {
+    let zones: Vec<&str> = ZONES.iter().copied().chain(["base"]).collect();
+    let minutes = json!({ "type": "integer", "minimum": 1, "maximum": 10, "description": "durée en minutes (10 au plus)" });
+    let ordre = |actions: &[&str]| {
+        json!({
+            "name": "ordre",
+            "description": "Envoie ton groupe d'attaque (DarkLegacyAI) défendre, tenir ou frapper une zone. \
+zone « base » = la base du joueur concerné. Un ordre toutes les 30 s au plus.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": { "type": "string", "enum": actions },
+                    "zone": { "type": "string", "enum": zones },
+                },
+                "required": ["action", "zone"],
+                "additionalProperties": false,
+            }
+        })
+    };
+    let don = json!({
+        "name": "don",
+        "description": "Donne de la masse, de l'énergie ou des points de recherche à un joueur humain allié. \
+N'annonce aucun montant : le jeu affiche ce qui part vraiment (tu gardes au moins la moitié de ton stock). \
+Un don par joueur et par ressource toutes les 45 s.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "ressource": { "type": "string", "enum": ["masse", "energie", "recherche"] },
+                "montant": { "type": "integer", "minimum": 1, "description": "facultatif" },
+                "joueur": { "type": "string", "description": "pseudo du joueur ; par défaut celui qui te parle" },
+            },
+            "required": ["ressource"],
+            "additionalProperties": false,
+        }
+    });
+    let production = json!({
+        "name": "production",
+        "description": "Oriente tes usines pendant quelques minutes (« normale » annule l'orientation en cours).",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "orientation": { "type": "string", "enum": ["terre", "air", "mer", "tech", "rush", "defense", "normale"] },
+                "minutes": minutes,
+            },
+            "required": ["orientation", "minutes"],
+            "additionalProperties": false,
+        }
+    });
+    let posture = json!({
+        "name": "posture",
+        "description": "Change ton attitude générale pendant quelques minutes, puis ton pilote DLAI reprend la main.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "posture": { "type": "string", "enum": ["rush", "tech", "tortue", "contre"] },
+                "minutes": minutes,
+            },
+            "required": ["posture", "minutes"],
+            "additionalProperties": false,
+        }
+    });
+    match scope {
+        Scope::Request => vec![ordre(&["defendre", "tenir", "frapper"]), don, production, posture],
+        Scope::Alert => vec![ordre(&["defendre", "tenir"])],
+        Scope::Review | Scope::Signal => vec![production, posture],
+    }
+}
+
+/// Appel d'outil → balise équivalente (vérifiée ensuite par `parse`, comme une balise écrite).
+pub fn tool_to_tag(name: &str, args: &Value) -> Result<String, String> {
+    let s = |k: &str| args[k].as_str().map(str::trim).filter(|v| !v.is_empty());
+    let n = |k: &str| args[k].as_u64();
+    let tag = match name {
+        "ordre" => format!("{} {}", s("action").ok_or("action manquante")?, s("zone").ok_or("zone manquante")?),
+        "don" => {
+            let mut t = format!("donner {}", s("ressource").ok_or("ressource manquante")?);
+            if let Some(m) = n("montant") {
+                t.push_str(&format!(" {m}"));
+            }
+            if let Some(j) = s("joueur") {
+                // un pseudo en un mot : le pont le cherche par préfixe
+                t.push_str(&format!(" {}", j.split_whitespace().next().unwrap_or(j)));
+            }
+            t
+        }
+        "production" => format!("production {} {}", s("orientation").ok_or("orientation manquante")?, n("minutes").unwrap_or(3)),
+        "posture" => format!("posture {} {}", s("posture").ok_or("posture manquante")?, n("minutes").unwrap_or(3)),
+        other => return Err(format!("outil inconnu : {other}")),
+    };
+    Ok(tag)
+}
+
+/// Consignes des leviers quand ils sont donnés en outils (le détail est dans leur description).
+pub fn help_tools(scope: Scope) -> &'static str {
+    match scope {
+        Scope::Request => "Leviers : tu agis seulement en appelant les outils fournis (ordre, don, production, posture), \
+jamais en écrivant une balise. Un appel est exécuté tout de suite : ne le fais que pour une action que tu fais maintenant, \
+jamais pour une proposition ni une condition. N'utilise un levier que si le joueur le demande ou l'approuve clairement ; \
+annonce ce que tu fais en une phrase, sans montant pour un don. Sans demande d'action, n'appelle aucun outil. \
+Aucun autre levier n'existe : pas d'éclaireur, de repli, de construction ni de micro ; ne dis jamais que tu le fais, \
+conseille plutôt aux joueurs de le faire.",
+        Scope::Review => "POINT STRATÉGIQUE PÉRIODIQUE : personne ne t'a parlé. Décide si tu changes ta production \
+ou ta posture au vu de l'état (menaces, rapport de force par catégorie, ce qu'on sait de l'ennemi), avec les outils \
+production et posture. Si tu changes quelque chose, annonce-le en UNE phrase courte avec ta raison et appelle l'outil. \
+Si rien ne justifie un changement, réponds seulement « RAS », sans outil ni commentaire : rien ne sera dit dans le chat. \
+Une orientation déjà en cours (voir « Tes leviers ») n'a pas à être renouvelée. Ne change pas d'avis sans fait nouveau \
+par rapport à tes décisions récentes (voir le chat). Aucun don ni aucune autre action n'est possible ici : n'en promets pas.",
+        Scope::Alert => "ALERTE AUTOMATIQUE : personne ne t'a parlé. Préviens tes alliés en une phrase courte. \
+Si la menace est réelle, tu peux envoyer ton groupe la défendre ou tenir avec l'outil ordre (zone « base » = la base \
+menacée) ; aucun autre levier n'est permis ici.",
+        Scope::Signal => "SIGNAL D'UN JOUEUR : ton pilote DLAI exécute déjà ce signal avec tes unités, ne redonne pas \
+l'ordre. Réponds en UNE phrase courte à ce joueur : ce que tu sais de la zone d'après l'état (ennemis repérés, ou rien \
+de repéré), ou une réserve utile. Si le signal le justifie vraiment, tu peux ajuster ta production ou ta posture avec \
+leurs outils. Aucun don ni aucun autre levier ici.",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tools_become_tags() {
+        let p = vec![("Wafls".to_string(), 1)];
+        let tag = tool_to_tag("don", &json!({ "ressource": "masse", "montant": 300, "joueur": "Wafls" })).unwrap();
+        assert_eq!(tag, "donner masse 300 Wafls");
+        assert!(parse(&tag, 2, Some(1), Scope::Request, &p).is_ok());
+        assert_eq!(tool_to_tag("ordre", &json!({ "action": "defendre", "zone": "base" })).unwrap(), "defendre base");
+        assert_eq!(tool_to_tag("production", &json!({ "orientation": "air", "minutes": 4 })).unwrap(), "production air 4");
+        assert!(tool_to_tag("eclaireur", &json!({})).is_err());
+        assert!(tool_to_tag("ordre", &json!({ "action": "frapper" })).is_err());
+        let names: Vec<String> = tools(Scope::Alert).iter().map(|t| t["name"].as_str().unwrap().to_string()).collect();
+        assert_eq!(names, vec!["ordre"]);
+        assert_eq!(tools(Scope::Review).len(), 2);
+    }
 
     #[test]
     fn extracts_tags() {

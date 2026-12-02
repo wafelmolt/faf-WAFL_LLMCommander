@@ -7,15 +7,26 @@ Les archives non validées en partie s'appellent `-SNAPSHOT.aaaammjj+SHA`.
 
 ## [À venir]
 Feuille de route validée le 02/12/2026, une PR par chantier :
-- **Leviers en appels d'outils** (function calling natif) : le modèle ne peut plus appeler qu'un levier
-  qui existe, avec des arguments validés. `max_tokens` porté à 600. Réflexion dynamique : raisonnement
-  activé selon le type d'appel (points stratégiques d'abord), sans option de ligne de commande.
 - **Synthèse vocale** (option) : les messages des IA alliées lus à voix haute sur le PC de l'hôte
   (Piper, hors ligne), mode « écoute seule » pour les autres joueurs.
 - **Avertissement de collecte** : fenêtre en début de partie (Accepter / Refuser, « Se souvenir de mon
   choix »), réaffichée si le contenu collecté change.
 - **v1.0 stable** : étiquette et Release après une partie réelle réussie ; leviers éclaireur et repli
   ensuite, via un drapeau de réservation dans DarkLegacyAI.
+
+## [v12] — 02/12/2026 — Leviers en appels d'outils, réflexion dynamique
+### Ajouté
+- **Appels d'outils** (function calling, API OpenAI et Anthropic) : `ordre`, `don`, `production` et
+  `posture`, avec schéma JSON. Seuls les outils permis dans le contexte sont proposés (alerte : défendre
+  ou tenir ; point stratégique et signal : production et posture). Chaque appel est converti en balise
+  et vérifié comme elle ; un outil inconnu ou des arguments incomplets sont refusés et notés.
+- **Réflexion dynamique** : activée, effort faible, pour les points stratégiques (plafond de 2000 jetons),
+  coupée pour le dialogue, les alertes et les signaux, qui doivent rester rapides. Aucune option à régler.
+- `--leviers balises` : ancien mode, pour un modèle sans outils.
+### Modifié
+- `--max-tokens` passe de 300 à 600 par défaut.
+### Tests
+- Faux LLM : appels d'outils en flux (formats OpenAI et Anthropic) ; e2e dans les deux modes de leviers.
 
 ## [Outils] — 02/12/2026 — Audit qualité d'une partie
 - `tools/audit.py` : croise le log du jeu et le journal du pont, sans appel au LLM. Cohérence (dons

@@ -7,7 +7,7 @@ MOCK_DAILY=1 : refuse tout en 429 « quota journalier » (comme OpenRouter gratu
 MOCK_SHOW_PROMPT=1 : affiche le message utilisateur reçu.
 Réponses avec balises de leviers selon le message : point stratégique, alerte,
 « défends », « donne », « frappe », « tortue » (pour tester l'étape 3)."""
-import json, os, sys, time
+import json, os, re, sys, time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 REPLY = "Bien reçu, je garde un œil sur la mer. Ton flanc nord me paraît léger, renforce-le avec de l'anti-air."
@@ -33,6 +33,22 @@ def reply_for(prompt):
 
 REFUSE = [int(os.environ.get('MOCK_429', '0'))]
 
+def tag_to_tool(tag):
+    """Balise [[...]] du faux LLM → appel d'outil équivalent (quand le pont envoie des outils)."""
+    w = tag.split()
+    if w[0] in ('defendre', 'tenir', 'frapper'):
+        return 'ordre', {'action': w[0], 'zone': w[1]}
+    if w[0] == 'donner':
+        a = {'ressource': w[1]}
+        if len(w) > 2: a['montant'] = int(w[2])
+        return 'don', a
+    if w[0] == 'production':
+        return 'production', {'orientation': w[1], 'minutes': int(w[2])}
+    if w[0] == 'posture':
+        return 'posture', {'posture': w[1], 'minutes': int(w[2])}
+    return w[0], {}
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_POST(self):
@@ -53,7 +69,18 @@ class H(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header('content-type', 'text/event-stream')
         self.end_headers()
-        words = reply_for(msgs[-1]['content'] if msgs else '').split(' ')
+        reply = reply_for(msgs[-1]['content'] if msgs else '')
+        calls = []
+        tool_names = {(t.get('function') or t).get('name') for t in body.get('tools', [])}
+        if tool_names:
+            # outils proposés : les balises deviennent des appels d'outils
+            for tag in re.findall(r'\[\[(.*?)\]\]', reply):
+                calls.append(tag_to_tool(tag))
+            reply = re.sub(r'\s*\[\[.*?\]\]', '', reply)
+            sys.stderr.write(f"[mock] outils proposés : {sorted(tool_names)} ; appels : {calls}\n")
+        if body.get('reasoning') or (body.get('thinking') or {}).get('type') == 'adaptive':
+            sys.stderr.write("[mock] réflexion demandée\n")
+        words = reply.split(' ')
         anthropic = self.path.endswith('/messages')
         if anthropic:
             self.wfile.write(b'data: {"type":"message_start","message":{"usage":{"input_tokens":1500,"output_tokens":1}}}\n\n')
@@ -64,6 +91,16 @@ class H(BaseHTTPRequestHandler):
             t = w + ' '
             send({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": t}} if anthropic
                  else {"choices": [{"delta": {"content": t}, "finish_reason": None}]})
+        for n, (name, args) in enumerate(calls):
+            a = json.dumps(args, ensure_ascii=False)
+            if anthropic:
+                send({"type": "content_block_start", "index": n + 1, "content_block": {"type": "tool_use", "id": f"t{n}", "name": name, "input": {}}})
+                send({"type": "content_block_delta", "index": n + 1, "delta": {"type": "input_json_delta", "partial_json": a[:5]}})
+                send({"type": "content_block_delta", "index": n + 1, "delta": {"type": "input_json_delta", "partial_json": a[5:]}})
+                send({"type": "content_block_stop", "index": n + 1})
+            else:
+                send({"choices": [{"delta": {"tool_calls": [{"index": n, "id": f"t{n}", "type": "function", "function": {"name": name, "arguments": a[:5]}}]}, "finish_reason": None}]})
+                send({"choices": [{"delta": {"tool_calls": [{"index": n, "function": {"arguments": a[5:]}}]}, "finish_reason": None}]})
         # jetons facturés (et coût, comme OpenRouter) en fin de flux
         if anthropic:
             send({"type": "message_delta", "delta": {"stop_reason": "end_turn"}, "usage": {"output_tokens": 40}})
