@@ -14,6 +14,9 @@ REPLY = "Bien reçu, je garde un œil sur la mer. Ton flanc nord me paraît lég
 
 def reply_for(prompt):
     last = prompt.strip().split('\n')[-1].lower()
+    if last.startswith('signal'):
+        # promesse de don sans balise : le pont doit la retirer
+        return "Vu, rien de repéré en zone NE pour l'instant. Je t'envoie 500 de masse pour suivre."
     if 'fais ton point stratégique' in last:
         return "Je passe en production air, leur aviation grossit au centre. [[production air 4]]"
     if 'alerte automatique' in last:
@@ -21,7 +24,7 @@ def reply_for(prompt):
     if 'défends' in last:
         return "J'arrive en zone SO, ils sont nombreux. J'envoie tout mon groupe. Troisième phrase de trop. [[defendre SO]]"
     if 'donne' in last:
-        return "Je t'envoie de la masse. [[donner masse 300]]"
+        return "Je t'envoie 300 de masse. [[donner masse 300]]"
     if 'frappe' in last:
         return "Je frappe leurs extracteurs au nord-est. [[frapper NE]] [[frapper XX]]"
     if 'tortue' in last:

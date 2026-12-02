@@ -15,6 +15,9 @@ pub enum Scope {
     Alert,
     /// Point stratégique périodique : production et posture, sans demande d'un joueur.
     Review,
+    /// Signal (Attaque, Alerte, Déplacement) d'un joueur humain allié : son pilote DLAI l'exécute
+    /// déjà ; l'IA le commente et peut ajuster sa production ou sa posture.
+    Signal,
 }
 
 #[derive(Debug, PartialEq)]
@@ -62,6 +65,9 @@ pub fn parse(tag: &str, army: i64, requester: Option<i64>, scope: Scope, players
         if scope == Scope::Review {
             return Err("au point stratégique, seules la production et la posture sont permises".into());
         }
+        if scope == Scope::Signal {
+            return Err("ton pilote exécute déjà le signal du joueur : pas d'ordre en double".into());
+        }
         if scope == Scope::Alert && kind == "strike" {
             return Err("en alerte automatique, l'IA peut seulement défendre ou tenir".into());
         }
@@ -85,7 +91,7 @@ pub fn parse(tag: &str, army: i64, requester: Option<i64>, scope: Scope, players
     if scope == Scope::Alert {
         return Err(format!("« {verb} » n'est permis que sur demande d'un joueur"));
     }
-    if scope == Scope::Review && verb == "donner" {
+    if (scope == Scope::Review || scope == Scope::Signal) && verb == "donner" {
         return Err("un don ne se fait que sur demande d'un joueur".into());
     }
     match verb {
@@ -195,7 +201,9 @@ Un don par joueur et par ressource toutes les 45 s.\n\
 Une balise est exécutée tout de suite : ne l'écris que pour une action que tu fais maintenant, \
 jamais pour une proposition (« si tu veux… ») ni une condition. N'utilise un levier que si le joueur \
 le demande ou l'approuve clairement ; annonce ce que tu fais en une phrase. Sans demande d'action, \
-ne mets aucune balise.",
+ne mets aucune balise. Pour un don, n'annonce aucun montant : le jeu affiche lui-même ce qui part vraiment \
+(tu gardes au moins la moitié de ton stock). Aucun autre levier n'existe : pas d'éclaireur, de repli, \
+de construction ni de micro ; ne dis jamais que tu le fais, conseille plutôt aux joueurs de le faire.",
         Scope::Review => "POINT STRATÉGIQUE PÉRIODIQUE : personne ne t'a parlé. Décide si tu changes ta production \
 ou ta posture au vu de l'état (menaces, rapport de force par catégorie, ce qu'on sait de l'ennemi) :\n\
 - [[production terre|air|mer|tech|rush|defense|normale MINUTES]] (10 min au plus)\n\
@@ -203,7 +211,14 @@ ou ta posture au vu de l'état (menaces, rapport de force par catégorie, ce qu'
 Si tu changes quelque chose, annonce-le en UNE phrase courte avec ta raison, puis la balise. \
 Si rien ne justifie un changement, réponds seulement « RAS », sans balise ni commentaire : \
 rien ne sera dit dans le chat. Une orientation déjà en cours (voir « Tes leviers ») n'a pas à être renouvelée. \
-Ne change pas d'avis sans fait nouveau par rapport à tes décisions récentes (voir le chat).",
+Ne change pas d'avis sans fait nouveau par rapport à tes décisions récentes (voir le chat). \
+Aucun don ni aucune autre action n'est possible ici : n'en promets pas.",
+        Scope::Signal => "SIGNAL D'UN JOUEUR : ton pilote DLAI exécute déjà ce signal avec tes unités, \
+ne redonne pas l'ordre. Réponds en UNE phrase courte à ce joueur : ce que tu sais de la zone d'après l'état \
+(ennemis repérés, ou rien de repéré), ou une réserve utile. Si le signal le justifie vraiment, tu peux ajuster :\n\
+- [[production terre|air|mer|tech|rush|defense|normale MINUTES]] (10 min au plus)\n\
+- [[posture rush|tech|tortue|contre MINUTES]] (10 min au plus)\n\
+Aucun don ni aucun autre levier ici.",
         Scope::Alert => "ALERTE AUTOMATIQUE : personne ne t'a parlé. Préviens tes alliés en une phrase courte. \
 Si la menace est réelle, tu peux envoyer ton groupe la défendre avec [[defendre ZONE]] ou [[defendre base]] \
 (base = celle qui est menacée), ou [[tenir ZONE]] ; aucun autre levier n'est permis ici.",
