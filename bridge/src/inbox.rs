@@ -94,6 +94,11 @@ impl Inbox {
         Ok(path)
     }
 
+    /// Supprime un lot déjà lu par le jeu (le dossier ne grossit plus pendant la partie).
+    pub fn remove(&self, seq: u64) {
+        let _ = fs::remove_file(self.dir.join(format!("b{seq:06}.lua")));
+    }
+
     /// Vide les lots d'une partie précédente (ne touche qu'à bNNNNNN.lua / .tmp).
     pub fn clean(&self) -> io::Result<usize> {
         let mut n = 0;
