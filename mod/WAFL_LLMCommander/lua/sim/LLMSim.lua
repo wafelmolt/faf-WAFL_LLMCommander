@@ -272,6 +272,11 @@ local function ArmySummary(i, brain)
         dead = brain:IsDefeated() and true or false,
     }
     if s.dead then return s end
+    -- personnage M28 (voix et ton du pont) : numéro de M28Chat.refiAssignedPersonality
+    if not s.human then
+        local ok, pers = pcall(function() return rawget(brain, 'M28ChatPers') end)
+        if ok and type(pers) == 'number' then s.pers = pers end
+    end
     s.allies = {}
     for j, other in ipairs(ArmyBrains) do
         if j ~= i and not ArmyIsCivilian(j) and IsAlly(i, j) then

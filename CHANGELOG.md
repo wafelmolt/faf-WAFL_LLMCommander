@@ -7,12 +7,24 @@ Les archives non validées en partie s'appellent `-SNAPSHOT.aaaammjj+SHA`.
 
 ## [À venir]
 Feuille de route validée le 02/12/2026, une PR par chantier :
-- **Synthèse vocale** (option) : les messages des IA alliées lus à voix haute sur le PC de l'hôte
-  (Piper, hors ligne), mode « écoute seule » pour les autres joueurs.
 - **Avertissement de collecte** : fenêtre en début de partie (Accepter / Refuser, « Se souvenir de mon
   choix »), réaffichée si le contenu collecté change.
 - **v1.0 stable** : étiquette et Release après une partie réelle réussie ; leviers éclaireur et repli
   ensuite, via un drapeau de réservation dans DarkLegacyAI.
+
+## [v13] — 02/12/2026 — Synthèse vocale
+### Ajouté
+- **`--tts`** : les messages des IA alliées sont lus à voix haute, hors ligne, par Piper (programme
+  séparé, installé par `bin/install-voix.sh` avec 4 voix françaises).
+- **Une voix fixe par personnage M28** (14 personnages, genres vérifiés) : le mod transmet au pont le
+  personnage tiré par M28 (`M28ChatPers`). QAI : voix quasi humaine au ton plat, sans effet robotique.
+  Seraphim : traduction française seule, grave et lente, légère réverbération, sans voix de fond.
+  Autre IA : voix tirée de son nom, stable. Surcharge par IA dans `~/.config/wafl-llm/voix.toml`.
+- **Ton du personnage donné au LLM**, pour que le texte colle à la voix.
+- **`--mode ecoute`** : pour un joueur qui n'est pas l'hôte. Ni LLM ni clé, rien n'est envoyé au jeu.
+- **`--tts-test PERSONNAGE [TEXTE]`** : essai d'une voix sans partie.
+### Tests
+- e2e avec faux Piper et faux lecteur : voix de QAI choisie, lignes du jeu non lues, ton dans le prompt.
 
 ## [v12] — 02/12/2026 — Leviers en appels d'outils, réflexion dynamique
 ### Ajouté
