@@ -117,7 +117,10 @@ Replays et observateurs : le mod n'envoie rien et le pont n'appelle jamais le LL
 Limite : si la commande du jeu rend la main avant la fin de la partie (lanceur qui se détache),
 le pont s'arrête trop tôt.
 
-## Synthèse vocale (v13, option `--tts`)
+## Synthèse vocale (v13, option `--tts`) — EN PAUSE
+Depuis le 02/12/2026, les builds de la CI n'ont plus la voix (qualité jugée insuffisante). Pour
+l'essayer quand même : `cargo build --release --features tts`. Le texte ci-dessous décrit cette build.
+
 Les messages des IA alliées sont lus à voix haute, hors ligne, par [Piper](https://github.com/rhasspy/piper)
 (programme séparé, non embarqué). Installation, Linux ou Git Bash sous Windows :
 `bash bin/install-voix.sh` (Piper et 4 voix françaises dans `~/.local/share/wafl-llm/`).

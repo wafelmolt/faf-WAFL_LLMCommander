@@ -13,6 +13,11 @@ Feuille de route validée le 02/12/2026, une PR par chantier :
   ensuite, via un drapeau de réservation dans DarkLegacyAI.
 
 ## [v14] — 02/12/2026 — Lancement côte à côte sous Windows
+### Modifié (nouvelle archive v14, même version du mod)
+- **Synthèse vocale mise en pause** : voix Piper jugées insuffisantes en écoute (comparatifs Kyutai,
+  Chatterbox, Kokoro et services payants en cours). Le pont de l'archive est compilé sans elle :
+  `--tts`, `--tts-test` et `--mode ecoute` sont refusés, le ton du personnage M28 n'est plus donné au
+  LLM, `install-voix.sh` n'est plus dans l'archive. Code conservé : `cargo build --features tts`.
 ### Ajouté
 - **`--jeu JEU [ARGS…]`** : le pont lance le jeu lui-même et s'arrête quand le jeu se ferme. Une seule
   ligne dans le client FAF, sans bash : c'est le lanceur de Windows (marche aussi sous Linux).
