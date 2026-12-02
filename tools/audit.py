@@ -491,6 +491,8 @@ def to_text(a):
     w(f"Tactique : {len(a.orders)} ordres, {len(a.threats)} menaces "
       f"({sum(1 for t in a.threats if t[3] == 'aucune')} sans réaction)")
     for ai, cats in a.intel.items():
+        if all(v is None for v in cats.values()):
+            continue
         w(f"Renseignement {g.nick.get(ai)} : " + ', '.join(f'{CAT_FR[c]} {v:.0%}' for c, v in cats.items() if v is not None))
     w('Constats :')
     for level, code, tick, text in a.findings:
