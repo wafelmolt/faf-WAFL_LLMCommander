@@ -26,8 +26,8 @@ PATH="$W/bin:$PATH" "$BIN" --mode llm --base-url http://127.0.0.1:8799/v1 --mode
     --review 0.3 --cooldown 0 ${E2E_TTS:+--tts --piper "$W/bin/piper" --voix "$W/voix"} ${E2E_ARGS:-} >"$W/bridge.txt" 2>&1 &
 BRIDGE=$!
 sleep 1
-FAKE_DURATION=32 python3 "$ROOT/tools/fake_game.py" "$W/logs" "$W/mods" \
-    'ia ping|ia défends-moi|ia donne-moi de la masse|ia mets-toi en tortue|!signal attack 450 60|!mex 120 400' >"$W/game.txt" 2>&1
+FAKE_DURATION=38 python3 "$ROOT/tools/fake_game.py" "$W/logs" "$W/mods" \
+    'ia ping|ia défends-moi|ia donne-moi de la masse|ia mets-toi en tortue|!signal attack 450 60|!mex 120 400|!menace 62 452 20|ia !! défends ma base' >"$W/game.txt" 2>&1
 sleep 3
 kill "$BRIDGE" "$MOCK" 2>/dev/null || true
 cat "$W/bridge.txt"
@@ -56,6 +56,14 @@ grep -q "ACU (commandant) de toi : zone SO (85, 440), santé 70 %, danger faible
 grep -q "je libère mon extracteur en zone SO (120, 400)" "$W/bridge.txt" || { echo "ÉCHEC : libération d'extracteur non annoncée"; fail=1; }
 grep -q "Extracteur pour" "$W/game.txt" || { echo "ÉCHEC : marqueur de l'extracteur libéré absent"; fail=1; }
 grep -q "Wafèlmolt accepte la collecte des données" "$W/bridge.txt" || { echo "ÉCHEC : accord de collecte non reçu"; fail=1; }
+# veille des menaces : l'ACU de l'IA passe en danger, alerte sans attendre le LLM ; arbitrage entre
+# les ACU et la base du joueur, menacés ensemble ; urgence du joueur
+grep -q "\[veille\] ACU de .* passe en danger moyen" "$W/bridge.txt" || { echo "ÉCHEC : veille des menaces muette"; fail=1; }
+grep -q "Danger moyen : ACU de" "$W/game.txt" || { echo "ÉCHEC : marqueur de la veille absent"; fail=1; }
+grep -q "ARBITRAGE : [0-9] points clés menacés" "$W/mock.txt" || { echo "ÉCHEC : tableau d'arbitrage absent"; fail=1; }
+grep -q "Tes groupes de combat" "$W/mock.txt" || { echo "ÉCHEC : groupes de combat absents"; fail=1; }
+grep -q "URGENCE de Wafèlmolt" "$W/bridge.txt" || { echo "ÉCHEC : urgence du joueur non vue"; fail=1; }
+grep -q "Message URGENT de Wafèlmolt : défends ma base" "$W/mock.txt" || { echo "ÉCHEC : urgence absente du prompt"; fail=1; }
 # audit de la partie : XML conforme au schéma, réponses et leviers vus
 python3 "$ROOT/tools/audit.py" "$W"/logs/*.log --bridge "$W/bridge.txt" -o "$W/audit.xml"
 # leviers en outils (défaut) : appels reçus, et réflexion pour le point stratégique seulement

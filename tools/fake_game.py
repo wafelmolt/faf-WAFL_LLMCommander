@@ -130,6 +130,7 @@ for k = 1, 4 do table.insert(Pool, U("AIR", 256, 256, k ~= 4)) end
 table.insert(Pool, U("STRUCTURE", 450, 50, true))
 table.insert(Pool, U("STRUCTURE", 460, 60, true))
 local Added = 0
+function _addEnemy(kind, x, z) table.insert(Pool, U(kind, x, z, true)) end
 function Brain:GetUnitsAroundPoint(c, p, r, who)
   if who == "Ally" then return {} end
   local want = math.floor(GetGameTick() / 50)
@@ -223,6 +224,12 @@ def chat(sender, text):
         _, x, z = text.split()
         print(f'  [jeu] le Coop Patch libère un extracteur en ({x}, {z})')
         lua.eval('function(x, z) rawget(_G, "WAFL_LLM_Event")("mex_release", {army = 2, to = 1, x = x, z = z, kind = "mex", reserved = 180}) end')(float(x), float(z))
+        return
+    if text.startswith('!menace '):
+        # « !menace X Z N » : N terrestres ennemies vues en (X, Z) (veille des menaces, arbitrage)
+        _, x, z, n = text.split()
+        print(f'  [jeu] {n} terrestres ennemies arrivent en ({x}, {z})')
+        lua.eval('function(x, z, n) for k = 1, n do _addEnemy("LAND", x + k % 5, z + k % 3) end end')(float(x), float(z), int(n))
         return
     if text.startswith('!signal '):
         # signal d'un joueur humain (Attaque, Alerte, Déplacement) : ce que fait le hook de SimPing

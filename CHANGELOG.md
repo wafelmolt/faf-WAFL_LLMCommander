@@ -6,22 +6,33 @@ celui du mod (`version` dans `mod_info.lua`, suffixe `vN` de l'uid) ; le pont su
 Les archives non validées en partie s'appellent `-SNAPSHOT.aaaammjj+SHA`.
 
 ## [À venir]
-Feuille de route validée le 02/12/2026, une PR par chantier :
-- **Avertissement de collecte** : fenêtre en début de partie (Accepter / Refuser, « Se souvenir de mon
-  choix »), réaffichée si le contenu collecté change.
-- **v1.0 stable** : étiquette et Release après une partie réelle réussie ; leviers éclaireur et repli
-  ensuite, via un drapeau de réservation dans DarkLegacyAI.
+Feuille de route validée le 03/12/2026 (toujours en v14 tant que la version n'est pas figée) :
+- **Hauts faits** : l'IA réagit aux exploits de l'équipe et aux siens (score des hauts faits, réaction
+  seulement sur un pic soutenu, puis silence pour éviter le spam).
+- **Base de connaissances** (DuckDB, recherche vectorielle) : glossaire, fiches d'unités tirées des
+  blueprints, règles des mods, consultées à la demande. Cas d'usage à discuter avant de coder.
+- **v1.0 stable** : étiquette et Release après une partie réelle réussie.
+- En suspens : synthèse vocale (services payants à évaluer), leviers éclaireur et repli.
 
-## [v14] — 02/12/2026 — Lancement côte à côte sous Windows
-### Ajouté (nouvelle archive v14, suite à la partie game_28211118)
+## [v14] — 02-03/12/2026 — Points clés, veille des menaces, collecte des données
+Archives v14-SNAPSHOT successives, même version du mod tant qu'elle n'est pas validée en partie.
+### Ajouté
 - **Points clés** transmis au LLM : ACU (et ACU détruits), SACU, expérimentaux, défenses antimissiles,
   lance-missiles nucléaires, Centre logistique, relais menacés, bases et postes avancés de l'équipe, avec
-  **position exacte**, zone, santé et **indice de danger** (ennemis connus à portée de tir, par type, en
-  masse ; ceux qui peuvent l'être en moins de 60 s, avec leur délai). Portées et vitesses lues dans les
-  blueprints.
+  **position exacte**, zone, santé, ravitaillement et **indice de danger** (ennemis connus à portée de
+  tir, par type, en masse ; ceux qui peuvent l'être en moins de 60 s, avec leur délai). Portées et
+  vitesses lues dans les blueprints.
 - **Cibles ennemies connues**, gardées sous le brouillard : bases (usines), lance-missiles, défenses
   antimissiles, artillerie stratégique, expérimentaux et ACU vus récemment.
-- Audit : contrôle du style (commentaires sur ses règles, 3e personne, réponses en anglais).
+- **Urgence du joueur** : « ia !! … », « … !! », « urgent » ou « urgence » passe outre le délai entre
+  deux questions ; l'IA répond en une phrase et agit tout de suite.
+- **Veille des menaces** (calculée par le pont, sans LLM) : un point clé qui passe en danger (ACU dès
+  « moyen », les autres dès « ÉLEVÉ », approche ennemie comprise) déclenche un signal Alerte, un marqueur
+  sur sa position exacte et une alerte de l'IA alliée.
+- **Arbitrage** : groupes de combat de l'IA par zone (masse, ravitaillement moyen, unités à sec) et,
+  quand plusieurs points clés sont menacés, tableau enjeu / menace / groupe le plus proche, ACU en tête
+  puis Centre logistique. Un groupe à sec (Supply Network : cadence 0,10, vitesse 0,05) ne peut ni
+  rejoindre ni se replier : le LLM choisit où intervenir et ce qu'il laisse.
 - **Extracteurs libérés** : quand le Coop Patch libère un extracteur ou une centrale à hydrocarbure pour
   équilibrer l'équipe, l'IA l'annonce au joueur (zone, position, durée de réservation), pose un marqueur
   sur l'emplacement et un signal Déplacement. Interface : `WAFL_LLM_Event('mex_release', {...})` côté sim.
@@ -30,24 +41,24 @@ Feuille de route validée le 02/12/2026, une PR par chantier :
   mon choix » gardée dans les préférences du jeu, redemandée si le texte change. Refus d'un joueur : ses
   messages et signaux sont ignorés et son armée est retirée de l'état envoyé. Refus de l'hôte : le pont
   reste inactif. Personne n'est exclu de la partie.
+- **`--jeu JEU [ARGS…]`** : le pont lance le jeu lui-même et s'arrête quand le jeu se ferme. Une seule
+  ligne dans le client FAF, sans bash : c'est le lanceur de Windows (marche aussi sous Linux).
+  Journal dans `%LOCALAPPDATA%\wafl-llm\bridge.log` (Windows) ou `~/.local/state/wafl-llm/`.
+- Audit : contrôle du style (commentaires sur ses règles, 3e personne, réponses en anglais).
 ### Modifié
 - Consignes : un ordre ou un accord du joueur s'exécute sans redemander ; confirmation seulement contre un
   conseil de l'IA ; première personne, sans commenter ses règles ; toujours en français ; possessifs
   (« tes RP » = ceux de l'IA) ; l'information utile dans la première phrase (la suite peut être coupée).
-### Modifié (nouvelle archive v14, même version du mod)
-- **Synthèse vocale mise en pause** : voix Piper jugées insuffisantes en écoute (comparatifs Kyutai,
-  Chatterbox, Kokoro et services payants en cours). Le pont de l'archive est compilé sans elle :
-  `--tts`, `--tts-test` et `--mode ecoute` sont refusés, le ton du personnage M28 n'est plus donné au
-  LLM, `install-voix.sh` n'est plus dans l'archive. Code conservé : `cargo build --features tts`.
-### Ajouté
-- **`--jeu JEU [ARGS…]`** : le pont lance le jeu lui-même et s'arrête quand le jeu se ferme. Une seule
-  ligne dans le client FAF, sans bash : c'est le lanceur de Windows (marche aussi sous Linux).
-  Journal dans `%LOCALAPPDATA%\wafl-llm\bridge.log` (Windows) ou `~/.local/state/wafl-llm/`.
+- **Synthèse vocale mise en pause** : voix locales jugées insuffisantes (Piper, Kyutai, Chatterbox,
+  Kokoro). Le pont de l'archive est compilé sans elle : `--tts`, `--tts-test` et `--mode ecoute` sont
+  refusés, le ton du personnage M28 n'est plus donné au LLM. Code conservé : `cargo build --features tts`.
+- CI : caches GitHub (apt, pip, Rust), une seule CI par PR, délais maximum.
 ### Corrigé
 - Logs du jeu sous Windows : le pont cherchait `~/.faforever/logs` (chemin Linux) ; il cherche
   maintenant `%APPDATA%\Forged Alliance Forever\logs`, sinon `C:\ProgramData\FAForever\logs`.
 ### Tests
-- e2e : jeu lancé par `--jeu` avec ses arguments intacts, code de sortie rendu, pont arrêté.
+- e2e : jeu lancé par `--jeu` ; extracteur libéré ; accord puis refus de l'hôte ; veille des menaces,
+  tableau d'arbitrage et urgence du joueur.
 
 ## [v13] — 02/12/2026 — Synthèse vocale
 ### Ajouté

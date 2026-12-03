@@ -76,6 +76,8 @@ struct Ask {
     question: String,
     requester: Option<i64>,
     scope: Scope,
+    /// message marqué urgent par le joueur (« ia !! … », « urgent ») : réponse immédiate
+    urgent: bool,
 }
 
 /// Garde-fous de coût, valables pour toute la durée du pont (toutes parties confondues).
@@ -430,6 +432,9 @@ struct Bridge {
     current: HashMap<i64, Ask>,
     /// dernière alerte automatique, par (IA, base menacée)
     alert_at: HashMap<(i64, i64), Instant>,
+    /// veille des menaces : dernier niveau de danger vu et dernière alerte, par (IA, point clé)
+    poi_lvl: HashMap<(i64, String), u64>,
+    poi_alert_at: HashMap<(i64, String), Instant>,
     /// dernier point stratégique autonome, par IA
     review_at: HashMap<i64, Instant>,
     /// partie jouée en direct chez nous (signal ui_hello ou poll de l'UI) : sinon replay ou
@@ -631,6 +636,8 @@ impl Bridge {
         self.acted.clear();
         self.current.clear();
         self.alert_at.clear();
+        self.poi_lvl.clear();
+        self.poi_alert_at.clear();
         self.review_at.clear();
         self.history.clear();
         self.pending.clear();
@@ -967,6 +974,7 @@ impl Bridge {
                 question,
                 requester: Some(army),
                 scope: Scope::Signal,
+                urgent: false,
             },
         );
     }
@@ -1072,6 +1080,12 @@ impl Bridge {
             self.say(army, "pong", Some(at));
             return;
         }
+        // urgence du joueur : « ia !! … », « … !! », « urgent », « urgence »
+        let urgent =
+            question.contains("!!") || lower.contains("urgent") || lower.contains("urgence");
+        if urgent {
+            question = question.replace("!!", " ").trim().to_string();
+        }
         match self.cfg.mode {
             Mode::Echo => {
                 let short: String = question.chars().take(120).collect();
@@ -1080,7 +1094,7 @@ impl Bridge {
             Mode::Listen => {}
             Mode::Llm => {
                 let cd = self.cfg.limits.cooldown;
-                if let Some(t) = self.last_ask.get(&from) {
+                if let Some(t) = self.last_ask.get(&from).filter(|_| !urgent) {
                     if t.elapsed() < cd {
                         println!(
                             "[llm] {from} : question ignorée (moins de {} s depuis la précédente)",
@@ -1100,6 +1114,7 @@ impl Bridge {
                         question,
                         requester,
                         scope: Scope::Request,
+                        urgent,
                     },
                 )
             }
@@ -1218,6 +1233,7 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
         }
         s.push_str(&self.describe_intel(me, &allies));
         s.push_str(&self.describe_poi(me, &allies));
+        s.push_str(&self.describe_arbitrage(me, &allies));
         s.push_str(&self.describe_levers(me));
         s
     }
@@ -1345,6 +1361,24 @@ unités mobiles vues depuis moins de 30 s (à leur dernière position connue) et
         s
     }
 
+    /// Nos groupes de combat par zone et, si plusieurs points clés sont menacés, le tableau
+    /// d'arbitrage risque/récompense (calculé par le pont, sans LLM).
+    fn describe_arbitrage(&self, me: i64, allies: &[i64]) -> String {
+        let Some(t) = self.team_intel(me, allies) else {
+            return String::new();
+        };
+        let team = t["poi"]["team"].as_array().cloned().unwrap_or_default();
+        let forces = t["forces"].as_array().cloned().unwrap_or_default();
+        let who = |o: i64| {
+            if o == me {
+                "toi".to_string()
+            } else {
+                self.nick(o)
+            }
+        };
+        arbitrage(&team, &forces, who)
+    }
+
     /// Points clés de l'équipe (ACU, expérimentaux, bases…) avec leur danger, et cibles ennemies connues.
     fn describe_poi(&self, me: i64, allies: &[i64]) -> String {
         let Some(poi) = self.team_intel(me, allies).map(|t| &t["poi"]) else {
@@ -1400,6 +1434,12 @@ unités mobiles vues depuis moins de 30 s (à leur dernière position connue) et
             );
             if let Some(hp) = e["hp"].as_i64() {
                 line.push_str(&format!(", santé {hp} %"));
+            }
+            if let Some(r) = e["res"].as_i64() {
+                line.push_str(&format!(", ravitaillement {r} %"));
+                if r < DRY {
+                    line.push_str(" (À SEC : ne peut ni se replier ni rejoindre seul)");
+                }
             }
             line.push_str(&format!(", danger {}", DANGER[lvl.min(4)]));
             let n = d["n"].as_i64().unwrap_or(0);
@@ -1529,8 +1569,16 @@ danger = ennemis connus à portée de tir, de nul à critique) :\n{s}",
         self.busy.insert(army, None);
         self.requests += 1;
         let nick = self.nick(army);
+        if ask.urgent {
+            println!("[llm] URGENCE de {} : réponse immédiate", ask.from);
+        }
         let history = self.render_history(army);
         let message = match ask.scope {
+            Scope::Request if ask.urgent => format!(
+                "Message URGENT de {} : {}\nURGENCE : ce joueur a besoin d'aide tout de suite. Réponds en UNE phrase \
+et agis immédiatement avec tes leviers (un ordre en priorité), sans poser de question.",
+                ask.from, ask.question
+            ),
             Scope::Request => format!("Message de {} : {}", ask.from, ask.question),
             Scope::Alert | Scope::Review | Scope::Signal => ask.question.clone(),
         };
@@ -1804,6 +1852,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                     question,
                     requester: None,
                     scope: Scope::Review,
+                    urgent: false,
                 },
             );
             return; // un seul appel par relevé
@@ -1856,7 +1905,9 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             }
         }
         let Some((ai, base, n, d, zone)) = todo else {
-            self.check_review();
+            if !self.check_poi_threats() {
+                self.check_review();
+            }
             return;
         };
         self.alert_at.insert((ai, base), Instant::now());
@@ -1888,8 +1939,127 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 question,
                 requester: Some(base),
                 scope: Scope::Alert,
+                urgent: false,
             },
         );
+    }
+
+    /// Veille des menaces (sans LLM) : un point clé de l'équipe qui passe en danger (ACU dès
+    /// « moyen », les autres dès « ÉLEVÉ », approche ennemie comprise) déclenche un signal Alerte,
+    /// un marqueur sur sa position et une alerte de l'IA alliée. Rend vrai si une alerte part.
+    fn check_poi_threats(&mut self) -> bool {
+        let mut todo: Option<(u8, i64, String, Value)> = None;
+        let mut seen = Vec::new();
+        for t in &self.intel {
+            let Some(ai) = t["army"].as_i64() else {
+                continue;
+            };
+            for e in t["poi"]["team"].as_array().into_iter().flatten() {
+                let k = e["k"].as_str().unwrap_or("");
+                if k == "relais" {
+                    continue;
+                }
+                let key = if k == "acu" || k == "sacu" || k == "exp" {
+                    format!(
+                        "{k}:{}:{}:{}",
+                        ival(e, "o"),
+                        ival(e, "x") / 64,
+                        ival(e, "z") / 64
+                    )
+                } else {
+                    format!("{k}:{}:{}", ival(e, "o"), e["zone"].as_str().unwrap_or("?"))
+                };
+                let lvl = e["danger"]["lvl"].as_u64().unwrap_or(0);
+                let need = if k == "acu" {
+                    THREAT_LVL
+                } else {
+                    THREAT_LVL + 1
+                };
+                let before = self.poi_lvl.get(&(ai, key.clone())).copied().unwrap_or(0);
+                if self.busy.contains_key(&ai) {
+                    continue; // l'IA réfléchit : on garde l'ancien niveau pour ne pas rater la hausse
+                }
+                seen.push(((ai, key.clone()), lvl));
+                if lvl < need || before >= need {
+                    continue;
+                }
+                if self
+                    .poi_alert_at
+                    .get(&(ai, key.clone()))
+                    .is_some_and(|t| t.elapsed() < self.cfg.alerts.cooldown)
+                {
+                    continue;
+                }
+                let rank = stake_rank(k);
+                if todo.as_ref().is_none_or(|(r, ..)| rank < *r) {
+                    todo = Some((rank, ai, key, e.clone()));
+                }
+            }
+        }
+        for (k, lvl) in seen {
+            self.poi_lvl.insert(k, lvl);
+        }
+        let Some((_, ai, key, e)) = todo else {
+            return false;
+        };
+        self.poi_alert_at.insert((ai, key), Instant::now());
+        let o = ival(&e, "o");
+        let who = self.nick(o);
+        let k = e["k"].as_str().unwrap_or("");
+        let d = &e["danger"];
+        let lvl = DANGER[(d["lvl"].as_u64().unwrap_or(0) as usize).min(4)];
+        self.queue(
+            Action::Lever {
+                army: ai,
+                kind: "mark",
+                fields: vec![
+                    ("x", ival(&e, "x").to_string()),
+                    ("z", ival(&e, "z").to_string()),
+                    ("signal", "alert".into()),
+                    ("text", format!("Danger {lvl} : {} de {who}", poi_name(k))),
+                ],
+            },
+            None,
+        );
+        let mut what = format!(
+            "{} de {who} en zone {} ({}, {}) passe en danger {lvl}",
+            poi_name(k),
+            e["zone"].as_str().unwrap_or("?"),
+            ival(&e, "x"),
+            ival(&e, "z")
+        );
+        if ival(d, "n") > 0 {
+            what.push_str(&format!(
+                " : {} ennemi(s) à portée (≈{} de masse)",
+                ival(d, "n"),
+                ival(d, "m")
+            ));
+        }
+        if ival(d, "an") > 0 {
+            what.push_str(&format!(
+                "{} {} en approche (≈{} de masse, le premier dans ~{} s)",
+                if ival(d, "n") > 0 { "," } else { " :" },
+                ival(d, "an"),
+                ival(d, "am"),
+                ival(d, "eta")
+            ));
+        }
+        println!("[veille] {what} : {} est prévenue", self.nick(ai));
+        let question = format!(
+            "ALERTE AUTOMATIQUE (veille des menaces) : {what}. Si plusieurs points clés sont menacés, \
+suis le tableau d'arbitrage."
+        );
+        self.ask_llm(
+            ai,
+            Ask {
+                from: "pont".into(),
+                question,
+                requester: Some(o),
+                scope: Scope::Alert,
+                urgent: false,
+            },
+        );
+        true
     }
 
     fn on_llm(&mut self, army: i64, chunk: llm::Chunk) {
@@ -1993,6 +2163,147 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
 }
 
 /// Ligne « Totaux » : chiffres par camp et rapport de force, déjà calculés.
+/// Réserve de ravitaillement (%) sous laquelle un groupe est « à sec » (Supply Network) :
+/// cadence 0,10 et vitesse 0,05, il ne peut plus se replier seul.
+const DRY: i64 = 5;
+/// Niveau de danger (0 à 4) à partir duquel un point clé compte comme menacé.
+const THREAT_LVL: u64 = 2;
+
+/// Ordre de priorité d'un point clé : l'ACU avant tout, puis le Centre logistique.
+fn stake_rank(k: &str) -> u8 {
+    match k {
+        "acu" => 0,
+        "centre" => 1,
+        "sacu" | "exp" | "sml" | "smd" => 2,
+        "base" | "poste" => 3,
+        _ => 4,
+    }
+}
+
+fn stake_label(e: &Value) -> String {
+    match e["k"].as_str().unwrap_or("") {
+        "acu" => "VITAL (ACU perdu = défaite du joueur)".into(),
+        "centre" => "essentiel (cap d'unités et réseau de ravitaillement)".into(),
+        "base" => "base de départ".into(),
+        "poste" => "poste avancé".into(),
+        _ => format!("≈{} de masse", ival(e, "m")),
+    }
+}
+
+fn poi_name(k: &str) -> &str {
+    match k {
+        "acu" => "ACU",
+        "sacu" => "SACU",
+        "exp" => "expérimental",
+        "smd" => "défense antimissile",
+        "sml" => "lance-missile nucléaire",
+        "centre" => "Centre logistique",
+        "relais" => "relais logistique",
+        "base" => "base",
+        "poste" => "poste avancé",
+        other => other,
+    }
+}
+
+/// Groupes de combat de l'IA et tableau d'arbitrage quand au moins deux points clés de
+/// l'équipe sont menacés (danger ≥ moyen).
+fn arbitrage(team: &[Value], forces: &[Value], who: impl Fn(i64) -> String) -> String {
+    let mut s = String::new();
+    if !forces.is_empty() {
+        s.push_str("Tes groupes de combat (unités mobiles par zone, masse, ravitaillement) :\n");
+        for g in forces.iter().take(6) {
+            let mut line = format!(
+                "- zone {} : {} unité(s){}, ≈{} de masse",
+                g["zone"].as_str().unwrap_or("?"),
+                ival(g, "n"),
+                if ival(g, "air") > 0 {
+                    format!(" dont {} aériennes", ival(g, "air"))
+                } else {
+                    String::new()
+                },
+                ival(g, "m")
+            );
+            if let Some(r) = g["res"].as_i64() {
+                line.push_str(&format!(", ravitaillement moyen {r} %"));
+                if ival(g, "dry") > 0 {
+                    line.push_str(&format!(", {} À SEC", ival(g, "dry")));
+                }
+            }
+            s.push_str(&line);
+            s.push('\n');
+        }
+    }
+    let mut hot: Vec<&Value> = team
+        .iter()
+        .filter(|e| e["danger"]["lvl"].as_u64().unwrap_or(0) >= THREAT_LVL)
+        .collect();
+    if hot.len() < 2 {
+        return s;
+    }
+    hot.sort_by_key(|e| {
+        (
+            stake_rank(e["k"].as_str().unwrap_or("")),
+            std::cmp::Reverse(e["danger"]["lvl"].as_u64().unwrap_or(0)),
+            std::cmp::Reverse(ival(e, "m")),
+        )
+    });
+    s.push_str(&format!(
+        "ARBITRAGE : {} points clés menacés en même temps, du plus prioritaire au moins prioritaire :\n",
+        hot.len()
+    ));
+    for (n, e) in hot.iter().enumerate() {
+        let d = &e["danger"];
+        let (x, z) = (ival(e, "x") as f64, ival(e, "z") as f64);
+        let mut line = format!(
+            "{}. {} de {}, zone {} ({}, {}) : enjeu {} ; menace {} (≈{} de masse à portée",
+            n + 1,
+            poi_name(e["k"].as_str().unwrap_or("")),
+            who(ival(e, "o")),
+            e["zone"].as_str().unwrap_or("?"),
+            ival(e, "x"),
+            ival(e, "z"),
+            stake_label(e),
+            DANGER[(d["lvl"].as_u64().unwrap_or(0) as usize).min(4)],
+            ival(d, "m")
+        );
+        if ival(d, "an") > 0 {
+            line.push_str(&format!(
+                ", ≈{} en approche, premier dans ~{} s",
+                ival(d, "am"),
+                ival(d, "eta")
+            ));
+        }
+        line.push(')');
+        let near = forces.iter().min_by(|a, b| {
+            let da = (ival(a, "x") as f64 - x).hypot(ival(a, "z") as f64 - z);
+            let db = (ival(b, "x") as f64 - x).hypot(ival(b, "z") as f64 - z);
+            da.total_cmp(&db)
+        });
+        if let Some(g) = near {
+            let dist = (ival(g, "x") as f64 - x).hypot(ival(g, "z") as f64 - z);
+            line.push_str(&format!(
+                " ; ton groupe le plus proche : zone {}, {} unité(s), ≈{} de masse, à ~{:.0} de distance",
+                g["zone"].as_str().unwrap_or("?"),
+                ival(g, "n"),
+                ival(g, "m"),
+                dist
+            ));
+            if let Some(r) = g["res"].as_i64() {
+                line.push_str(&format!(", ravitaillement {r} %"));
+            }
+        }
+        s.push_str(&line);
+        s.push('\n');
+    }
+    s.push_str(
+        "Règles d'arbitrage : l'ACU passe avant tout, puis le Centre logistique. Compare l'enjeu et la menace : \
+ne sacrifie pas un groupe plus précieux que ce qu'il protège. Un groupe à sec (ravitaillement < 5 %) tire à 10 % \
+et avance à 5 % de sa vitesse : il ne peut ni rejoindre ni se replier, n'engage que des groupes ravitaillés \
+ou déjà sur place. Choisis où intervenir et dis en une phrase ce que tu protèges et ce que tu laisses.\n",
+    );
+    s
+}
+
 fn ival(a: &Value, k: &str) -> i64 {
     a[k].as_i64().unwrap_or(0)
 }
@@ -2269,6 +2580,8 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         signal_at: HashMap::new(),
         promised: HashMap::new(),
         consent: HashMap::new(),
+        poi_lvl: HashMap::new(),
+        poi_alert_at: HashMap::new(),
         hidden: HashSet::new(),
         humans: HashMap::new(),
         focus: None,
