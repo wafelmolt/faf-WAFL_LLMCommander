@@ -387,6 +387,20 @@ pub fn is_refusal(stop: &str) -> bool {
     matches!(stop, "refusal" | "content_filter")
 }
 
+/// Texte complet (outil dire) découpé en phrases.
+pub fn split_sentences(text: &str) -> Vec<String> {
+    let mut buf = format!("{text} ");
+    let mut out = Vec::new();
+    while let Some(s) = take_sentence(&mut buf, 1) {
+        out.push(s);
+    }
+    let rest = buf.trim();
+    if !rest.is_empty() {
+        out.push(rest.to_string());
+    }
+    out
+}
+
 /// Coupe le tampon après une fin de phrase, si la phrase est assez longue
 /// pour valoir un message de chat (évite les « Ok. » isolés).
 fn take_sentence(buf: &mut String, min_len: usize) -> Option<String> {

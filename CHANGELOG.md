@@ -57,6 +57,10 @@ Archives v14-SNAPSHOT successives, même version du mod tant qu'elle n'est pas v
   Journal dans `%LOCALAPPDATA%\wafl-llm\bridge.log` (Windows) ou `~/.local/state/wafl-llm/`.
 - Audit : contrôle du style (commentaires sur ses règles, 3e personne, réponses en anglais).
 ### Modifié
+- Chat (partie 28212625) : en mode outils, l'IA ne parle plus que par l'outil `dire` ; son texte libre est sa réflexion, journalisée mais jamais dite (secours : une réponse à un joueur écrite sans `dire` est dite quand même). Les refus de levier ne vont plus dans le chat, seulement dans le log.
+- Ordres de combat : réserve de 3 ordres d'affilée (ordres multiples, correction d'une erreur), un ordre rendu toutes les 20 s, au lieu d'un ordre toutes les 30 s. L'outil `ordre` est retiré du prompt tant qu'aucun ordre n'est disponible.
+- Extracteurs libérés : un même emplacement n'est annoncé qu'une fois en 15 min, et une annonce au plus toutes les 90 s par joueur (les autres sont comptées dans la suivante). Le futur événement `mex_gift` (extracteur donné, déjà construit) est déjà annoncé.
+- Jetons : chaque appel journalise la taille de chaque bloc du prompt (`[jetons] prompt ≈… : état, chat, base, consignes, outils, système`) et les jetons facturés en entrée et en sortie.
 - Consignes : un ordre ou un accord du joueur s'exécute sans redemander ; confirmation seulement contre un
   conseil de l'IA ; première personne, sans commenter ses règles ; toujours en français ; possessifs
   (« tes RP » = ceux de l'IA) ; l'information utile dans la première phrase (la suite peut être coupée).
