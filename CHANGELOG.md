@@ -16,6 +16,7 @@ Feuille de route validée le 03/12/2026 (toujours en v14 tant que la version n'e
 ## [v14] — 02-03/12/2026 — Points clés, veille des menaces, hauts faits, base de connaissances, collecte des données
 Archives v14-SNAPSHOT successives, même version du mod tant qu'elle n'est pas validée en partie.
 ### Ajouté
+- **Blobs ennemis** : le sim repère les gros rassemblements d'unités mobiles ennemies (≥ 20 unités ou ≥ 15 000 de masse, cases de 40 reliées), les suit d'un relevé à l'autre (centroïde, vitesse, zone visée dans 30 s) et une IA par équipe les marque sur la carte (4 plus lourds, marqueur rouge silencieux qui suit le centroïde dès qu'il bouge de 40). Le prompt les liste (« EN MARCHE vers zone S » ou « immobile, se masse »).
 - **Points clés** transmis au LLM : ACU (et ACU détruits), SACU, expérimentaux, défenses antimissiles,
   lance-missiles nucléaires, Centre logistique, relais menacés, bases et postes avancés de l'équipe, avec
   **position exacte**, zone, santé, ravitaillement et **indice de danger** (ennemis connus à portée de

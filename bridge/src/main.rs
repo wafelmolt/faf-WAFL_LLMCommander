@@ -1335,6 +1335,7 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
         }
         if scope != Scope::Feat {
             s.push_str(&self.describe_intel(me, &allies));
+            s.push_str(&self.describe_blobs(me, &allies));
         }
         s.push_str(&self.describe_poi(me, &allies, full));
         if scope != Scope::Feat {
@@ -1489,6 +1490,56 @@ unités mobiles vues depuis moins de 30 s (à leur dernière position connue) et
     }
 
     /// Points clés de l'équipe (ACU, expérimentaux, bases…) avec leur danger, et cibles ennemies connues.
+    /// Blobs ennemis : gros rassemblements d'unités mobiles, déjà marqués sur la carte par le sim.
+    fn describe_blobs(&self, me: i64, allies: &[i64]) -> String {
+        let Some(blobs) = self
+            .team_intel(me, allies)
+            .and_then(|t| t["blobs"].as_array().cloned())
+            .filter(|b| !b.is_empty())
+        else {
+            return String::new();
+        };
+        let mut s = String::from(
+            "Blobs ennemis (gros rassemblements d'unités mobiles, les plus dangereux ; déjà marqués sur la carte, \
+le marqueur suit leur centre) :\n",
+        );
+        for b in &blobs {
+            let mut kinds = Vec::new();
+            for (k, lab) in [
+                ("land", "terre"),
+                ("air", "air"),
+                ("naval", "mer"),
+                ("exp", "exp"),
+            ] {
+                if ival(b, k) > 0 {
+                    kinds.push(format!("{lab} {}", ival(b, k)));
+                }
+            }
+            let mut line = format!(
+                "- blob {} : zone {} ({}, {}), {} unité(s) ({}), ≈{} de masse",
+                ival(b, "id"),
+                b["zone"].as_str().unwrap_or("?"),
+                ival(b, "x"),
+                ival(b, "z"),
+                ival(b, "n"),
+                kinds.join(", "),
+                ival(b, "m")
+            );
+            match b["to"].as_str() {
+                Some(to) => line.push_str(&format!(
+                    ", EN MARCHE à ~{} /s, dans 30 s vers zone {to} ({}, {})",
+                    b["v"].as_f64().unwrap_or(0.0),
+                    ival(b, "tx"),
+                    ival(b, "tz")
+                )),
+                None => line.push_str(", immobile (se masse)"),
+            }
+            s.push_str(&line);
+            s.push('\n');
+        }
+        s
+    }
+
     /// `full` : tous les points clés et les cibles ennemies ; sinon seulement les ACU, Centres,
     /// SACU et expérimentaux (le reste est dans l'arbitrage s'il est menacé).
     fn describe_poi(&self, me: i64, allies: &[i64], full: bool) -> String {
