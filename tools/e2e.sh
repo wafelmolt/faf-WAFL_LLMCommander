@@ -27,7 +27,7 @@ PATH="$W/bin:$PATH" "$BIN" --mode llm --base-url http://127.0.0.1:8799/v1 --mode
 BRIDGE=$!
 sleep 1
 FAKE_DURATION=32 python3 "$ROOT/tools/fake_game.py" "$W/logs" "$W/mods" \
-    'ia ping|ia défends-moi|ia donne-moi de la masse|ia mets-toi en tortue|!signal attack 450 60' >"$W/game.txt" 2>&1
+    'ia ping|ia défends-moi|ia donne-moi de la masse|ia mets-toi en tortue|!signal attack 450 60|!mex 120 400' >"$W/game.txt" 2>&1
 sleep 3
 kill "$BRIDGE" "$MOCK" 2>/dev/null || true
 cat "$W/bridge.txt"
@@ -53,6 +53,8 @@ fi
 # points clés : ACU de l'IA avec sa position et son danger (terrestres ennemies du sud-ouest à portée)
 grep -q "ACU (commandant) de toi : zone SO (85, 440), santé 70 %, danger faible" "$W/mock.txt" \
     || { echo "ÉCHEC : ACU de l'IA absent des points clés"; fail=1; }
+grep -q "je libère mon extracteur en zone SO (120, 400)" "$W/bridge.txt" || { echo "ÉCHEC : libération d'extracteur non annoncée"; fail=1; }
+grep -q "Extracteur pour" "$W/game.txt" || { echo "ÉCHEC : marqueur de l'extracteur libéré absent"; fail=1; }
 # audit de la partie : XML conforme au schéma, réponses et leviers vus
 python3 "$ROOT/tools/audit.py" "$W"/logs/*.log --bridge "$W/bridge.txt" -o "$W/audit.xml"
 # leviers en outils (défaut) : appels reçus, et réflexion pour le point stratégique seulement

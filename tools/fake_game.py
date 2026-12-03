@@ -210,6 +210,12 @@ ui = lua.eval('import("/mods/WAFL_LLMCommander/lua/ui/Bridge.lua")')
 sim = lua.eval('import("/mods/WAFL_LLMCommander/lua/sim/LLMSim.lua")')
 
 def chat(sender, text):
+    if text.startswith('!mex '):
+        # libération d'un extracteur par le Coop Patch : « !mex X Z » (IA alliée 2 → joueur 1)
+        _, x, z = text.split()
+        print(f'  [jeu] le Coop Patch libère un extracteur en ({x}, {z})')
+        lua.eval('function(x, z) rawget(_G, "WAFL_LLM_Event")("mex_release", {army = 2, to = 1, x = x, z = z, kind = "mex", reserved = 180}) end')(float(x), float(z))
+        return
     if text.startswith('!signal '):
         # signal d'un joueur humain (Attaque, Alerte, Déplacement) : ce que fait le hook de SimPing
         _, kind, x, z = text.split()
