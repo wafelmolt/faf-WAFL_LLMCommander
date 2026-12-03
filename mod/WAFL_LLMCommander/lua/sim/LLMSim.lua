@@ -474,7 +474,8 @@ function Blobs(i, now)
     for _, b in ipairs(found) do
         local best, bd = nil, BLOB_MATCH * BLOB_MATCH
         for n, p in ipairs(prev) do
-            local d = (p.x - b.x) ^ 2 + (p.z - b.z) ^ 2
+            local dx, dz = p.x - b.x, p.z - b.z
+            local d = dx * dx + dz * dz
             if not used[n] and d < bd then best, bd = n, d end
         end
         if best then
@@ -483,8 +484,8 @@ function Blobs(i, now)
             b.id, b.mark, b.mx, b.mz = p.id, p.mark, p.mx, p.mz
             dt = (now - p.t) / 10
             if dt > 0 then
-                b.vx = (p.vx or 0) * 0.5 + ((b.x - p.x) / dt) * 0.5
-                b.vz = (p.vz or 0) * 0.5 + ((b.z - p.z) / dt) * 0.5
+                b.vx = (tonumber(p.vx) or 0) * 0.5 + ((b.x - p.x) / dt) * 0.5
+                b.vz = (tonumber(p.vz) or 0) * 0.5 + ((b.z - p.z) / dt) * 0.5
             end
         else
             BlobSeq[i] = (BlobSeq[i] or 0) + 1
@@ -499,15 +500,18 @@ function Blobs(i, now)
     BlobTrack[i] = found
     local out = {}
     for n, b in ipairs(found) do
-        local speed = math.sqrt((b.vx or 0) ^ 2 + (b.vz or 0) ^ 2)
+        -- vitesse : 0 tant que le blob n'a pas ete suivi sur deux releves
+        local vx, vz = tonumber(b.vx) or 0, tonumber(b.vz) or 0
+        b.vx, b.vz = vx, vz
+        local speed = math.sqrt(vx * vx + vz * vz)
         local e = { id = b.id, x = Round(b.x), z = Round(b.z), zone = ZoneOf(b.x, b.z), n = b.n, m = Round(b.m),
             land = b.land, air = b.air, naval = b.naval, exp = b.exp }
         if speed >= BLOB_MOVING then
             e.v = Round(speed * 10) / 10
             -- ou il sera dans 30 s a cette allure
             local w, h = MapSize()
-            local tx = math.min(w, math.max(0, b.x + b.vx * 30))
-            local tz = math.min(h, math.max(0, b.z + b.vz * 30))
+            local tx = math.min(w, math.max(0, b.x + vx * 30))
+            local tz = math.min(h, math.max(0, b.z + vz * 30))
             e.to = ZoneOf(tx, tz)
             e.tx, e.tz = Round(tx), Round(tz)
         end
@@ -522,7 +526,7 @@ function MarkBlobs(i, found)
     for n, b in ipairs(found) do
         if n > BLOB_MARKS then
             if b.mark then DeleteMark(i, b.mark); b.mark = nil end
-        elseif not b.mark or (b.mx - b.x) ^ 2 + (b.mz - b.z) ^ 2 > BLOB_MARK_MOVE * BLOB_MARK_MOVE then
+        elseif not b.mark or not b.mx or (b.mx - b.x) * (b.mx - b.x) + (b.mz - b.z) * (b.mz - b.z) > BLOB_MARK_MOVE * BLOB_MARK_MOVE then
             if b.mark then DeleteMark(i, b.mark) end
             local text = 'Blob ' .. b.n .. ' u. ' .. Round(b.m / 1000) .. 'k'
             if b.out and b.out.to then text = text .. ' > ' .. b.out.to end
