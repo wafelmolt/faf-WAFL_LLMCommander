@@ -47,6 +47,19 @@ blueprint). Les cibles ennemies (bases, lance-missiles, artillerie stratégique,
 en mémoire sous le brouillard à leur dernière position vue. Calcul en lecture seule : aucun effet sur la
 partie, pas de risque de désynchronisation.
 
+## Urgence, veille des menaces et arbitrage (v14)
+
+- **Urgence** : « ia !! défends ma base », « … !! », « urgent » ou « urgence » passe outre le délai entre
+  deux questions ; l'IA répond en une phrase et agit tout de suite.
+- **Veille** (pont, sans LLM) : à chaque état, le pont compare le danger de chaque point clé au précédent.
+  Un ACU qui passe en danger « moyen », ou un autre point clé en « ÉLEVÉ », déclenche un signal Alerte,
+  un marqueur sur sa position et une alerte de l'IA alliée (une par point clé toutes les
+  `--alert-cooldown` secondes).
+- **Arbitrage** : l'état donné au LLM liste ses groupes de combat par zone (masse, ravitaillement moyen,
+  unités à sec) et, si plusieurs points clés sont menacés, un tableau enjeu / menace / groupe le plus
+  proche, ACU en tête puis Centre logistique. Ravitaillement lu dans Supply Network (`SNReserve`) quand
+  il est actif.
+
 ## Collecte des données (v14)
 
 Au début de chaque partie, une fenêtre demande à chaque joueur s'il accepte que son pseudo, ses messages
@@ -238,7 +251,4 @@ le schéma en 1.x ; un changement incompatible, en 2.0 avec un nouvel espace de 
 - **Non testé** : une vraie API (pas de clé ici) et le jeu réel.
 
 ## Suite prévue
-- Étape 2 : IA bavarde avec Claude (le code est prêt), puis enrichir l'état
-  (menaces, positions par zone).
-- Étape 3 : leviers réels (posture, cible, priorités).
-- Mise en cache du prompt fixe, et BDD vectorielle chez Wafèlmolt.
+Voir la section « À venir » de `CHANGELOG.md`.

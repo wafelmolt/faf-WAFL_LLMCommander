@@ -258,7 +258,9 @@ local function TeamIntel(i, brain)
     if LeverState then lv = LeverState(i) end
     local okp, poi = pcall(Poi, i)
     if not okp then Json.Emit('err', { where = 'poi', msg = tostring(poi) }); poi = nil end
-    return { army = i, zones = out, near = near, enemies = seen, levers = lv, poi = poi }
+    local okf, forces = pcall(Forces, i)
+    if not okf then Json.Emit('err', { where = 'forces', msg = tostring(forces) }); forces = nil end
+    return { army = i, zones = out, near = near, enemies = seen, levers = lv, poi = poi, forces = forces }
 end
 
 
@@ -271,6 +273,24 @@ local Profiles = {}          -- blueprintId -> { r = portee max, v = vitesse, m 
 local DANGER_ETA = 60        -- s : un ennemi qui peut etre a portee en moins de 60 s "approche"
 local MAX_POI = { acu = 8, sacu = 6, exp = 8, smd = 6, sml = 4, centre = 4, relais = 5, poste = 8 }
 local POSTE_DIST = 0.12      -- usine a plus de 12 % de la carte de la base de depart : poste avance
+local MAX_FORCES = 2000      -- unites mobiles examinees par IA pour ses groupes (cout borne)
+local DRY = 5                -- reserve de ravitaillement (%) sous laquelle une unite est « a sec »
+
+--- Reserve de ravitaillement d'une unite en % (Supply Network), nil si le mod est absent
+--- ou si l'unite n'y est pas soumise. A sec : cadence 0,10 et vitesse 0,05, pas de repli seul.
+local SupplyMgr
+local function Reserve(u)
+    if SupplyMgr == nil then
+        local ok, m = pcall(import, '/mods/WAFL_SupplyNetwork/lua/SupplyManager.lua')
+        SupplyMgr = ok and m and m.IsActive and m or false
+    end
+    if not SupplyMgr then return nil end
+    local ok, active = pcall(SupplyMgr.IsActive)
+    if not ok or not active then return nil end
+    local r = rawget(u, 'SNReserve')
+    if type(r) ~= 'number' then return nil end
+    return r
+end
 
 local function Cat(name)
     local ok, c = pcall(function() return categories[name] end)
@@ -362,6 +382,49 @@ local function PoiEntry(k, army, x, z, threats, extra)
     return e
 end
 
+--- Groupes de combat mobiles de l'armee i, par zone : nombre, masse, reserve moyenne de
+--- ravitaillement et unites a sec. Sert au tableau d'arbitrage du pont.
+function Forces(i)
+    local brain = ArmyBrains[i]
+    local cat = categories.MOBILE * (categories.LAND + categories.NAVAL + categories.AIR)
+        - categories.ENGINEER - categories.COMMAND - Cat('SUBCOMMANDER')
+    local units = brain:GetListOfUnits(cat, false) or {}
+    local zones, order = {}, {}
+    for n, u in ipairs(units) do
+        if n > MAX_FORCES then break end
+        if not u.Dead then
+            local pos = u:GetPosition()
+            local zn = ZoneOf(pos[1], pos[3])
+            local g = zones[zn]
+            if not g then
+                g = { zone = zn, n = 0, m = 0, x = 0, z = 0, air = 0, rn = 0, rs = 0, dry = 0 }
+                zones[zn] = g
+                table.insert(order, zn)
+            end
+            g.n = g.n + 1
+            g.m = g.m + Profile(u).m
+            g.x = g.x + pos[1]
+            g.z = g.z + pos[3]
+            if EntityCategoryContains(categories.AIR, u) then g.air = g.air + 1 end
+            local res = Reserve(u)
+            if res then
+                g.rn = g.rn + 1
+                g.rs = g.rs + res
+                if res < DRY then g.dry = g.dry + 1 end
+            end
+        end
+    end
+    local out = {}
+    for _, zn in ipairs(order) do
+        local g = zones[zn]
+        local e = { zone = zn, n = g.n, m = Round(g.m), x = Round(g.x / g.n), z = Round(g.z / g.n), air = g.air }
+        if g.rn > 0 then e.res = Round(g.rs / g.rn); e.dry = g.dry end
+        table.insert(out, e)
+    end
+    table.sort(out, function(a, b) return a.m > b.m end)
+    return out
+end
+
 local POI_CATS = {
     { 'acu', function() return categories.COMMAND end },
     { 'sacu', function() return Cat('SUBCOMMANDER') end },
@@ -390,7 +453,12 @@ function Poi(i)
                         local pos = u:GetPosition()
                         local done = true
                         pcall(function() done = u:GetFractionComplete() >= 1 end)
-                        if done then table.insert(list, PoiEntry(k, j, pos[1], pos[3], threats, { hp = Pct(u) })) end
+                        if done then
+                            local extra = { hp = Pct(u), m = Profile(u).m }
+                            local res = Reserve(u)
+                            if res and res < 100 then extra.res = Round(res) end
+                            table.insert(list, PoiEntry(k, j, pos[1], pos[3], threats, extra))
+                        end
                     end
                 end
                 -- relais : seulement ceux en danger ; les autres sont trop nombreux
@@ -865,7 +933,12 @@ Actions.mark = function(a)
     local x, z
     local key
     local base = tonumber(a.base)
-    if base and ArmyBrains[base] then
+    local px, pz = tonumber(a.x), tonumber(a.z)
+    if px and pz then
+        -- point clé precis (veille des menaces du pont)
+        x, z = px, pz
+        key = i .. ':p' .. ZoneOf(px, pz)
+    elseif base and ArmyBrains[base] then
         x, z = StartPos(ArmyBrains[base])
         key = i .. ':b' .. base
     elseif type(a.zone) == 'string' then
