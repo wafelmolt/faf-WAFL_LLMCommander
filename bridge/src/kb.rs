@@ -217,8 +217,10 @@ impl Kb {
     pub fn add_units(&mut self, list: &[Value]) {
         for u in list {
             let id = u["id"].as_str().unwrap_or("?");
-            let name = u["name"].as_str().unwrap_or("");
-            let desc = u["desc"].as_str().unwrap_or("");
+            // Dark Legacy génère des descriptions en russe : inutilisables pour l'IA, on les
+            // écarte (la fiche garde l'id, les rôles et les chiffres).
+            let name = latin(u["name"].as_str().unwrap_or(""));
+            let desc = latin(u["desc"].as_str().unwrap_or(""));
             let cats: Vec<&str> = u["roles"]
                 .as_str()
                 .unwrap_or("")
@@ -230,7 +232,13 @@ impl Kb {
                 .map(|(_, fr)| *fr)
                 .collect();
             let faction = u["f"].as_str().unwrap_or("");
-            let title = if name.is_empty() { desc } else { name };
+            let title = if !name.is_empty() {
+                name
+            } else if !desc.is_empty() {
+                desc
+            } else {
+                id
+            };
             let keys = format!("{id} {name} {desc} {faction} {}", roles.join(" "));
             let mut body = format!("{title} ({id}, {faction}")
                 + &if desc.is_empty() || desc == title {
@@ -262,18 +270,19 @@ impl Kb {
     }
 
     /// Extraits liés au texte : un terme de la question doit apparaître dans le titre ou les
-    /// mots-clés d'une entrée. Au plus 2 entrées du glossaire et des règles, et 3 unités.
+    /// mots-clés d'une entrée. Au plus 2 entrées du glossaire et des règles, et 2 unités, sans
+    /// doublon de titre (variantes d'une même unité).
     pub fn search(&self, text: &str) -> Vec<Hit> {
         let terms = terms(text);
         if terms.is_empty() {
             return Vec::new();
         }
         let q = format!("{{title keys}} : ({})", terms.join(" OR "));
-        let mut out = Vec::new();
-        for (kinds, limit) in [("kind != 'unité'", 2), ("kind = 'unité'", 3)] {
+        let mut out: Vec<Hit> = Vec::new();
+        for (kinds, limit) in [("kind != 'unité'", 2), ("kind = 'unité'", 2)] {
             let sql = format!(
                 "SELECT kind, title, body FROM doc WHERE doc MATCH ?1 AND {kinds} \
-                 ORDER BY bm25(doc, 0.0, 10.0, 4.0, 1.0) LIMIT {limit}"
+                 ORDER BY bm25(doc, 0.0, 10.0, 4.0, 1.0) LIMIT 12"
             );
             let Ok(mut st) = self.db.prepare(&sql) else {
                 continue;
@@ -286,10 +295,26 @@ impl Kb {
                 })
             });
             if let Ok(rows) = rows {
-                out.extend(rows.flatten());
+                let mut n = 0;
+                for h in rows.flatten() {
+                    if n >= limit || out.iter().any(|o| o.title.eq_ignore_ascii_case(&h.title)) {
+                        continue;
+                    }
+                    out.push(h);
+                    n += 1;
+                }
             }
         }
         out
+    }
+}
+
+/// Texte vidé s'il contient du cyrillique (descriptions russes de Dark Legacy).
+fn latin(s: &str) -> &str {
+    if s.chars().any(|c| ('\u{0400}'..='\u{04FF}').contains(&c)) {
+        ""
+    } else {
+        s.trim()
     }
 }
 
@@ -379,6 +404,24 @@ mod tests {
         assert!(h.iter().any(|h| h.body.contains("portée 40")), "{h:?}");
         let h = kb.search("il me faut des bombardiers");
         assert!(h.iter().any(|h| h.title == "Shimmer"), "{h:?}");
+        kb.add_units(&[
+            json!({"id": "ana_uaa305", "name": "", "desc": "штурмовой лёгкий штурмовик", "f": "Aeon",
+                   "roles": "TECH3 AIR GROUNDATTACK", "m": 900, "e": 20000, "hp": 2000}),
+            json!({"id": "url0402b", "name": "Monkeylord", "desc": "", "f": "Cybran",
+                   "roles": "EXPERIMENTAL LAND", "m": 20000, "e": 300000, "hp": 45000}),
+        ]);
+        let h = kb.search("un gunship d'attaque au sol");
+        assert!(
+            h.iter()
+                .any(|h| h.title == "ana_uaa305" && !h.body.contains('ш')),
+            "{h:?}"
+        );
+        let h = kb.search("monkeylord");
+        assert_eq!(
+            h.iter().filter(|h| h.title == "Monkeylord").count(),
+            1,
+            "{h:?}"
+        );
         kb.clear_units();
         assert_eq!(kb.units(), 0);
         assert!(!kb.search("monkeylord").iter().any(|h| h.kind == "unité"));
