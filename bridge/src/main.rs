@@ -761,6 +761,7 @@ impl Bridge {
             "chat" => self.on_chat(v, at),
             "lever" => self.on_lever(v),
             "signal" => self.on_signal(v),
+            "event" => self.on_event(v),
             _ => {}
         }
     }
@@ -815,6 +816,31 @@ impl Bridge {
     }
 
     /// Signal Attaque / Alerte / Déplacement d'un joueur humain : son IA alliée le commente.
+    /// Événement d'un autre mod WAFL (via WAFL_LLM_Event côté sim), annoncé sans LLM.
+    fn on_event(&mut self, v: Value) {
+        if v["kind"].as_str() != Some("mex_release") {
+            return;
+        }
+        let army = v["army"].as_i64().unwrap_or(-1);
+        let to = self.nick(v["to"].as_i64().unwrap_or(-1));
+        let what = if v["what"].as_str() == Some("hydro") {
+            "ma centrale à hydrocarbure"
+        } else {
+            "mon extracteur"
+        };
+        let mins = (v["reserved"].as_i64().unwrap_or(180) + 30) / 60;
+        let text = format!(
+            "{to}, je libère {what} en zone {} ({}, {}) : l'emplacement t'est réservé {mins} min, construis-y le tien.",
+            v["zone"].as_str().unwrap_or("?"),
+            v["x"].as_i64().unwrap_or(0),
+            v["z"].as_i64().unwrap_or(0)
+        );
+        println!("[équilibre] {} → {to} : {text}", self.nick(army));
+        if self.live && self.cfg.mode != Mode::Listen {
+            self.say(army, text, None);
+        }
+    }
+
     fn on_signal(&mut self, v: Value) {
         let army = v["army"].as_i64().unwrap_or(-1);
         let from = self.nick(army);
