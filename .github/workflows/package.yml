@@ -43,6 +43,16 @@ jobs:
 
       - name: Outils (Rust, cible Windows, lupa)
         run: |
+          # le cache apt restaure les fichiers mais pas les liens update-alternatives de MinGW
+          for t in gcc g++; do
+            if ! command -v x86_64-w64-mingw32-$t >/dev/null; then
+              for v in posix win32; do
+                f=/usr/bin/x86_64-w64-mingw32-$t-$v
+                if [ -e "$f" ]; then sudo ln -sf "$f" /usr/bin/x86_64-w64-mingw32-$t; break; fi
+              done
+            fi
+          done
+          x86_64-w64-mingw32-gcc --version | head -1
           rustup toolchain install stable --profile minimal
           rustup target add x86_64-pc-windows-gnu
           python3 -m pip install --quiet lupa
