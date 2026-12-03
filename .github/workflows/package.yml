@@ -3,12 +3,18 @@
 #           WAFL_LLMCommander_vN (tag vN : version validée, publiée en Release)
 name: package
 
+# Une PR lance une seule CI (plus de doublon push + pull_request sur la même branche) ;
+# un nouveau commit annule la CI encore en cours de la même branche.
 on:
   push:
-    branches: ["**"]
+    branches: [main]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+
+concurrency:
+  group: package-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: write
@@ -16,15 +22,45 @@ permissions:
 jobs:
   package:
     runs-on: ubuntu-latest
+    # une CI normale dure ~4 min : au-delà, un miroir apt ou un téléchargement est bloqué
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
-      - name: Outils (Rust, cible Windows, MinGW, lupa)
+      # Caches GitHub : paquets apt (MinGW), pip (lupa), dépendances et compilation Rust.
+      - name: Paquets apt (MinGW, zip), en cache
+        uses: awalsh128/cache-apt-pkgs-action@v1
+        timeout-minutes: 8
+        with:
+          packages: gcc-mingw-w64-x86-64 zip
+          version: 1
+
+      - name: Cache pip
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-lupa-${{ runner.os }}-v1
+
+      - name: Outils (Rust, cible Windows, lupa)
         run: |
+          # le cache apt restaure les fichiers mais pas les liens update-alternatives de MinGW
+          for t in gcc g++; do
+            if ! command -v x86_64-w64-mingw32-$t >/dev/null; then
+              for v in posix win32; do
+                f=/usr/bin/x86_64-w64-mingw32-$t-$v
+                if [ -e "$f" ]; then sudo ln -sf "$f" /usr/bin/x86_64-w64-mingw32-$t; break; fi
+              done
+            fi
+          done
+          x86_64-w64-mingw32-gcc --version | head -1
           rustup toolchain install stable --profile minimal
           rustup target add x86_64-pc-windows-gnu
-          sudo apt-get update -q && sudo apt-get install -y -q gcc-mingw-w64-x86-64 zip
           python3 -m pip install --quiet lupa
+
+      - name: Cache Rust (crates et compilation)
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: bridge
 
       - name: Tests unitaires du pont
         working-directory: bridge
