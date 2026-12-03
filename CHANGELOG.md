@@ -7,14 +7,12 @@ Les archives non validées en partie s'appellent `-SNAPSHOT.aaaammjj+SHA`.
 
 ## [À venir]
 Feuille de route validée le 03/12/2026 (toujours en v14 tant que la version n'est pas figée) :
-- **Hauts faits** : l'IA réagit aux exploits de l'équipe et aux siens (score des hauts faits, réaction
-  seulement sur un pic soutenu, puis silence pour éviter le spam).
 - **Base de connaissances** (DuckDB, recherche vectorielle) : glossaire, fiches d'unités tirées des
   blueprints, règles des mods, consultées à la demande. Cas d'usage à discuter avant de coder.
 - **v1.0 stable** : étiquette et Release après une partie réelle réussie.
 - En suspens : synthèse vocale (services payants à évaluer), leviers éclaireur et repli.
 
-## [v14] — 02-03/12/2026 — Points clés, veille des menaces, collecte des données
+## [v14] — 02-03/12/2026 — Points clés, veille des menaces, hauts faits, collecte des données
 Archives v14-SNAPSHOT successives, même version du mod tant qu'elle n'est pas validée en partie.
 ### Ajouté
 - **Points clés** transmis au LLM : ACU (et ACU détruits), SACU, expérimentaux, défenses antimissiles,
@@ -33,6 +31,11 @@ Archives v14-SNAPSHOT successives, même version du mod tant qu'elle n'est pas v
   quand plusieurs points clés sont menacés, tableau enjeu / menace / groupe le plus proche, ACU en tête
   puis Centre logistique. Un groupe à sec (Supply Network : cadence 0,10, vitesse 0,05) ne peut ni
   rejoindre ni se replier : le LLM choisit où intervenir et ce qu'il laisse.
+- **Hauts faits** : l'IA réagit en une phrase, sans levier, aux exploits de l'équipe et aux siens :
+  pic de masse ennemie détruite sur 30 s (au moins 2 000 et trois fois l'habitude de l'armée, soutenu
+  sur deux états de suite), ou cible stratégique ennemie vue détruite (ACU, expérimental, lance-missile,
+  défense antimissile, artillerie stratégique). Anti-spam : une réaction par pic, puis 3 min de silence
+  pour l'IA qui a réagi (30 s après un ACU ennemi). `--no-feats` les coupe.
 - **Extracteurs libérés** : quand le Coop Patch libère un extracteur ou une centrale à hydrocarbure pour
   équilibrer l'équipe, l'IA l'annonce au joueur (zone, position, durée de réservation), pose un marqueur
   sur l'emplacement et un signal Déplacement. Interface : `WAFL_LLM_Event('mex_release', {...})` côté sim.
@@ -58,7 +61,7 @@ Archives v14-SNAPSHOT successives, même version du mod tant qu'elle n'est pas v
   maintenant `%APPDATA%\Forged Alliance Forever\logs`, sinon `C:\ProgramData\FAForever\logs`.
 ### Tests
 - e2e : jeu lancé par `--jeu` ; extracteur libéré ; accord puis refus de l'hôte ; veille des menaces,
-  tableau d'arbitrage et urgence du joueur.
+  tableau d'arbitrage, urgence du joueur, haut fait (expérimental ennemi détruit).
 
 ## [v13] — 02/12/2026 — Synthèse vocale
 ### Ajouté

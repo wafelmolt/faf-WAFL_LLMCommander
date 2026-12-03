@@ -19,6 +19,9 @@ pub enum Scope {
     /// Signal (Attaque, Alerte, Déplacement) d'un joueur humain allié : son pilote DLAI l'exécute
     /// déjà ; l'IA le commente et peut ajuster sa production ou sa posture.
     Signal,
+    /// Haut fait de l'équipe ou de l'IA (pic de destructions, cible stratégique détruite) :
+    /// une phrase de réaction, aucun levier.
+    Feat,
 }
 
 #[derive(Debug, PartialEq)]
@@ -64,6 +67,9 @@ pub fn parse(
     scope: Scope,
     players: &[(String, i64)],
 ) -> Result<Tag, String> {
+    if scope == Scope::Feat {
+        return Err("aucun levier pour réagir à un haut fait".into());
+    }
     let lower = tag.to_lowercase();
     let w: Vec<&str> = lower.split_whitespace().collect();
     let verb = *w.first().ok_or("balise vide")?;
@@ -278,6 +284,9 @@ Aucun don ni aucun autre levier ici.",
         Scope::Alert => "ALERTE AUTOMATIQUE : personne ne t'a parlé. Préviens tes alliés en une phrase courte. \
 Si la menace est réelle, tu peux envoyer ton groupe la défendre avec [[defendre ZONE]] ou [[defendre base]] \
 (base = celle qui est menacée), ou [[tenir ZONE]] ; aucun autre levier n'est permis ici.",
+        Scope::Feat => "HAUT FAIT : personne ne t'a parlé. Réagis en UNE phrase courte et naturelle, sans flatterie \
+excessive ni point d'exclamation en série : félicite le joueur nommé, ou, si c'est toi, réjouis-toi sobrement. \
+Si c'est utile, ajoute en quelques mots comment exploiter l'avantage. Aucun levier ici : n'annonce aucune action.",
     }
 }
 
@@ -353,6 +362,7 @@ pub fn tools(scope: Scope) -> Vec<Value> {
         ],
         Scope::Alert => vec![ordre(&["defendre", "tenir"])],
         Scope::Review | Scope::Signal => vec![production, posture],
+        Scope::Feat => Vec::new(),
     }
 }
 
@@ -414,6 +424,9 @@ menacée) ; aucun autre levier n'est permis ici.",
 l'ordre. Réponds en UNE phrase courte à ce joueur : ce que tu sais de la zone d'après l'état (ennemis repérés, ou rien \
 de repéré), ou une réserve utile. Si le signal le justifie vraiment, tu peux ajuster ta production ou ta posture avec \
 leurs outils. Aucun don ni aucun autre levier ici.",
+        Scope::Feat => "HAUT FAIT : personne ne t'a parlé. Réagis en UNE phrase courte et naturelle, sans flatterie \
+excessive ni point d'exclamation en série : félicite le joueur nommé, ou, si c'est toi, réjouis-toi sobrement. \
+Si c'est utile, ajoute en quelques mots comment exploiter l'avantage. Aucun levier ici : n'annonce aucune action.",
     }
 }
 

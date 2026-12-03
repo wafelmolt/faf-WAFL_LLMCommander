@@ -26,8 +26,8 @@ PATH="$W/bin:$PATH" "$BIN" --mode llm --base-url http://127.0.0.1:8799/v1 --mode
     --review 0.3 --cooldown 0 ${E2E_TTS:+--tts --piper "$W/bin/piper" --voix "$W/voix"} ${E2E_ARGS:-} >"$W/bridge.txt" 2>&1 &
 BRIDGE=$!
 sleep 1
-FAKE_DURATION=38 python3 "$ROOT/tools/fake_game.py" "$W/logs" "$W/mods" \
-    'ia ping|ia défends-moi|ia donne-moi de la masse|ia mets-toi en tortue|!signal attack 450 60|!mex 120 400|!menace 62 452 20|ia !! défends ma base' >"$W/game.txt" 2>&1
+FAKE_DURATION=42 python3 "$ROOT/tools/fake_game.py" "$W/logs" "$W/mods" \
+    'ia ping|ia défends-moi|ia donne-moi de la masse|ia mets-toi en tortue|!signal attack 450 60|!mex 120 400|!menace 62 452 20|ia !! défends ma base|!tueexp 300 200' >"$W/game.txt" 2>&1
 sleep 3
 kill "$BRIDGE" "$MOCK" 2>/dev/null || true
 cat "$W/bridge.txt"
@@ -64,6 +64,9 @@ grep -q "ARBITRAGE : [0-9] points clés menacés" "$W/mock.txt" || { echo "ÉCHE
 grep -q "Tes groupes de combat" "$W/mock.txt" || { echo "ÉCHEC : groupes de combat absents"; fail=1; }
 grep -q "URGENCE de Wafèlmolt" "$W/bridge.txt" || { echo "ÉCHEC : urgence du joueur non vue"; fail=1; }
 grep -q "Message URGENT de Wafèlmolt : défends ma base" "$W/mock.txt" || { echo "ÉCHEC : urgence absente du prompt"; fail=1; }
+# haut fait : expérimental ennemi vu détruit, réaction sans levier
+grep -q "\[haut fait\] notre équipe a détruit un expérimental de M28 Ennemi" "$W/bridge.txt" || { echo "ÉCHEC : haut fait non vu"; fail=1; }
+grep -q "HAUT FAIT : notre équipe vient de détruire un expérimental" "$W/mock.txt" || { echo "ÉCHEC : haut fait absent du prompt"; fail=1; }
 # audit de la partie : XML conforme au schéma, réponses et leviers vus
 python3 "$ROOT/tools/audit.py" "$W"/logs/*.log --bridge "$W/bridge.txt" -o "$W/audit.xml"
 # leviers en outils (défaut) : appels reçus, et réflexion pour le point stratégique seulement
