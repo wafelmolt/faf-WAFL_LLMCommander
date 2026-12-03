@@ -991,6 +991,25 @@ end
 --- Point d'entree du SimCallback 'WAFL_LLM'. data = { seq = n, actions = {...} }
 --- Signal d'un joueur humain (hook de SimPing.SpawnPing) : remonte au pont, qui le fait
 --- commenter par l'IA alliee. Le log n'a aucun effet sur la partie (pas de desync).
+--- Evenements des autres mods WAFL (sim), annonces par le pont. Appel :
+--- local f = rawget(_G, 'WAFL_LLM_Event'); if f then f('mex_release', { army, to, x, z, kind, reserved }) end
+local function OnEvent(kind, data)
+    if kind ~= 'mex_release' or type(data) ~= 'table' or not data.x or not data.z then return end
+    local i, to = data.army, data.to
+    local who = ArmyBrains[to] and ArmyBrains[to].Nickname or '?'
+    local label = (data.kind == 'hydro' and 'Hydro' or 'Extracteur') .. ' pour ' .. who
+    -- marqueur sur l'emplacement pendant la reservation, et signal Deplacement pour attirer l'oeil
+    SpawnPing(i, 'marker', data.x, data.z, label, data.reserved or 180)
+    SpawnPing(i, 'move', data.x, data.z)
+    Json.Emit('event', { kind = kind, army = i, to = to, what = data.kind or 'mex', x = Round(data.x), z = Round(data.z),
+        zone = ZoneOf(data.x, data.z), reserved = data.reserved or 180 })
+end
+
+rawset(_G, 'WAFL_LLM_Event', function(kind, data)
+    local ok, err = pcall(OnEvent, kind, data)
+    if not ok then Json.Emit('err', { where = 'event', msg = tostring(err) }) end
+end)
+
 function OnPing(data)
     if type(data) ~= 'table' or data.Marker or type(data.Location) ~= 'table' then return end
     local t = string.lower(tostring(data.Type or ''))

@@ -22,6 +22,9 @@ Feuille de route validée le 02/12/2026, une PR par chantier :
 - **Cibles ennemies connues**, gardées sous le brouillard : bases (usines), lance-missiles, défenses
   antimissiles, artillerie stratégique, expérimentaux et ACU vus récemment.
 - Audit : contrôle du style (commentaires sur ses règles, 3e personne, réponses en anglais).
+- **Extracteurs libérés** : quand le Coop Patch libère un extracteur ou une centrale à hydrocarbure pour
+  équilibrer l'équipe, l'IA l'annonce au joueur (zone, position, durée de réservation), pose un marqueur
+  sur l'emplacement et un signal Déplacement. Interface : `WAFL_LLM_Event('mex_release', {...})` côté sim.
 ### Modifié
 - Consignes : un ordre ou un accord du joueur s'exécute sans redemander ; confirmation seulement contre un
   conseil de l'IA ; première personne, sans commenter ses règles ; toujours en français ; possessifs
