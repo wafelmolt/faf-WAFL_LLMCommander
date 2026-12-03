@@ -69,6 +69,20 @@ ou se réjouit sobrement si c'est elle. Une cible stratégique ennemie vue détr
 lance-missile, défense antimissile, artillerie stratégique) déclenche aussi une réaction. Une seule
 réaction par pic, puis 3 min de silence pour l'IA (30 s après un ACU). `--no-feats` désactive tout.
 
+## Base de connaissances (v14)
+
+Une petite base SQLite (FTS5, en mémoire) dans le pont :
+- `bridge/kb/glossaire.md` : abréviations FAF et de nos mods (ACU, SMD, mex, snipe, RP…) ;
+- `bridge/kb/regles.md` : règles de nos mods (Centre logistique, ravitaillement, unités à sec, Research
+  Mode, station de recherche, partage des extracteurs, leviers de l'IA) ;
+- fiches d'unités : au lancement, le sim envoie un résumé de chaque blueprint d'unité chargé (jeu et mods,
+  lignes `bp`), réindexé à chaque partie.
+
+Format des fichiers : une section `## Titre` par entrée, 1re ligne = mots-clés, puis le texte. Ils sont
+compilés dans le pont (modifier, puis recompiler). Pour chaque message d'un joueur, le pont cherche les
+termes du message dans les titres et mots-clés, et ajoute au prompt au plus 2 entrées du glossaire ou des
+règles et 3 fiches d'unités. Le journal du pont les liste (`[base] … extrait(s)`).
+
 ## Collecte des données (v14)
 
 Au début de chaque partie, une fenêtre demande à chaque joueur s'il accepte que son pseudo, ses messages

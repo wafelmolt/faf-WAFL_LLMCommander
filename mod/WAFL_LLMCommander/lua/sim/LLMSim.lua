@@ -707,7 +707,86 @@ local function StateThread()
     end
 end
 
+--------------------------------------------------------------------------------
+-- Fiches d'unites pour la base de connaissances du pont : une fois par partie, les
+-- blueprints d'unites charges (jeu + mods), resumes par paquets de BP_CHUNK.
+--------------------------------------------------------------------------------
+local BP_CHUNK = 25
+local FACTIONS = { UEF = true, Aeon = true, Cybran = true, Seraphim = true, Nomads = true }
+local ROLE_CATS = { 'COMMAND', 'SUBCOMMANDER', 'EXPERIMENTAL', 'TECH1', 'TECH2', 'TECH3', 'LAND', 'AIR', 'NAVAL',
+    'STRUCTURE', 'ENGINEER', 'FACTORY', 'ANTIAIR', 'ANTINAVY', 'ARTILLERY', 'BOMBER', 'GROUNDATTACK',
+    'DIRECTFIRE', 'INDIRECTFIRE', 'SHIELD', 'MASSEXTRACTION', 'ENERGYPRODUCTION', 'RADAR', 'SONAR', 'STEALTH',
+    'TRANSPORTATION', 'SCOUT', 'SUBMERSIBLE', 'COUNTERINTELLIGENCE', 'NUKE', 'ANTIMISSILE',
+    'TACTICALMISSILEPLATFORM', 'SNIPER', 'DEFENSE', 'STRATEGIC', 'SILO', 'MOBILE' }
+
+local function Text(s)
+    if type(s) ~= 'string' or s == '' then return nil end
+    local ok, t = pcall(LOC, s)
+    if not ok or type(t) ~= 'string' then t = s end
+    t = string.gsub(t, '<LOC [^>]*>', '')
+    if t == '' then return nil end
+    return t
+end
+
+local function BpSummary(id, bp)
+    local g = bp.General or {}
+    if not FACTIONS[g.FactionName or ''] then return nil end
+    local hash = bp.CategoriesHash
+    if not hash then
+        hash = {}
+        for _, c in ipairs(bp.Categories or {}) do hash[c] = true end
+    end
+    if hash.INSIGNIFICANTUNIT or hash.UNSELECTABLE or hash.CIVILIAN or hash.DUMMYUNIT then return nil end
+    if not (hash.MOBILE or hash.STRUCTURE) then return nil end
+    local roles = {}
+    for _, c in ipairs(ROLE_CATS) do if hash[c] then table.insert(roles, c) end end
+    local r = 0
+    for _, w in ipairs(bp.Weapon or {}) do
+        local lbl = string.lower(w.Label or '')
+        if string.lower(w.WeaponCategory or '') ~= 'death' and not string.find(lbl, 'death')
+            and (w.MaxRadius or 0) > r and (w.MaxRadius or 0) < 2000 then
+            r = w.MaxRadius
+        end
+    end
+    local v = (bp.Air and bp.Air.MaxAirspeed) or (bp.Physics and bp.Physics.MaxSpeed) or 0
+    if hash.STRUCTURE then v = 0 end
+    local e = bp.Economy or {}
+    return { id = id, name = Text(g.UnitName), desc = Text(bp.Description), f = g.FactionName,
+        roles = table.concat(roles, ' '), m = Round(e.BuildCostMass or 0), e = Round(e.BuildCostEnergy or 0),
+        hp = Round((bp.Defense and bp.Defense.MaxHealth) or 0), r = Round(r), v = Round(v or 0) }
+end
+
+function EmitBlueprints()
+    local seen, chunk, n = {}, {}, 0
+    local ids = {}
+    for key, bp in pairs(__blueprints or {}) do
+        if type(bp) == 'table' and type(bp.BlueprintId) == 'string' and not seen[bp.BlueprintId] then
+            seen[bp.BlueprintId] = true
+            table.insert(ids, bp.BlueprintId)
+        end
+    end
+    table.sort(ids)
+    for _, id in ipairs(ids) do
+        local ok, u = pcall(BpSummary, id, __blueprints[id])
+        if ok and u then
+            table.insert(chunk, u)
+            n = n + 1
+            if table.getn(chunk) >= BP_CHUNK then
+                Json.Emit('bp', { u = chunk })
+                chunk = {}
+            end
+        end
+    end
+    if table.getn(chunk) > 0 then Json.Emit('bp', { u = chunk }) end
+    Json.Emit('bp_done', { n = n })
+end
+
 function Start()
+    ForkThread(function()
+        WaitSeconds(1)
+        local ok, err = pcall(EmitBlueprints)
+        if not ok then Json.Emit('err', { where = 'blueprints', msg = tostring(err) }) end
+    end)
     ForkThread(StateThread)
 end
 
