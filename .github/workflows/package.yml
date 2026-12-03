@@ -62,6 +62,14 @@ jobs:
         with:
           workspaces: bridge
 
+      - name: Traductions à jour (XLIFF du mod WAFL_DarkSideI18n)
+        # avec le secret I18N_TOKEN (lecture seule sur le dépôt de traduction) : les XLIFF de sa
+        # branche main remplacent la copie du dépôt ; sans lui, la copie du dépôt est embarquée
+        env:
+          GH_TOKEN: ${{ secrets.I18N_TOKEN }}
+        run: |
+          if [ -n "$GH_TOKEN" ]; then tools/sync_i18n.sh; else echo "I18N_TOKEN absent : XLIFF de $(cat bridge/kb/i18n/SOURCE)"; fi
+
       - name: Tests unitaires du pont
         working-directory: bridge
         run: cargo test --release
