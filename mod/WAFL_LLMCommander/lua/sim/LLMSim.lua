@@ -835,11 +835,29 @@ end
 -- identique chez tous les joueurs et dans le replay.
 --------------------------------------------------------------------------------
 local DLAI = '/mods/DarkLegacyAI/lua/AI/'
-local ORDER_COOLDOWN = 30     -- s entre deux ordres de combat d'une meme IA
+-- Ordres de combat : reserve de ORDER_BURST ordres, un ordre rendu toutes les ORDER_REFILL s.
+-- Plusieurs ordres d'affilee restent possibles (ordres multiples, correction d'une erreur),
+-- mais pas un flot continu.
+local ORDER_BURST = 3
+local ORDER_REFILL = 20
 local GIVE_COOLDOWN = 45      -- s entre deux dons d'une IA au meme joueur (par ressource)
 local MAX_MINUTES = 10        -- duree max d'une orientation de production ou d'une posture
 
-local LastOrder = {}          -- army -> secondes de jeu du dernier ordre
+local Orders = {}             -- army -> { n = ordres disponibles, t = secondes de jeu du dernier calcul }
+
+--- Ordres disponibles maintenant (reserve rechargee) et secondes avant le prochain.
+local function OrderTokens(i)
+    local now = GetGameTimeSeconds()
+    local o = Orders[i]
+    if not o then o = { n = ORDER_BURST, t = now }; Orders[i] = o end
+    local gained = math.floor((now - o.t) / ORDER_REFILL)
+    if gained > 0 then
+        o.n = math.min(ORDER_BURST, o.n + gained)
+        o.t = o.n >= ORDER_BURST and now or o.t + gained * ORDER_REFILL
+    end
+    if o.n >= ORDER_BURST then o.t = now end
+    return o.n, o.n > 0 and 0 or math.ceil(ORDER_REFILL - (now - o.t))
+end
 local LastGift = {}           -- 'ia:joueur:res' -> secondes de jeu
 local Focus = {}              -- army -> { orig = {flag -> valeur}, untilTick, name }
 local Posture = {}            -- army -> { phase, untilTick }
@@ -943,10 +961,10 @@ Actions.order = function(a)
     if not brain then return Lever(a, false, 'armee inconnue') end
     local kind = a.kind
     if kind ~= 'strike' and kind ~= 'hold' and kind ~= 'defend' then return Lever(a, false, 'ordre inconnu') end
-    local now = GetGameTimeSeconds()
     local i = ArmyIndexOf(brain)
-    if now - (LastOrder[i] or -1000) < ORDER_COOLDOWN then
-        return Lever(a, false, 'délai : un ordre toutes les ' .. ORDER_COOLDOWN .. ' s')
+    local n, wait = OrderTokens(i)
+    if n <= 0 then
+        return Lever(a, false, 'plus d\'ordre disponible avant ' .. wait .. ' s')
     end
     local x, z
     local base = tonumber(a.base)
@@ -963,7 +981,7 @@ Actions.order = function(a)
     local ok, sent = pcall(Attack.PingOrder, brain, pos, kind)
     if not ok then return Lever(a, false, tostring(sent)) end
     if not sent then return Lever(a, false, 'aucune force disponible') end
-    LastOrder[i] = now
+    Orders[i].n = Orders[i].n - 1
     local signal = { strike = 'attack', hold = 'move', defend = 'alert' }
     SpawnPing(i, signal[kind], x, z)
     return Lever(a, true)
@@ -1130,8 +1148,9 @@ end
 function LeverState(i)
     local now = GetGameTick()
     local st = {}
-    local cd = ORDER_COOLDOWN - (GetGameTimeSeconds() - (LastOrder[i] or -1000))
-    if cd > 0 then st.order_cd = math.ceil(cd) end
+    local n, wait = OrderTokens(i)
+    st.orders = n
+    if n <= 0 then st.order_cd = wait end
     local f = Focus[i]
     if f and f.untilTick > now then st.focus = f.name; st.focus_s = math.ceil((f.untilTick - now) / 10) end
     local p = Posture[i]
@@ -1175,17 +1194,25 @@ end
 --- Signal d'un joueur humain (hook de SimPing.SpawnPing) : remonte au pont, qui le fait
 --- commenter par l'IA alliee. Le log n'a aucun effet sur la partie (pas de desync).
 --- Evenements des autres mods WAFL (sim), annonces par le pont. Appel :
---- local f = rawget(_G, 'WAFL_LLM_Event'); if f then f('mex_release', { army, to, x, z, kind, reserved }) end
+--- local f = rawget(_G, 'WAFL_LLM_Event'); if f then f('mex_gift', { army, to, x, z, kind, bp, tech, storages }) end
+--- mex_gift (Coop Patch) : l'extracteur de l'IA est converti, deja construit, au joueur.
+--- mex_release (ancien format) : l'emplacement est libere et reserve au joueur.
 local function OnEvent(kind, data)
-    if kind ~= 'mex_release' or type(data) ~= 'table' or not data.x or not data.z then return end
+    if (kind ~= 'mex_release' and kind ~= 'mex_gift') or type(data) ~= 'table' or not data.x or not data.z then return end
     local i, to = data.army, data.to
     local who = ArmyBrains[to] and ArmyBrains[to].Nickname or '?'
-    local label = (data.kind == 'hydro' and 'Hydro' or 'Extracteur') .. ' pour ' .. who
-    -- marqueur sur l'emplacement pendant la reservation, et signal Deplacement pour attirer l'oeil
-    SpawnPing(i, 'marker', data.x, data.z, label, data.reserved or 180)
-    SpawnPing(i, 'move', data.x, data.z)
+    local what = data.kind == 'hydro' and 'Hydro' or 'Extracteur'
+    if kind == 'mex_gift' then
+        -- le batiment est deja au joueur : un marqueur bref suffit
+        local tech = tonumber(data.tech)
+        SpawnPing(i, 'marker', data.x, data.z, what .. (tech and (' T' .. tech) or '') .. ' donne a ' .. who, 30)
+    else
+        SpawnPing(i, 'marker', data.x, data.z, what .. ' pour ' .. who, data.reserved or 180)
+        SpawnPing(i, 'move', data.x, data.z)
+    end
     Json.Emit('event', { kind = kind, army = i, to = to, what = data.kind or 'mex', x = Round(data.x), z = Round(data.z),
-        zone = ZoneOf(data.x, data.z), reserved = data.reserved or 180 })
+        zone = ZoneOf(data.x, data.z), reserved = kind == 'mex_release' and (data.reserved or 180) or nil,
+        tech = tonumber(data.tech), storages = tonumber(data.storages) })
 end
 
 rawset(_G, 'WAFL_LLM_Event', function(kind, data)

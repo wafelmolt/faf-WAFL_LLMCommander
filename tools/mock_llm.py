@@ -80,6 +80,10 @@ class H(BaseHTTPRequestHandler):
             for tag in re.findall(r'\[\[(.*?)\]\]', reply):
                 calls.append(tag_to_tool(tag))
             reply = re.sub(r'\s*\[\[.*?\]\]', '', reply)
+            if 'dire' in tool_names and reply.strip() and reply.strip() != 'RAS' and not os.environ.get('MOCK_FREE_TEXT'):
+                # le chat passe par l'outil dire ; un peu de réflexion libre reste en texte
+                calls.insert(0, ('dire', {'texte': reply.strip()}))
+                reply = 'Je réfléchis.'
             sys.stderr.write(f"[mock] outils proposés : {sorted(tool_names)} ; appels : {calls}\n")
         if body.get('reasoning') or (body.get('thinking') or {}).get('type') == 'adaptive':
             sys.stderr.write("[mock] réflexion demandée\n")
