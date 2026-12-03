@@ -95,6 +95,24 @@ end
 --- Comptabilite des ennemis par observation : chaque unite reperee est notee a sa
 --- decouverte, et retiree quand sa destruction est vue (vue au releve precedent,
 --- ou epave pres de nos unites). Une unite mobile non revue depuis 3 min est oubliee.
+--- Cibles strategiques ennemies vues detruites (hauts faits), par IA observatrice, en attente
+--- du prochain etat.
+local PendingFeats = {}
+local FEAT_TAGS = {
+    { 'acu', function() return categories.COMMAND end },
+    { 'exp', function() return categories.EXPERIMENTAL end },
+    { 'sml', function() return categories.NUKE * categories.SILO * categories.STRUCTURE end },
+    { 'smd', function() return categories.ANTIMISSILE * categories.SILO * categories.STRUCTURE end },
+    { 'arty', function() return categories.ARTILLERY * categories.STRATEGIC * categories.STRUCTURE end },
+}
+local function FeatTag(u)
+    for _, t in ipairs(FEAT_TAGS) do
+        local ok, yes = pcall(function() return EntityCategoryContains(t[2](), u) end)
+        if ok and yes then return t[1] end
+    end
+    return nil
+end
+
 local function UpdateKnown(i, brain, visibleUnits, now, prevTick)
     local book = Known[i]
     if not book then book = {}; Known[i] = book end
@@ -118,6 +136,14 @@ local function UpdateKnown(i, brain, visibleUnits, now, prevTick)
         if IsGone(f.unit) then
             if f.seen >= prevTick or (f.pos and Watched(brain, f.pos)) then
                 killed[f.army] = (killed[f.army] or 0) + 1
+                local tag = f.tag
+                if tag == nil then tag = FeatTag(f.unit) end
+                if tag and tag ~= 'usine' and f.pos then
+                    local list = PendingFeats[i] or {}
+                    PendingFeats[i] = list
+                    table.insert(list, { k = tag, o = f.army, x = Round(f.pos[1]), z = Round(f.pos[3]),
+                        zone = ZoneOf(f.pos[1], f.pos[3]) })
+                end
                 book[id] = nil
             elseif f.kind ~= 'struct' and now - f.seen > LOST_MOBILE then
                 book[id] = nil
@@ -260,7 +286,10 @@ local function TeamIntel(i, brain)
     if not okp then Json.Emit('err', { where = 'poi', msg = tostring(poi) }); poi = nil end
     local okf, forces = pcall(Forces, i)
     if not okf then Json.Emit('err', { where = 'forces', msg = tostring(forces) }); forces = nil end
-    return { army = i, zones = out, near = near, enemies = seen, levers = lv, poi = poi, forces = forces }
+    local feats = PendingFeats[i]
+    PendingFeats[i] = nil
+    return { army = i, zones = out, near = near, enemies = seen, levers = lv, poi = poi, forces = forces,
+        feats = feats }
 end
 
 
@@ -581,6 +610,8 @@ local function ArmySummary(i, brain)
     s.struct = CountUnits(brain, categories.STRUCTURE)
     s.exp = CountUnits(brain, categories.EXPERIMENTAL)
     s.acu = CountUnits(brain, categories.COMMAND)
+    -- masse ennemie detruite depuis le debut (statistique du moteur) : score des hauts faits
+    pcall(function() s.kmass = Round(brain:GetArmyStat('Enemies_MassValue_Destroyed', 0).Value or 0) end)
     local rpOf = rawget(_G, 'WAFL_LLM_RP')
     if rpOf then
         local ok, rp = pcall(rpOf, i)
