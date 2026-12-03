@@ -54,6 +54,7 @@ fi
 grep -q "ACU (commandant) de toi : zone SO (85, 440), santé 70 %, danger faible" "$W/mock.txt" \
     || { echo "ÉCHEC : ACU de l'IA absent des points clés"; fail=1; }
 grep -q "je libère mon extracteur en zone SO (120, 400)" "$W/bridge.txt" || { echo "ÉCHEC : libération d'extracteur non annoncée"; fail=1; }
+grep -q "\[veille\] alerte de .* regroupée" "$W/bridge.txt" || { echo "ÉCHEC : alertes non regroupées"; fail=1; }
 grep -q "(120, 400) déjà annoncé" "$W/bridge.txt" || { echo "ÉCHEC : extracteur annoncé deux fois"; fail=1; }
 grep -q "(300, 420) pour .* regroupé" "$W/bridge.txt" || { echo "ÉCHEC : don d'extracteur non regroupé"; fail=1; }
 grep -q "MARQUEUR « Extracteur T2 donne a" "$W/game.txt" || { echo "ÉCHEC : marqueur du don d'extracteur absent"; fail=1; }
