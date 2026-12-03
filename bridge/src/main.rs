@@ -1107,6 +1107,7 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
             }
         }
         s.push_str(&self.describe_intel(me, &allies));
+        s.push_str(&self.describe_poi(me, &allies));
         s.push_str(&self.describe_levers(me));
         s
     }
@@ -1232,6 +1233,139 @@ unités mobiles vues depuis moins de 30 s (à leur dernière position connue) et
             }
         }
         s
+    }
+
+    /// Points clés de l'équipe (ACU, expérimentaux, bases…) avec leur danger, et cibles ennemies connues.
+    fn describe_poi(&self, me: i64, allies: &[i64]) -> String {
+        let Some(poi) = self.team_intel(me, allies).map(|t| &t["poi"]) else {
+            return String::new();
+        };
+        let who = |o: i64| {
+            if o == me {
+                "toi".to_string()
+            } else {
+                self.army(|a| a["i"] == o)
+                    .and_then(|a| a["nick"].as_str())
+                    .unwrap_or("?")
+                    .to_string()
+            }
+        };
+        let mut s = String::new();
+        // ACU détruits : un ACU absent de l'état est mort
+        for i in std::iter::once(me).chain(allies.iter().copied()) {
+            if let Some(a) = self.army(|a| a["i"] == i) {
+                if a["dead"] != true && a["acu"].as_i64() == Some(0) {
+                    s.push_str(&format!(
+                        "- ACU de {} : DÉTRUIT (plus aucun ACU en vie)\n",
+                        who(i)
+                    ));
+                }
+            }
+        }
+        for e in poi["team"].as_array().into_iter().flatten() {
+            let d = &e["danger"];
+            let lvl = d["lvl"].as_u64().unwrap_or(0) as usize;
+            let k = e["k"].as_str().unwrap_or("");
+            let label = match k {
+                "acu" => "ACU (commandant)".to_string(),
+                "sacu" => "SACU (sous-commandant)".into(),
+                "exp" => "expérimental".into(),
+                "smd" => "défense antimissile".into(),
+                "sml" => "lance-missile nucléaire".into(),
+                "centre" => "Centre logistique".into(),
+                "relais" => "relais logistique".into(),
+                "base" => "base de départ".into(),
+                "poste" => format!(
+                    "poste avancé ({} usines)",
+                    e["usines"].as_i64().unwrap_or(0)
+                ),
+                other => other.into(),
+            };
+            let mut line = format!(
+                "- {label} de {} : zone {} ({}, {})",
+                who(e["o"].as_i64().unwrap_or(-1)),
+                e["zone"].as_str().unwrap_or("?"),
+                e["x"].as_i64().unwrap_or(0),
+                e["z"].as_i64().unwrap_or(0)
+            );
+            if let Some(hp) = e["hp"].as_i64() {
+                line.push_str(&format!(", santé {hp} %"));
+            }
+            line.push_str(&format!(", danger {}", DANGER[lvl.min(4)]));
+            let n = d["n"].as_i64().unwrap_or(0);
+            if n > 0 {
+                let mut kinds: Vec<String> = Vec::new();
+                for (key, lab) in [
+                    ("land", "terre"),
+                    ("air", "air"),
+                    ("naval", "mer"),
+                    ("exp", "exp"),
+                    ("struct", "défenses"),
+                    ("eng", "ing"),
+                ] {
+                    if let Some(c) = d["k"][key].as_i64().filter(|c| *c > 0) {
+                        kinds.push(format!("{lab} {c}"));
+                    }
+                }
+                line.push_str(&format!(
+                    " : {n} ennemi(s) à portée de tir ({}, ≈{} de masse)",
+                    kinds.join(", "),
+                    d["m"].as_i64().unwrap_or(0)
+                ));
+            }
+            let an = d["an"].as_i64().unwrap_or(0);
+            if an > 0 {
+                line.push_str(&format!(
+                    "{} {an} ennemi(s) peuvent arriver à portée en moins de 60 s (≈{} de masse, le premier dans ~{} s)",
+                    if n > 0 { " ;" } else { " :" },
+                    d["am"].as_i64().unwrap_or(0),
+                    d["eta"].as_i64().unwrap_or(0)
+                ));
+            }
+            s.push_str(&line);
+            s.push('\n');
+        }
+        let enemy = poi["enemy"].as_array().cloned().unwrap_or_default();
+        let mut out = String::new();
+        if !s.is_empty() {
+            out.push_str(&format!(
+                "Points clés de notre équipe (position exacte x, z sur une carte de {} x {}, x vers l'est, z vers le sud ; \
+danger = ennemis connus à portée de tir, de nul à critique) :\n{s}",
+                poi["w"].as_i64().unwrap_or(0),
+                poi["h"].as_i64().unwrap_or(0)
+            ));
+        }
+        if !enemy.is_empty() {
+            out.push_str("Cibles ennemies connues (gardées même sous le brouillard, à leur dernière position vue) :\n");
+            for e in &enemy {
+                let k = e["k"].as_str().unwrap_or("");
+                let label = match k {
+                    "acu" => "ACU ennemi",
+                    "exp" => "expérimental ennemi",
+                    "sml" => "lance-missile nucléaire ennemi",
+                    "smd" => "défense antimissile ennemie",
+                    "arty" => "artillerie stratégique ennemie",
+                    "base" => "base ennemie",
+                    other => other,
+                };
+                let mut line = format!(
+                    "- {label} de {} : zone {} ({}, {})",
+                    who(e["o"].as_i64().unwrap_or(-1)),
+                    e["zone"].as_str().unwrap_or("?"),
+                    e["x"].as_i64().unwrap_or(0),
+                    e["z"].as_i64().unwrap_or(0)
+                );
+                if let Some(n) = e["usines"].as_i64() {
+                    line.push_str(&format!(", {n} usine(s)"));
+                }
+                if let Some(age) = e["age"].as_i64().filter(|a| *a >= 10) {
+                    line.push_str(&format!(", vu il y a {}", fmt_age(age)));
+                }
+                out.push_str(&line);
+                out.push('\n');
+            }
+        }
+        out
     }
 
     /// Raison d'arrêt si un garde-fou de coût est atteint.
@@ -1751,6 +1885,16 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
 /// Ligne « Totaux » : chiffres par camp et rapport de force, déjà calculés.
 fn ival(a: &Value, k: &str) -> i64 {
     a[k].as_i64().unwrap_or(0)
+}
+
+const DANGER: [&str; 5] = ["nul", "faible", "moyen", "ÉLEVÉ", "CRITIQUE"];
+
+fn fmt_age(s: i64) -> String {
+    if s < 90 {
+        format!("{s} s")
+    } else {
+        format!("{} min", (s + 30) / 60)
+    }
 }
 
 fn trend(d: i64) -> String {
