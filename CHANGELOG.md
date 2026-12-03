@@ -65,6 +65,7 @@ Archives v14-SNAPSHOT successives, même version du mod tant qu'elle n'est pas v
   refusés, le ton du personnage M28 n'est plus donné au LLM. Code conservé : `cargo build --features tts`.
 - CI : caches GitHub (apt, pip, Rust), une seule CI par PR, délais maximum.
 ### Corrigé
+- Base de connaissances (partie 28212625) : les descriptions russes générées par Dark Legacy (918 fiches sur 1 367) sont écartées des fiches d'unités (titre = nom latin, sinon l'id) ; plus de doublons de titre (variantes d'une même unité) ; au plus 2 fiches d'unités par message au lieu de 3.
 - Logs du jeu sous Windows : le pont cherchait `~/.faforever/logs` (chemin Linux) ; il cherche
   maintenant `%APPDATA%\Forged Alliance Forever\logs`, sinon `C:\ProgramData\FAForever\logs`.
 ### Tests
