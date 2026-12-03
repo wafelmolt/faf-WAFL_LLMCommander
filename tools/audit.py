@@ -47,6 +47,9 @@ MISSING_LEVERS = [
 NEGATION = re.compile(r"\b(ne|n')\s*(\w+\s+){0,2}(pas|plus|jamais)\b|impossible|pas de levier", re.I)
 SENTENCE = re.compile(r'(?<=[.!?;])\s+')
 ADDRESS = ('!ia', '@ia', 'ia,', 'ia:', 'ia ', '!ai', '@ai', 'ai,', 'ai:', 'ai ')
+META = re.compile(r"demande (?:claire|explicite)|explicitement|sans (?:approbation|demande claire)|phrase de contexte|"
+                  r"\b\w+ (?:demande|signale|m'autorise|me propose)\b.{0,60}\b(?:donc|:)", re.I)
+ENGLISH = re.compile(r"\b(?:the|you|your|I|we|can't|cannot|units?|base)\b")
 FRENCH = re.compile(r"[éèàùçê]|\b(je|tu|le|la|les|de|des|en|et|on|nous|ton|ta|zone)\b", re.I)
 
 
@@ -220,6 +223,19 @@ class Audit:
             signals.append((s, reply))
         return requests, signals
 
+    def style(self):
+        """Ton : commentaires sur ses propres règles, 3e personne, réponses en anglais (partie du 02/12)."""
+        n_meta = n_en = 0
+        for m in self.ours:
+            text = m['text']
+            if META.search(text) or re.match(rf"\s*{re.escape(m.get('from', '').split(' (')[0])}\b", text):
+                n_meta += 1
+                self.find('moyenne', 'style_meta', m['tick'], f"« {text[:120]} » : commente ses règles ou parle de soi à la 3e personne")
+            elif ENGLISH.search(text) and not FRENCH.search(text):
+                n_en += 1
+                self.find('moyenne', 'style_anglais', m['tick'], f"« {text[:120]} » : réponse en anglais")
+        return n_meta, n_en
+
     def coherence(self):
         g = self.g
         gives = [l for l in g.levers if l.get('type') == 'give' and l.get('ok')]
@@ -374,6 +390,7 @@ class Audit:
     def run(self):
         self.requests, self.signals = self.dialogue()
         self.coherence()
+        self.n_meta, self.n_en = self.style()
         self.orders, self.threats = self.tactics()
         self.decisions = self.strategy()
         self.intel = self.intel_quality()
@@ -491,6 +508,7 @@ def to_text(a):
       f"{sum(1 for l in g.levers if l.get('quiet'))} marqueurs")
     w(f"Dialogue : {len(a.ours)} messages de l'IA, {sum(1 for _, r in a.requests if r)}/{len(a.requests)} demandes "
       f"répondues, {sum(1 for _, r in a.signals if r)}/{len(a.signals)} signaux commentés")
+    w(f"Style : {a.n_meta} message(s) qui commentent ses règles ou parlent à la 3e personne, {a.n_en} en anglais")
     w(f"Tactique : {len(a.orders)} ordres, {len(a.threats)} menaces "
       f"({sum(1 for t in a.threats if t[3] == 'aucune')} sans réaction)")
     for ai, cats in a.intel.items():

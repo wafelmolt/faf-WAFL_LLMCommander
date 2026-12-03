@@ -256,7 +256,219 @@ local function TeamIntel(i, brain)
     LastNear[i] = nhist
     local lv = {}
     if LeverState then lv = LeverState(i) end
-    return { army = i, zones = out, near = near, enemies = seen, levers = lv }
+    local okp, poi = pcall(Poi, i)
+    if not okp then Json.Emit('err', { where = 'poi', msg = tostring(poi) }); poi = nil end
+    return { army = i, zones = out, near = near, enemies = seen, levers = lv, poi = poi }
+end
+
+
+--------------------------------------------------------------------------------
+-- Points cles : ACU, SACU, experimentaux, defenses antimissiles, lance-missiles
+-- nucleaires, Centre logistique, relais, bases et postes avances de l'equipe, avec
+-- un indice de danger ; et les cibles ennemies connues (meme sous le brouillard).
+--------------------------------------------------------------------------------
+local Profiles = {}          -- blueprintId -> { r = portee max, v = vitesse, m = cout masse }
+local DANGER_ETA = 60        -- s : un ennemi qui peut etre a portee en moins de 60 s "approche"
+local MAX_POI = { acu = 8, sacu = 6, exp = 8, smd = 6, sml = 4, centre = 4, relais = 5, poste = 8 }
+local POSTE_DIST = 0.12      -- usine a plus de 12 % de la carte de la base de depart : poste avance
+
+local function Cat(name)
+    local ok, c = pcall(function() return categories[name] end)
+    return ok and c or nil
+end
+
+local function Profile(u)
+    local ok, bp = pcall(u.GetBlueprint, u)
+    if not ok or not bp then return { r = 0, v = 0, m = 0 } end
+    local id = bp.BlueprintId or 'x'
+    local p = Profiles[id]
+    if p then return p end
+    local r = 0
+    for _, w in ipairs(bp.Weapon or {}) do
+        local lbl = string.lower(w.Label or '')
+        local wc = string.lower(w.WeaponCategory or '')
+        -- armes qui menacent un point au sol : ni anti-aerien, ni contre-mesure, ni arme de mort
+        local rc = w.RangeCategory or ''
+        if wc ~= 'death' and not string.find(lbl, 'death') and rc ~= 'UWRC_AntiAir' and rc ~= 'UWRC_Countermeasure'
+            and (w.MaxRadius or 0) > r and (w.MaxRadius or 0) < 2000 then
+            r = w.MaxRadius
+        end
+    end
+    local v = (bp.Air and bp.Air.MaxAirspeed) or (bp.Physics and bp.Physics.MaxSpeed) or 0
+    if bp.Physics and bp.Physics.MotionType == 'RULEUMT_None' then v = 0 end
+    p = { r = r, v = v or 0, m = (bp.Economy and bp.Economy.BuildCostMass) or 0 }
+    Profiles[id] = p
+    return p
+end
+
+local function Pct(u)
+    local ok, hp = pcall(function() return u:GetHealth() / math.max(1, u:GetMaxHealth()) end)
+    return ok and Round(hp * 100) or nil
+end
+
+--- Ennemis connus de l'equipe i, prets pour le calcul du danger (une fois par releve).
+local function Threats(i, now)
+    local out = {}
+    for _, f in pairs(Known[i] or {}) do
+        if f.kind and f.pos and (f.kind == 'struct' or now - f.seen <= RECENT) then
+            f.prof = f.prof or Profile(f.unit)
+            if f.prof.r > 0 then table.insert(out, f) end
+        end
+    end
+    return out
+end
+
+--- Indice de danger d'un point : ennemis a portee de tir, et ceux qui peuvent l'etre en moins de 60 s.
+local function Danger(threats, x, z)
+    local d = { n = 0, m = 0, an = 0, am = 0, eta = nil, k = {} }
+    for _, f in ipairs(threats) do
+        local dx, dz = f.pos[1] - x, f.pos[3] - z
+        local dist = math.sqrt(dx * dx + dz * dz)
+        local r = f.prof.r + 3
+        if dist <= r then
+            d.n = d.n + 1
+            d.m = d.m + f.prof.m
+            d.k[f.kind] = (d.k[f.kind] or 0) + 1
+        elseif f.kind ~= 'struct' and f.prof.v > 0 then
+            local eta = (dist - r) / f.prof.v
+            if eta <= DANGER_ETA then
+                d.an = d.an + 1
+                d.am = d.am + f.prof.m
+                if not d.eta or eta < d.eta then d.eta = Round(eta) end
+            end
+        end
+    end
+    local score = d.m + d.am / 2
+    d.lvl = (d.n + d.an == 0) and 0 or score < 600 and 1 or score < 3000 and 2 or score < 12000 and 3 or 4
+    d.m = Round(d.m)
+    d.am = Round(d.am)
+    return d
+end
+
+local function TeamArmies(i)
+    local team = {}
+    for j, other in ipairs(ArmyBrains) do
+        if (j == i or IsAlly(i, j)) and not ArmyIsCivilian(j) and not other:IsDefeated() then
+            table.insert(team, j)
+        end
+    end
+    return team
+end
+
+--- Fiche d'un point cle de l'equipe.
+local function PoiEntry(k, army, x, z, threats, extra)
+    local e = { k = k, o = army, x = Round(x), z = Round(z), zone = ZoneOf(x, z), danger = Danger(threats, x, z) }
+    for key, v in pairs(extra or {}) do e[key] = v end
+    return e
+end
+
+local POI_CATS = {
+    { 'acu', function() return categories.COMMAND end },
+    { 'sacu', function() return Cat('SUBCOMMANDER') end },
+    { 'exp', function() return categories.EXPERIMENTAL * categories.MOBILE end },
+    { 'smd', function() return categories.ANTIMISSILE * categories.SILO * categories.STRUCTURE end },
+    { 'sml', function() return categories.NUKE * categories.SILO * categories.STRUCTURE end },
+    { 'centre', function() return Cat('EVOCAP') end },
+    { 'relais', function() return Cat('SUPPLYRELAY') end },
+}
+
+function Poi(i)
+    local now = GetGameTick()
+    local threats = Threats(i, now)
+    local w, h = MapSize()
+    local team, enemy = {}, {}
+    for _, j in ipairs(TeamArmies(i)) do
+        local brain = ArmyBrains[j]
+        for _, pc in ipairs(POI_CATS) do
+            local k = pc[1]
+            local okc, cat = pcall(pc[2])
+            if okc and cat then
+                local units = brain:GetListOfUnits(cat, false) or {}
+                local list = {}
+                for _, u in ipairs(units) do
+                    if not u.Dead and (k ~= 'exp' or not EntityCategoryContains(categories.STRUCTURE, u)) then
+                        local pos = u:GetPosition()
+                        local done = true
+                        pcall(function() done = u:GetFractionComplete() >= 1 end)
+                        if done then table.insert(list, PoiEntry(k, j, pos[1], pos[3], threats, { hp = Pct(u) })) end
+                    end
+                end
+                -- relais : seulement ceux en danger ; les autres sont trop nombreux
+                if k == 'relais' then
+                    local hot = {}
+                    for _, e in ipairs(list) do if e.danger.lvl > 0 then table.insert(hot, e) end end
+                    list = hot
+                end
+                table.sort(list, function(a, b) return a.danger.lvl > b.danger.lvl end)
+                for n = 1, math.min(table.getn(list), MAX_POI[k] or 4) do table.insert(team, list[n]) end
+            end
+        end
+        -- base de depart et postes avances (usines loin de la base, regroupees par zone)
+        local bx, bz = StartPos(brain)
+        if bx then table.insert(team, PoiEntry('base', j, bx, bz, threats)) end
+        local far2 = (math.max(w, h) * POSTE_DIST) ^ 2
+        local postes, porder = {}, {}
+        for _, u in ipairs(brain:GetListOfUnits(categories.FACTORY * categories.STRUCTURE, false) or {}) do
+            local pos = u:GetPosition()
+            if not bx or (pos[1] - bx) ^ 2 + (pos[3] - bz) ^ 2 > far2 then
+                local zn = ZoneOf(pos[1], pos[3])
+                local pt = postes[zn]
+                if not pt then pt = { n = 0, x = 0, z = 0 }; postes[zn] = pt; table.insert(porder, zn) end
+                pt.n = pt.n + 1
+                pt.x = pt.x + pos[1]
+                pt.z = pt.z + pos[3]
+            end
+        end
+        table.sort(porder)
+        for n = 1, math.min(table.getn(porder), MAX_POI.poste) do
+            local pt = postes[porder[n]]
+            table.insert(team, PoiEntry('poste', j, pt.x / pt.n, pt.z / pt.n, threats, { usines = pt.n }))
+        end
+    end
+    -- cibles ennemies connues : ACU et experimentaux (vus depuis peu), batiments strategiques et
+    -- bases (usines) gardes en memoire sous le brouillard jusqu'a ce qu'on les voie detruits
+    local bases, border = {}, {}
+    for id, f in pairs(Known[i] or {}) do
+        if f.pos and f.tag == nil then
+            local u = f.unit
+            local tag = false
+            pcall(function()
+                if EntityCategoryContains(categories.COMMAND, u) then tag = 'acu'
+                elseif EntityCategoryContains(categories.EXPERIMENTAL, u) then tag = 'exp'
+                elseif EntityCategoryContains(categories.NUKE * categories.SILO * categories.STRUCTURE, u) then tag = 'sml'
+                elseif EntityCategoryContains(categories.ANTIMISSILE * categories.SILO * categories.STRUCTURE, u) then tag = 'smd'
+                elseif EntityCategoryContains(categories.ARTILLERY * categories.STRATEGIC * categories.STRUCTURE, u) then tag = 'arty'
+                elseif EntityCategoryContains(categories.FACTORY * categories.STRUCTURE, u) then tag = 'usine'
+                end
+            end)
+            f.tag = tag
+        end
+        if f.pos and f.tag then
+            if f.tag == 'usine' then
+                local key = f.army .. ':' .. ZoneOf(f.pos[1], f.pos[3])
+                local b = bases[key]
+                if not b then
+                    b = { k = 'base', o = f.army, zone = ZoneOf(f.pos[1], f.pos[3]), n = 0, x = 0, z = 0 }
+                    bases[key] = b
+                    table.insert(border, key)
+                end
+                b.n = b.n + 1
+                b.x = b.x + f.pos[1]
+                b.z = b.z + f.pos[3]
+            elseif f.kind == 'struct' or now - f.seen <= LOST_MOBILE then
+                table.insert(enemy, { k = f.tag, o = f.army, x = Round(f.pos[1]), z = Round(f.pos[3]),
+                    zone = ZoneOf(f.pos[1], f.pos[3]), age = Round((now - f.seen) / 10) })
+            end
+        end
+    end
+    table.sort(border)
+    for _, key in ipairs(border) do
+        local b = bases[key]
+        table.insert(enemy, { k = 'base', o = b.o, zone = b.zone, x = Round(b.x / b.n), z = Round(b.z / b.n), usines = b.n })
+    end
+    table.sort(enemy, function(a, b) return (a.age or 0) < (b.age or 0) end)
+    while table.getn(enemy) > 20 do table.remove(enemy) end
+    return { team = team, enemy = enemy, w = w, h = h }
 end
 
 local function CountUnits(brain, cat)
@@ -300,6 +512,7 @@ local function ArmySummary(i, brain)
     s.eng = CountUnits(brain, categories.ENGINEER)
     s.struct = CountUnits(brain, categories.STRUCTURE)
     s.exp = CountUnits(brain, categories.EXPERIMENTAL)
+    s.acu = CountUnits(brain, categories.COMMAND)
     local rpOf = rawget(_G, 'WAFL_LLM_RP')
     if rpOf then
         local ok, rp = pcall(rpOf, i)

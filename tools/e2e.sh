@@ -4,10 +4,10 @@
 set -eu
 BIN="$(readlink -f "$1")"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-W="$(mktemp -d)"
+W="${E2E_DIR:-$(mktemp -d)}"; mkdir -p "$W"
 mkdir -p "$W/logs" "$W/mods"
 cp -r "$ROOT/mod/WAFL_LLMCommander" "$W/mods/"
-python3 "$ROOT/tools/mock_llm.py" 8799 >"$W/mock.txt" 2>&1 &
+MOCK_SHOW_PROMPT=1 python3 "$ROOT/tools/mock_llm.py" 8799 >"$W/mock.txt" 2>&1 &
 MOCK=$!
 sleep 1
 # synthèse vocale : faux Piper et faux lecteur audio, qui notent ce qu'ils reçoivent
@@ -50,6 +50,9 @@ grep -q "personnage de QAI" "$W/mock.txt" || { echo "ÉCHEC : ton du personnage 
 else
 grep -q "personnage de" "$W/mock.txt" && { echo "ÉCHEC : ton du personnage envoyé sans la synthèse vocale"; fail=1; }
 fi
+# points clés : ACU de l'IA avec sa position et son danger (terrestres ennemies du sud-ouest à portée)
+grep -q "ACU (commandant) de toi : zone SO (85, 440), santé 70 %, danger faible" "$W/mock.txt" \
+    || { echo "ÉCHEC : ACU de l'IA absent des points clés"; fail=1; }
 # audit de la partie : XML conforme au schéma, réponses et leviers vus
 python3 "$ROOT/tools/audit.py" "$W"/logs/*.log --bridge "$W/bridge.txt" -o "$W/audit.xml"
 # leviers en outils (défaut) : appels reçus, et réflexion pour le point stratégique seulement

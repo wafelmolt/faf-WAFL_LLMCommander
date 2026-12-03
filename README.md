@@ -38,6 +38,15 @@ cette version, elle ne commande pas encore ses unités.
   des bâtiments repérés. Le pont ne donne jamais au modèle l'économie ni les effectifs réels de l'ennemi
   (ils restent dans le log pour l'analyse).
 
+## Points clés et danger (v14)
+À chaque résumé (5 s), le mod calcule pour l'équipe de chaque IA alliée : ACU, SACU, expérimentaux,
+défenses antimissiles, lance-missiles, Centre logistique, relais menacés, bases et postes avancés, avec leur
+position exacte, leur santé et un indice de danger (nul, faible, moyen, élevé, critique) : ennemis connus à
+portée de tir (portée max des armes du blueprint) et ceux qui peuvent l'être en moins de 60 s (vitesse du
+blueprint). Les cibles ennemies (bases, lance-missiles, artillerie stratégique, expérimentaux, ACU) restent
+en mémoire sous le brouillard à leur dernière position vue. Calcul en lecture seule : aucun effet sur la
+partie, pas de risque de désynchronisation.
+
 ## Signaux et marqueurs (mod v6, demande de Wafèlmolt du 01/12)
 Pour suivre l'IA sans lire le chat, et vérifier que ses décisions collent au jeu :
 - chaque « zone X » citée par l'IA pose un **marqueur texte** (30 s) sur la zone, avec ce qu'on y sait
