@@ -47,6 +47,20 @@ blueprint). Les cibles ennemies (bases, lance-missiles, artillerie stratégique,
 en mémoire sous le brouillard à leur dernière position vue. Calcul en lecture seule : aucun effet sur la
 partie, pas de risque de désynchronisation.
 
+## Collecte des données (v14)
+
+Au début de chaque partie, une fenêtre demande à chaque joueur s'il accepte que son pseudo, ses messages
+et l'état de son armée partent vers l'IA générative (LLM) dont l'hôte a la responsabilité. Le choix passe
+par le sim (même tick partout) et le pont de l'hôte le lit dans le log.
+
+- **Accepter** : le joueur est traité normalement.
+- **Refuser** : ses messages et ses signaux sont ignorés, son armée, ses bases et ses points clés sont
+  retirés de l'état envoyé au LLM. Il reste dans la partie.
+- **Refus de l'hôte** (le joueur qui fait tourner le pont) : le pont reste inactif pour toute la partie.
+- Tant qu'un joueur n'a pas répondu, il est traité comme s'il avait refusé.
+- « Se souvenir de mon choix » garde la réponse dans les préférences du jeu. Elle est redemandée quand
+  `VERSION` change dans `lua/ui/Consent.lua` (à augmenter dès que le texte ou les données changent).
+
 ## Signaux et marqueurs (mod v6, demande de Wafèlmolt du 01/12)
 Pour suivre l'IA sans lire le chat, et vérifier que ses décisions collent au jeu :
 - chaque « zone X » citée par l'IA pose un **marqueur texte** (30 s) sur la zone, avec ce qu'on y sait

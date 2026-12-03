@@ -1022,6 +1022,20 @@ function OnPing(data)
     Json.Emit('signal', { army = army, type = t, zone = ZoneOf(x, z), tick = GetGameTick() })
 end
 
+--- Choix d'un joueur sur la collecte des donnees. Le sim ne fait que le journaliser
+--- (le pont de l'hote filtre) ; un joueur ne peut repondre que pour sa propre armee.
+function OnConsent(data)
+    if type(data) ~= 'table' then return end
+    local army = tonumber(data.army)
+    local brain = army and ArmyBrains[army]
+    if not brain or not OkayToMessWithArmy(army) then
+        Json.Emit('err', { where = 'consent', msg = 'armee refusee : ' .. tostring(data.army) })
+        return
+    end
+    Json.Emit('consent', { army = army, nick = brain.Nickname, ok = data.ok == true,
+        v = tonumber(data.v) or 0, tick = GetGameTick() })
+end
+
 function OnCallback(data)
     if type(data) ~= 'table' then return end
     local source = GetCurrentCommandSource()

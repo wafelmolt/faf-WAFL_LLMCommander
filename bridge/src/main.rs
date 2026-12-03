@@ -455,6 +455,17 @@ struct Bridge {
     tts: Option<tts::Tts>,
     /// promesses de don dites sans balise : dites seulement si un don part dans la même réponse
     promised: HashMap<i64, Vec<String>>,
+    /// choix de chaque joueur humain sur la collecte des données (fenêtre de début de partie)
+    consent: HashMap<i64, bool>,
+    /// joueurs humains sans accord (refus ou pas encore de réponse) : retirés de l'état,
+    /// messages et signaux ignorés
+    hidden: HashSet<i64>,
+    /// pseudo → armée, pour tous les joueurs humains (y compris ceux masqués)
+    humans: HashMap<String, i64>,
+    /// armée du joueur qui fait tourner le pont (signal ui_hello)
+    focus: Option<i64>,
+    /// le joueur qui fait tourner le pont a refusé : plus aucun appel au LLM
+    host_refused: bool,
 }
 
 impl Bridge {
@@ -638,7 +649,12 @@ impl Bridge {
         let k = v["k"].as_str().unwrap_or("");
         match k {
             "ui_hello" => {
-                if v["observer"] == true {
+                if let Some(f) = v["focus"].as_i64() {
+                    self.focus = Some(f);
+                }
+                if v["refused"] == true {
+                    self.refuse_host();
+                } else if v["observer"] == true {
                     println!("[pont] tu es observateur : le pont ne peut pas envoyer d'ordres");
                 } else {
                     self.live = true;
@@ -651,7 +667,7 @@ impl Bridge {
             }
             "sim_hello" => println!("[pont] jeu prêt (sim)"),
             "poll" => {
-                self.live = true;
+                self.live = !self.host_refused;
                 if self.next_seq.is_none() {
                     self.next_seq = v["next"].as_u64();
                     println!(
@@ -674,7 +690,10 @@ impl Bridge {
                     }
                 }
             }
+            "consent" => self.on_consent(&v),
             "state" => {
+                let mut v = v;
+                self.redact(&mut v);
                 self.game_tick = v["tick"].as_i64().unwrap_or(0);
                 if let Some(i) = v["intel"].as_array() {
                     self.intel = i.clone();
@@ -817,9 +836,62 @@ impl Bridge {
 
     /// Signal Attaque / Alerte / Déplacement d'un joueur humain : son IA alliée le commente.
     /// Événement d'un autre mod WAFL (via WAFL_LLM_Event côté sim), annoncé sans LLM.
+    /// Le joueur qui fait tourner le pont refuse la collecte : le pont reste inactif.
+    fn refuse_host(&mut self) {
+        if !self.host_refused {
+            println!(
+                "[pont] tu as refusé la collecte des données : le pont reste inactif pour cette partie"
+            );
+        }
+        self.host_refused = true;
+        self.live = false;
+    }
+
+    /// Choix d'un joueur dans la fenêtre de collecte des données.
+    fn on_consent(&mut self, v: &Value) {
+        let Some(army) = v["army"].as_i64() else {
+            return;
+        };
+        let ok = v["ok"] == true;
+        self.consent.insert(army, ok);
+        if ok {
+            self.hidden.remove(&army);
+        } else {
+            self.hidden.insert(army);
+        }
+        println!(
+            "[pont] {} {} la collecte des données",
+            v["nick"].as_str().unwrap_or("?"),
+            if ok { "accepte" } else { "refuse" }
+        );
+        if !ok && Some(army) == self.focus {
+            self.refuse_host();
+        }
+    }
+
+    /// Retire de l'état les joueurs humains sans accord de collecte : leur armée, leur place
+    /// dans les listes d'alliés, leurs bases et points clés ; leurs unités vues par l'ennemi
+    /// restent, sans leur nom.
+    fn redact(&mut self, v: &mut Value) {
+        if let Some(arr) = v["armies"].as_array() {
+            for a in arr.iter().filter(|a| a["human"] == true) {
+                if let (Some(n), Some(i)) = (a["nick"].as_str(), a["i"].as_i64()) {
+                    self.humans.insert(n.to_string(), i);
+                    if self.consent.get(&i) != Some(&true) {
+                        self.hidden.insert(i);
+                    }
+                }
+            }
+        }
+        redact_state(v, &self.hidden);
+    }
+
     fn on_event(&mut self, v: Value) {
         if v["kind"].as_str() != Some("mex_release") {
             return;
+        }
+        if v["to"].as_i64().is_some_and(|t| self.hidden.contains(&t)) {
+            return; // joueur sans accord de collecte : rien dans l'historique du LLM
         }
         let army = v["army"].as_i64().unwrap_or(-1);
         let to = self.nick(v["to"].as_i64().unwrap_or(-1));
@@ -843,6 +915,9 @@ impl Bridge {
 
     fn on_signal(&mut self, v: Value) {
         let army = v["army"].as_i64().unwrap_or(-1);
+        if self.hidden.contains(&army) {
+            return;
+        }
         let from = self.nick(army);
         let kind = match v["type"].as_str().unwrap_or("") {
             "attack" => "Attaque",
@@ -932,6 +1007,15 @@ impl Bridge {
             };
         }
         if text.trim().is_empty() {
+            return;
+        }
+        if !ai
+            && self
+                .humans
+                .get(&from)
+                .is_some_and(|i| self.hidden.contains(i))
+        {
+            // joueur sans accord de collecte : son message ne va ni au LLM ni dans le journal
             return;
         }
         println!(
@@ -1272,7 +1356,7 @@ unités mobiles vues depuis moins de 30 s (à leur dernière position connue) et
             } else {
                 self.army(|a| a["i"] == o)
                     .and_then(|a| a["nick"].as_str())
-                    .unwrap_or("?")
+                    .unwrap_or("un joueur")
                     .to_string()
             }
         };
@@ -1923,6 +2007,41 @@ fn fmt_age(s: i64) -> String {
     }
 }
 
+/// Retire de l'état (ligne `state` du sim) les armées de `hidden`.
+fn redact_state(v: &mut Value, hidden: &HashSet<i64>) {
+    if hidden.is_empty() {
+        return;
+    }
+    let out = |x: &Value, k: &str| x[k].as_i64().is_some_and(|i| hidden.contains(&i));
+    if let Some(arr) = v["armies"].as_array_mut() {
+        arr.retain(|a| !out(a, "i"));
+        for a in arr.iter_mut() {
+            if let Some(al) = a["allies"].as_array_mut() {
+                al.retain(|j| !j.as_i64().is_some_and(|i| hidden.contains(&i)));
+            }
+        }
+    }
+    if let Some(arr) = v["intel"].as_array_mut() {
+        for t in arr.iter_mut() {
+            if let Some(n) = t["near"].as_array_mut() {
+                n.retain(|b| !out(b, "army"));
+            }
+            if let Some(team) = t["poi"]["team"].as_array_mut() {
+                team.retain(|e| !out(e, "o"));
+            }
+            if let Some(en) = t["poi"]["enemy"].as_array_mut() {
+                for e in en.iter_mut() {
+                    if out(e, "o") {
+                        if let Some(m) = e.as_object_mut() {
+                            m.remove("o");
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn trend(d: i64) -> String {
     match d {
         0 => String::new(),
@@ -2149,6 +2268,11 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         marked: HashMap::new(),
         signal_at: HashMap::new(),
         promised: HashMap::new(),
+        consent: HashMap::new(),
+        hidden: HashSet::new(),
+        humans: HashMap::new(),
+        focus: None,
+        host_refused: false,
         tts: None,
     };
     if let Some(c) = b.cfg.tts.take() {
@@ -2254,7 +2378,30 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{drop_amounts, mask_numbers, promises_gift, strip_own_name, totals_line};
+    use super::{
+        drop_amounts, mask_numbers, promises_gift, redact_state, strip_own_name, totals_line,
+    };
+    #[test]
+    fn consent_redaction() {
+        let mut v = serde_json::json!({
+            "armies": [
+                {"i": 1, "nick": "A", "human": true, "allies": [2, 3]},
+                {"i": 2, "nick": "IA", "human": false, "allies": [1, 3]},
+                {"i": 3, "nick": "B", "human": true, "allies": [1, 2]},
+            ],
+            "intel": [{"army": 2, "near": [{"army": 1}, {"army": 3}],
+                "poi": {"team": [{"k": "acu", "o": 1}, {"k": "acu", "o": 3}],
+                        "enemy": [{"k": "acu", "o": 3}]}}]
+        });
+        let hidden = [3].into_iter().collect();
+        redact_state(&mut v, &hidden);
+        let s = v.to_string();
+        assert_eq!(v["armies"].as_array().unwrap().len(), 2);
+        assert_eq!(v["armies"][1]["allies"], serde_json::json!([1]));
+        assert!(!s.contains("\"B\""));
+        assert!(!s.contains(":3"), "{s}");
+        assert_eq!(v["intel"][0]["poi"]["team"].as_array().unwrap().len(), 1);
+    }
     #[test]
     fn gift_promises() {
         assert!(promises_gift("Je t'envoie 3000 de masse tout de suite."));

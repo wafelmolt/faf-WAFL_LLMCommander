@@ -144,6 +144,17 @@ local function Run()
     end
 end
 
+--- Suite du choix du joueur (fenetre de collecte des donnees).
+function Consented(ok)
+    if not ok then
+        -- si ce PC heberge le pont, il reste inactif : aucun message ni lot ne passe
+        Json.Emit('ui_hello', { proto = PROTOCOL, refused = true, focus = GetFocusArmy() })
+        return
+    end
+    Active = true
+    ForkThread(Run)
+end
+
 function Start(isReplay)
     if isReplay or SessionIsReplay() then return end
     -- un observateur ne peut pas envoyer d'ordres au sim
@@ -151,6 +162,9 @@ function Start(isReplay)
         Json.Emit('ui_hello', { proto = PROTOCOL, observer = true })
         return
     end
-    Active = true
-    ForkThread(Run)
+    -- rien ne part vers le pont avant le choix du joueur (fenetre de collecte des donnees)
+    ForkThread(function()
+        while GameTick() < 1 do WaitSeconds(0.2) end
+        import('/mods/WAFL_LLMCommander/lua/ui/Consent.lua').Ask(Consented)
+    end)
 end
