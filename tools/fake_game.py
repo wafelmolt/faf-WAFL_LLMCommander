@@ -178,7 +178,7 @@ MODS["/lua/simping.lua"] = {
   SpawnPing = function(d) PingId[d.Owner] = (PingId[d.Owner] or 0) + 1
     _event(string.format("MARQUEUR « %s » de l'armée %d en (%.0f, %.0f)", d.Name, d.Owner + 1, d.Location[1], d.Location[3])) end,
   GetPingID = function(o) return (PingId[o] or 0) + 1 end,
-  UpdateMarker = function(d) end }
+  UpdateMarker = function(d) if d.Action == "delete" then _event(string.format("MARQUEUR %d de l'armée %d retiré", d.ID, d.Owner + 1)) end end }
 MODS["/mods/darklegacyai/lua/ai/dlaiattack.lua"] = { PingOrder = function(b, pos, kind)
   _event(string.format("DLAI %s : %s vers (%.0f, %.0f)", b.Nickname, kind, pos[1], pos[3])); return true end }
 do
@@ -255,7 +255,13 @@ def chat(sender, text):
         # « !menace X Z N » : N terrestres ennemies vues en (X, Z) (veille des menaces, arbitrage)
         _, x, z, n = text.split()
         print(f'  [jeu] {n} terrestres ennemies arrivent en ({x}, {z})')
-        lua.eval('function(x, z, n) for k = 1, n do _addEnemy("LAND", x + k % 5, z + k % 3) end end')(float(x), float(z), int(n))
+        lua.eval('function(x, z, n) LastGroup = {}; for k = 1, n do table.insert(LastGroup, _addEnemy("LAND", x + k % 5, z + k % 3)) end end')(float(x), float(z), int(n))
+        return
+    if text.startswith('!bouge '):
+        # « !bouge DX DZ » : le dernier groupe de « !menace » se déplace (blob en marche)
+        _, dx, dz = text.split()
+        print(f'  [jeu] le groupe ennemi se déplace de ({dx}, {dz})')
+        lua.eval('function(dx, dz) for _, u in ipairs(LastGroup or {}) do u.pos = {u.pos[1] + dx, 0, u.pos[3] + dz} end end')(float(dx), float(dz))
         return
     if text.startswith('!signal '):
         # signal d'un joueur humain (Attaque, Alerte, Déplacement) : ce que fait le hook de SimPing

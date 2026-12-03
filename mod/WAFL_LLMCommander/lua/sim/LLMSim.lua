@@ -197,7 +197,7 @@ local TREND_SCANS = 3   -- tendance calculee sur 3 releves (15 s), pour lisser l
 --- Ce que l'equipe de l'IA `i` sait de l'ennemi, par zone, et pres de chaque base alliee.
 --- On part de la comptabilite des unites reperees (derniere position connue) plutot que
 --- de la seule vue instantanee : un eclaireur qui passe ne fait plus varier les zones de 40 unites.
-local function TeamIntel(i, brain)
+local function TeamIntel(i, brain, markBlobs)
     local w, h = MapSize()
     local center = { w / 2, 0, h / 2 }
     local radius = math.sqrt(w * w + h * h) / 2 + 10
@@ -288,8 +288,14 @@ local function TeamIntel(i, brain)
     if not okf then Json.Emit('err', { where = 'forces', msg = tostring(forces) }); forces = nil end
     local feats = PendingFeats[i]
     PendingFeats[i] = nil
+    local okb, blobs, found = pcall(Blobs, i, now)
+    if not okb then Json.Emit('err', { where = 'blobs', msg = tostring(blobs) }); blobs = nil end
+    if okb and markBlobs then
+        local okm, err = pcall(MarkBlobs, i, found)
+        if not okm then Json.Emit('err', { where = 'blob_marks', msg = tostring(err) }) end
+    end
     return { army = i, zones = out, near = near, enemies = seen, levers = lv, poi = poi, forces = forces,
-        feats = feats }
+        feats = feats, blobs = blobs }
 end
 
 
@@ -392,6 +398,138 @@ local function Danger(threats, x, z)
     d.m = Round(d.m)
     d.am = Round(d.am)
     return d
+end
+
+--------------------------------------------------------------------------------
+-- Blobs : gros rassemblements d'unites mobiles ennemies (armee qui se masse ou formation
+-- en marche), trouves par grille : cases de BLOB_CELL, voisines reliees. Chaque blob est
+-- suivi d'un releve a l'autre (centroide, vitesse) et marque sur la carte par une IA de
+-- l'equipe ; le marqueur suit son centroide.
+--------------------------------------------------------------------------------
+local BLOB_CELL = 40          -- taille d'une case de la grille (unites de carte)
+local BLOB_MIN = 20           -- unites mobiles au moins...
+local BLOB_MASS = 15000       -- ...ou cette masse (quelques experimentaux)
+local BLOB_MATCH = 160        -- un blob du releve suivant a moins de 160 : le meme
+local BLOB_MARKS = 4          -- blobs marques au plus (les plus lourds)
+local BLOB_MARK_MOVE = 40     -- le marqueur suit le centroide des qu'il s'eloigne de 40
+local BLOB_MOVING = 1.5       -- vitesse (unites/s) au-dessus de laquelle le blob est en marche
+local BlobTrack = {}          -- army -> { blobs du releve precedent }
+local BlobSeq = {}            -- army -> dernier numero de blob
+
+function Blobs(i, now)
+    local book = Known[i] or {}
+    local ids = {}
+    for id, f in pairs(book) do
+        if f.kind and f.kind ~= 'struct' and f.pos and now - f.seen <= RECENT then table.insert(ids, id) end
+    end
+    table.sort(ids)
+    local cells, keys = {}, {}
+    for _, id in ipairs(ids) do
+        local f = book[id]
+        local cx, cz = math.floor(f.pos[1] / BLOB_CELL), math.floor(f.pos[3] / BLOB_CELL)
+        local key = cx * 4096 + cz
+        local c = cells[key]
+        if not c then c = { cx = cx, cz = cz, list = {} }; cells[key] = c; table.insert(keys, key) end
+        table.insert(c.list, f)
+    end
+    table.sort(keys)
+    local done, found = {}, {}
+    for _, key in ipairs(keys) do
+        if not done[key] then
+            -- composante connexe (8 voisins), en largeur
+            local b = { n = 0, m = 0, sx = 0, sz = 0, land = 0, air = 0, naval = 0, exp = 0, eng = 0, armies = {} }
+            local queue, head = { key }, 1
+            done[key] = true
+            while queue[head] do
+                local c = cells[queue[head]]
+                head = head + 1
+                for _, f in ipairs(c.list) do
+                    f.prof = f.prof or Profile(f.unit)
+                    b.n = b.n + 1
+                    b.m = b.m + (f.prof.m or 0)
+                    b.sx = b.sx + f.pos[1]
+                    b.sz = b.sz + f.pos[3]
+                    b[f.kind] = (b[f.kind] or 0) + 1
+                    b.armies[f.army] = true
+                end
+                for dx = -1, 1 do
+                    for dz = -1, 1 do
+                        local k2 = (c.cx + dx) * 4096 + (c.cz + dz)
+                        if cells[k2] and not done[k2] then done[k2] = true; table.insert(queue, k2) end
+                    end
+                end
+            end
+            if b.n >= BLOB_MIN or b.m >= BLOB_MASS then
+                b.x, b.z = b.sx / b.n, b.sz / b.n
+                b.sx, b.sz = nil, nil
+                table.insert(found, b)
+            end
+        end
+    end
+    table.sort(found, function(a, b) return a.m > b.m end)
+    -- suivi : chaque blob reprend le numero du plus proche du releve precedent
+    local prev = BlobTrack[i] or {}
+    local used = {}
+    local dt = 0
+    for _, b in ipairs(found) do
+        local best, bd = nil, BLOB_MATCH * BLOB_MATCH
+        for n, p in ipairs(prev) do
+            local d = (p.x - b.x) ^ 2 + (p.z - b.z) ^ 2
+            if not used[n] and d < bd then best, bd = n, d end
+        end
+        if best then
+            local p = prev[best]
+            used[best] = true
+            b.id, b.mark, b.mx, b.mz = p.id, p.mark, p.mx, p.mz
+            dt = (now - p.t) / 10
+            if dt > 0 then
+                b.vx = (p.vx or 0) * 0.5 + ((b.x - p.x) / dt) * 0.5
+                b.vz = (p.vz or 0) * 0.5 + ((b.z - p.z) / dt) * 0.5
+            end
+        else
+            BlobSeq[i] = (BlobSeq[i] or 0) + 1
+            b.id = BlobSeq[i]
+        end
+        b.t = now
+    end
+    -- blobs disparus : leur marqueur part avec eux
+    for n, p in ipairs(prev) do
+        if not used[n] and p.mark then DeleteMark(i, p.mark) end
+    end
+    BlobTrack[i] = found
+    local out = {}
+    for n, b in ipairs(found) do
+        local speed = math.sqrt((b.vx or 0) ^ 2 + (b.vz or 0) ^ 2)
+        local e = { id = b.id, x = Round(b.x), z = Round(b.z), zone = ZoneOf(b.x, b.z), n = b.n, m = Round(b.m),
+            land = b.land, air = b.air, naval = b.naval, exp = b.exp }
+        if speed >= BLOB_MOVING then
+            e.v = Round(speed * 10) / 10
+            -- ou il sera dans 30 s a cette allure
+            local w, h = MapSize()
+            local tx = math.min(w, math.max(0, b.x + b.vx * 30))
+            local tz = math.min(h, math.max(0, b.z + b.vz * 30))
+            e.to = ZoneOf(tx, tz)
+            e.tx, e.tz = Round(tx), Round(tz)
+        end
+        if n <= BLOB_MARKS then table.insert(out, e) end
+        b.out = e
+    end
+    return out, found
+end
+
+--- Marqueurs des blobs de l'equipe (une seule IA par equipe les pose).
+function MarkBlobs(i, found)
+    for n, b in ipairs(found) do
+        if n > BLOB_MARKS then
+            if b.mark then DeleteMark(i, b.mark); b.mark = nil end
+        elseif not b.mark or (b.mx - b.x) ^ 2 + (b.mz - b.z) ^ 2 > BLOB_MARK_MOVE * BLOB_MARK_MOVE then
+            if b.mark then DeleteMark(i, b.mark) end
+            local text = 'Blob ' .. b.n .. ' u. ' .. Round(b.m / 1000) .. 'k'
+            if b.out and b.out.to then text = text .. ' > ' .. b.out.to end
+            b.mark = MarkQuiet(i, b.x, b.z, text)
+            b.mx, b.mz = b.x, b.z
+        end
+    end
 end
 
 local function TeamArmies(i)
@@ -674,6 +812,7 @@ end
 function EmitState()
     local armies = {}
     local intel = {}
+    local marked = {}   -- equipes dont une IA pose deja les marqueurs de blobs
     for i, brain in ipairs(ArmyBrains) do
         if not ArmyIsCivilian(i) then
             local summary = ArmySummary(i, brain)
@@ -681,7 +820,12 @@ function EmitState()
             if TalksToHumans(i, brain) then
                 local okb, built = pcall(RecentProduction, i, brain)
                 if okb then summary.built = built end
-                local ok, res = pcall(TeamIntel, i, brain)
+                local lead = true
+                for j in pairs(marked) do
+                    if IsAlly(i, j) then lead = false end
+                end
+                if lead then marked[i] = true end
+                local ok, res = pcall(TeamIntel, i, brain, lead)
                 if ok then
                     table.insert(intel, res)
                 else
@@ -946,6 +1090,30 @@ local function SpawnPing(i, kind, x, z, name, seconds)
         end
     end
     return true
+end
+
+--- Retire un marqueur pose par MarkQuiet.
+function DeleteMark(i, id)
+    local SimPing = TryImport('/lua/SimPing.lua')
+    if SimPing and SimPing.UpdateMarker and id then
+        pcall(SimPing.UpdateMarker, { Action = 'delete', Owner = i - 1, ID = id })
+    end
+end
+
+--- Marqueur texte durable et silencieux (sans son ni anneau) ; rend son numero, ou nil.
+function MarkQuiet(i, x, z, name)
+    local SimPing = TryImport('/lua/SimPing.lua')
+    if not SimPing or not SimPing.SpawnPing or not SimPing.GetPingID then return nil end
+    local data = { Owner = i - 1, Location = { x, GetSurfaceHeight(x, z), z },
+        Name = string.sub(name or '', 1, MARK_MAX), Type = 'Marker', Lifetime = 5, Marker = true,
+        Ring = MARKER.Ring, ArrowColor = 'red', Color = 'ffff4040' }
+    if not pcall(SimPing.SpawnPing, data) then
+        -- version du jeu qui exige un son : marqueur standard
+        for k, v in pairs(MARKER) do if data[k] == nil then data[k] = v end end
+        if not pcall(SimPing.SpawnPing, data) then return nil end
+    end
+    local ok, id = pcall(SimPing.GetPingID, data.Owner)
+    return ok and id and id - 1 or nil
 end
 
 local function ZonePoint(i, zn)
