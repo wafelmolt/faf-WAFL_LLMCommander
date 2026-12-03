@@ -54,7 +54,7 @@ function doscript(path, env)
 end
 categories = setmetatable({}, {__index = function(t, k) return {k} end,})
 local cm = {__mul = function(a, b) return a end, __sub = function(a, b) return a end, __add = function(a, b) return a end}
-for _, k in ipairs({"LAND","MOBILE","ENGINEER","AIR","NAVAL","STRUCTURE","EXPERIMENTAL","ALLUNITS","WALL","MASSPRODUCTION","ENERGYPRODUCTION"}) do
+for _, k in ipairs({"LAND","MOBILE","ENGINEER","AIR","NAVAL","STRUCTURE","EXPERIMENTAL","ALLUNITS","WALL","MASSPRODUCTION","ENERGYPRODUCTION","COMMAND","SUBCOMMANDER","ANTIMISSILE","SILO","NUKE","FACTORY","ARTILLERY","STRATEGIC"}) do
   categories[k] = setmetatable({k}, cm)
 end
 local Brain = {}
@@ -68,10 +68,29 @@ local function FakeUnit(kind)
   OwnId = OwnId + 1
   local id = OwnId
   return { kind = kind, GetBlueprint = function(self) return EcoBp end,
-           GetEntityId = function(self) return id end, GetFractionComplete = function(self) return 1 end }
+           GetEntityId = function(self) return id end, GetFractionComplete = function(self) return 1 end,
+           GetPosition = function(self) return {100, 0, 300} end }
 end
+-- ACU de chaque armee, pres des terrestres ennemies du sud-ouest pour l'IA alliee (danger)
+local Acus = {}
+local function Acu(brain)
+  if not Acus[brain] then
+    local x, z = brain.sx, brain.sz
+    if brain.M28AI then x, z = 85, 440 end
+    Acus[brain] = { kind = "COMMAND", GetBlueprint = function(self) return {Economy = {BuildCostMass = 5000}} end,
+      GetEntityId = function(self) return 900 end, GetFractionComplete = function(self) return 1 end,
+      GetPosition = function(self) return {x, 0, z} end, GetHealth = function(self) return 7000 end,
+      GetMaxHealth = function(self) return 10000 end }
+  end
+  return Acus[brain]
+end
+local NoUnits = { EXPERIMENTAL = true, ANTIMISSILE = true, NUKE = true, FACTORY = true, SUBCOMMANDER = true, EVOCAP = true, SUPPLYRELAY = true }
 -- a chaque appel, de nouvelles unites terminees : la production recente augmente
-function Brain:GetListOfUnits(c, b) return {FakeUnit("AIR"), FakeUnit("LAND"), FakeUnit("AIR")} end
+function Brain:GetListOfUnits(c, b)
+  if c[1] == "COMMAND" then return {Acu(self)} end
+  if NoUnits[c[1]] then return {} end
+  return {FakeUnit("AIR"), FakeUnit("LAND"), FakeUnit("AIR")}
+end
 function Brain:GetEconomyRequested(r) return r == "MASS" and 1.0 or 50 end
 function Brain:GetEconomyStoredRatio(r) return r == "MASS" and (self.BrainType == "Human" and 0.92 or 0.3) or 0.05 end
 function Brain:GetArmyStartPos() return self.sx, self.sz end
@@ -90,8 +109,11 @@ function Unit:GetEntityId() return self.id end
 function Unit:GetArmy() return 3 end
 function Unit:BeenDestroyed() return self.Dead or false end
 function Unit:GetBlueprint()
-  if self.kind == "STRUCTURE" then return {Economy = {ProductionPerSecondMass = 2, ProductionPerSecondEnergy = 0}} end
-  return {Economy = {}}
+  if self.kind == "STRUCTURE" then return {BlueprintId = "s", Economy = {ProductionPerSecondMass = 2, ProductionPerSecondEnergy = 0}} end
+  if self.kind == "LAND" then
+    return {BlueprintId = "l", Economy = {BuildCostMass = 60}, Physics = {MaxSpeed = 3}, Weapon = {{Label = "Gun", MaxRadius = 26}}}
+  end
+  return {BlueprintId = self.kind, Economy = {}}
 end
 local NextId = 0
 local function U(kind, x, z, seen)
