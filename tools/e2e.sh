@@ -55,6 +55,7 @@ grep -q "ACU (commandant) de toi : zone SO (85, 440), santé 70 %, danger faible
     || { echo "ÉCHEC : ACU de l'IA absent des points clés"; fail=1; }
 grep -q "je libère mon extracteur en zone SO (120, 400)" "$W/bridge.txt" || { echo "ÉCHEC : libération d'extracteur non annoncée"; fail=1; }
 grep -q "Extracteur pour" "$W/game.txt" || { echo "ÉCHEC : marqueur de l'extracteur libéré absent"; fail=1; }
+grep -q "Wafèlmolt accepte la collecte des données" "$W/bridge.txt" || { echo "ÉCHEC : accord de collecte non reçu"; fail=1; }
 # audit de la partie : XML conforme au schéma, réponses et leviers vus
 python3 "$ROOT/tools/audit.py" "$W"/logs/*.log --bridge "$W/bridge.txt" -o "$W/audit.xml"
 # leviers en outils (défaut) : appels reçus, et réflexion pour le point stratégique seulement
@@ -79,5 +80,15 @@ set +e; XDG_STATE_HOME="$W/state" "$BIN" --logs "$W/logs" --mods "$W/mods" --jeu
 grep -qx "2:a b" "$W/jeu.txt" || { echo "ÉCHEC : --jeu a modifié les arguments du jeu"; fail=1; }
 grep -q "pont arrêté" "$W/state/wafl-llm/bridge.log" || { echo "ÉCHEC : pont non arrêté par --jeu"; fail=1; }
 grep -q "mode   : echo" "$W/state/wafl-llm/bridge.log" || { echo "ÉCHEC : pont non lancé par --jeu"; fail=1; }
+# refus de la collecte des données par le joueur qui fait tourner le pont : le pont reste inactif
+mkdir -p "$W/refus/logs" "$W/refus/mods"; cp -r "$ROOT/mod/WAFL_LLMCommander" "$W/refus/mods/"
+"$BIN" --mode echo --logs "$W/refus/logs" --mods "$W/refus/mods" >"$W/refus/bridge.txt" 2>&1 &
+BRIDGE=$!
+sleep 1
+FAKE_CONSENT=0 FAKE_DURATION=5 python3 "$ROOT/tools/fake_game.py" "$W/refus/logs" "$W/refus/mods" 'ia ping' >"$W/refus/game.txt" 2>&1
+sleep 2
+kill "$BRIDGE" 2>/dev/null || true
+grep -q "tu as refusé la collecte" "$W/refus/bridge.txt" || { echo "ÉCHEC : refus de l'hôte non vu par le pont"; fail=1; }
+grep -q "pong" "$W/refus/bridge.txt" "$W/refus/game.txt" && { echo "ÉCHEC : le pont a répondu malgré le refus"; cat "$W/refus/bridge.txt"; fail=1; }
 [ $fail -eq 0 ] && echo "E2E OK"
 exit $fail
