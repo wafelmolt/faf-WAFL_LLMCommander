@@ -974,7 +974,7 @@ impl Bridge {
         }
         let others = std::mem::take(&mut pair.1);
         pair.0 = Some(Instant::now());
-        let hydro = v["kind"].as_str() == Some("hydro") || v["what"].as_str() == Some("hydro");
+        let hydro = v["what"].as_str() == Some("hydro");
         let zone = v["zone"].as_str().unwrap_or("?");
         let more = if others > 0 {
             format!(" (et {others} autre(s) depuis ma dernière annonce)")
@@ -990,9 +990,11 @@ impl Bridge {
             } else {
                 "mon extracteur"
             };
-            format!(
-                "{to}, je te donne {what}{tech} en zone {zone} ({x}, {z}), déjà construit{more}."
-            )
+            let st = match v["storages"].as_i64() {
+                Some(n) if n > 0 => format!(" avec {n} stockage(s)"),
+                _ => String::new(),
+            };
+            format!("{to}, je te donne {what}{tech}{st} en zone {zone} ({x}, {z}), déjà construit{more}.")
         } else {
             let what = if hydro {
                 "ma centrale à hydrocarbure"

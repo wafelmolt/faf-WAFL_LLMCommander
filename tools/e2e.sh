@@ -27,7 +27,7 @@ PATH="$W/bin:$PATH" "$BIN" --mode llm --base-url http://127.0.0.1:8799/v1 --mode
 BRIDGE=$!
 sleep 1
 FAKE_DURATION=48 python3 "$ROOT/tools/fake_game.py" "$W/logs" "$W/mods" \
-    'ia ping|ia défends-moi|ia donne-moi de la masse|ia mets-toi en tortue|!signal attack 450 60|!mex 120 400|!mex 120 400|!menace 62 452 20|ia !! défends ma base|!tueexp 300 200|ia explique-moi la SMD|ia quelle est la portée du monkeylord ?' >"$W/game.txt" 2>&1
+    'ia ping|ia défends-moi|ia donne-moi de la masse|ia mets-toi en tortue|!signal attack 450 60|!mex 120 400|!mex 120 400|!don 300 420|!menace 62 452 20|ia !! défends ma base|!tueexp 300 200|ia explique-moi la SMD|ia quelle est la portée du monkeylord ?' >"$W/game.txt" 2>&1
 sleep 3
 kill "$BRIDGE" "$MOCK" 2>/dev/null || true
 cat "$W/bridge.txt"
@@ -55,6 +55,8 @@ grep -q "ACU (commandant) de toi : zone SO (85, 440), santé 70 %, danger faible
     || { echo "ÉCHEC : ACU de l'IA absent des points clés"; fail=1; }
 grep -q "je libère mon extracteur en zone SO (120, 400)" "$W/bridge.txt" || { echo "ÉCHEC : libération d'extracteur non annoncée"; fail=1; }
 grep -q "(120, 400) déjà annoncé" "$W/bridge.txt" || { echo "ÉCHEC : extracteur annoncé deux fois"; fail=1; }
+grep -q "(300, 420) pour .* regroupé" "$W/bridge.txt" || { echo "ÉCHEC : don d'extracteur non regroupé"; fail=1; }
+grep -q "MARQUEUR « Extracteur T2 donne a" "$W/game.txt" || { echo "ÉCHEC : marqueur du don d'extracteur absent"; fail=1; }
 grep -q "\[jetons\] facturés : 1500 en entrée" "$W/bridge.txt" || { echo "ÉCHEC : jetons non journalisés"; fail=1; }
 grep -q "outils proposés : \[.*'dire'" "$W/mock.txt" || { echo "ÉCHEC : outil dire absent"; fail=1; }
 grep -q "chat IA affiché.*Je réfléchis" "$W/game.txt" && { echo "ÉCHEC : réflexion libre dite dans le chat"; fail=1; }

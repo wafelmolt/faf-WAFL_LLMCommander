@@ -1194,17 +1194,25 @@ end
 --- Signal d'un joueur humain (hook de SimPing.SpawnPing) : remonte au pont, qui le fait
 --- commenter par l'IA alliee. Le log n'a aucun effet sur la partie (pas de desync).
 --- Evenements des autres mods WAFL (sim), annonces par le pont. Appel :
---- local f = rawget(_G, 'WAFL_LLM_Event'); if f then f('mex_release', { army, to, x, z, kind, reserved }) end
+--- local f = rawget(_G, 'WAFL_LLM_Event'); if f then f('mex_gift', { army, to, x, z, kind, bp, tech, storages }) end
+--- mex_gift (Coop Patch) : l'extracteur de l'IA est converti, deja construit, au joueur.
+--- mex_release (ancien format) : l'emplacement est libere et reserve au joueur.
 local function OnEvent(kind, data)
-    if kind ~= 'mex_release' or type(data) ~= 'table' or not data.x or not data.z then return end
+    if (kind ~= 'mex_release' and kind ~= 'mex_gift') or type(data) ~= 'table' or not data.x or not data.z then return end
     local i, to = data.army, data.to
     local who = ArmyBrains[to] and ArmyBrains[to].Nickname or '?'
-    local label = (data.kind == 'hydro' and 'Hydro' or 'Extracteur') .. ' pour ' .. who
-    -- marqueur sur l'emplacement pendant la reservation, et signal Deplacement pour attirer l'oeil
-    SpawnPing(i, 'marker', data.x, data.z, label, data.reserved or 180)
-    SpawnPing(i, 'move', data.x, data.z)
+    local what = data.kind == 'hydro' and 'Hydro' or 'Extracteur'
+    if kind == 'mex_gift' then
+        -- le batiment est deja au joueur : un marqueur bref suffit
+        local tech = tonumber(data.tech)
+        SpawnPing(i, 'marker', data.x, data.z, what .. (tech and (' T' .. tech) or '') .. ' donne a ' .. who, 30)
+    else
+        SpawnPing(i, 'marker', data.x, data.z, what .. ' pour ' .. who, data.reserved or 180)
+        SpawnPing(i, 'move', data.x, data.z)
+    end
     Json.Emit('event', { kind = kind, army = i, to = to, what = data.kind or 'mex', x = Round(data.x), z = Round(data.z),
-        zone = ZoneOf(data.x, data.z), reserved = data.reserved or 180 })
+        zone = ZoneOf(data.x, data.z), reserved = kind == 'mex_release' and (data.reserved or 180) or nil,
+        tech = tonumber(data.tech), storages = tonumber(data.storages) })
 end
 
 rawset(_G, 'WAFL_LLM_Event', function(kind, data)
