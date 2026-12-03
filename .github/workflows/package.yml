@@ -22,12 +22,15 @@ permissions:
 jobs:
   package:
     runs-on: ubuntu-latest
+    # une CI normale dure ~4 min : au-delà, un miroir apt ou un téléchargement est bloqué
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
       # Caches GitHub : paquets apt (MinGW), pip (lupa), dépendances et compilation Rust.
       - name: Paquets apt (MinGW, zip), en cache
         uses: awalsh128/cache-apt-pkgs-action@v1
+        timeout-minutes: 8
         with:
           packages: gcc-mingw-w64-x86-64 zip
           version: 1
