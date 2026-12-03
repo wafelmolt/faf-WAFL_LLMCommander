@@ -9,6 +9,9 @@ use std::path::{Path, PathBuf};
 
 const GLOSSAIRE: &str = include_str!("../kb/glossaire.md");
 const REGLES: &str = include_str!("../kb/regles.md");
+/// Traductions du mod WAFL_DarkSideI18n (source unique : ses XLIFF), copiées par tools/sync_i18n.sh.
+const XLIFF_FR: &str = include_str!("../kb/i18n/fr.xlf");
+const XLIFF_SOURCE: &str = include_str!("../kb/i18n/SOURCE");
 
 /// Mots trop courants pour chercher (questions, consignes de jeu, zones).
 const STOP: &[&str] = &[
@@ -192,7 +195,7 @@ impl Kb {
         let kb = Kb {
             db,
             units: 0,
-            fr: HashMap::new(),
+            fr: parse_xliff(XLIFF_FR, "blueprints"),
         };
         for (kind, text) in [("glossaire", GLOSSAIRE), ("règle", REGLES)] {
             for (title, keys, body) in sections(text) {
@@ -210,12 +213,14 @@ impl Kb {
         Ok(())
     }
 
-    /// Lit les traductions du mod WAFL_DarkSideI18n installé à côté (dossier dont le nom contient
-    /// « DarkSideI18n »). Le sim garde les textes russes (Research Mode s'en sert) : seule
-    /// l'interface est traduite, le pont refait la même chose pour ses fiches.
-    pub fn load_translations(&mut self, mods: &Path) -> Option<(PathBuf, usize)> {
+    /// Traductions des textes russes des plans d'unités : XLIFF embarqué (version du dépôt de
+    /// traduction au moment de la compilation), remplacé par un XLIFF plus récent posé dans
+    /// le dossier d'un mod « …DarkSideI18n… » (xliff/fr.xlf), s'il y en a un. Le mod n'a pas
+    /// besoin d'être actif : le sim garde les textes russes (Research Mode s'en sert).
+    pub fn load_translations(&mut self, mods: &Path) -> (String, usize) {
         let mut dirs: Vec<PathBuf> = std::fs::read_dir(mods)
-            .ok()?
+            .into_iter()
+            .flatten()
             .flatten()
             .map(|e| e.path())
             .filter(|p| {
@@ -226,13 +231,19 @@ impl Kb {
             .collect();
         dirs.sort();
         for d in dirs {
-            let f = d.join("lua/i18n/fr/blueprints.lua");
+            let f = d.join("xliff/fr.xlf");
             if let Ok(text) = std::fs::read_to_string(&f) {
-                self.fr = parse_exact(&text);
-                return Some((f, self.fr.len()));
+                let t = parse_xliff(&text, "blueprints");
+                if !t.is_empty() {
+                    self.fr = t;
+                    return (f.display().to_string(), self.fr.len());
+                }
             }
         }
-        None
+        (
+            format!("XLIFF embarqué ({})", XLIFF_SOURCE.trim()),
+            self.fr.len(),
+        )
     }
 
     fn tr<'a>(&'a self, s: &'a str) -> &'a str {
@@ -353,53 +364,45 @@ impl Kb {
     }
 }
 
-/// Entrées `["russe"] = "français",` du bloc T.exact d'un fichier de traduction Lua.
-fn parse_exact(text: &str) -> HashMap<String, String> {
+/// Unités `<trans-unit>` d'un `<file original="…">` XLIFF 1.2 : source → target. Les motifs
+/// (resname « motif », textes générés) sont laissés de côté : ce ne sont pas des noms d'unités.
+fn parse_xliff(text: &str, file: &str) -> HashMap<String, String> {
     let mut out = HashMap::new();
-    let Some(start) = text.find("T.exact") else {
+    let Some(start) = text.find(&format!("<file original=\"{file}\"")) else {
         return out;
     };
     let body = &text[start..];
-    let body = &body[..body.find("\n}").unwrap_or(body.len())];
-    for line in body.lines() {
-        let l = line.trim();
-        let Some(rest) = l.strip_prefix("[\"") else {
+    let body = &body[..body.find("</file>").unwrap_or(body.len())];
+    for unit in body.split("<trans-unit").skip(1) {
+        let head = &unit[..unit.find('>').unwrap_or(0)];
+        if head.contains("resname=\"motif\"") {
+            continue;
+        }
+        let (Some(src), Some(dst)) = (tag(unit, "source"), tag(unit, "target")) else {
             continue;
         };
-        let Some((k, rest)) = lua_str(rest) else {
-            continue;
-        };
-        let Some(rest) = rest.trim_start().strip_prefix(']') else {
-            continue;
-        };
-        let Some(rest) = rest.trim_start().strip_prefix('=') else {
-            continue;
-        };
-        let Some(rest) = rest.trim_start().strip_prefix('"') else {
-            continue;
-        };
-        if let Some((v, _)) = lua_str(rest) {
-            out.insert(k, v);
+        if !src.is_empty() && !dst.is_empty() {
+            out.insert(src, dst);
         }
     }
     out
 }
 
-/// Chaîne Lua entre guillemets (déjà ouverte) : son texte et la suite après le guillemet fermant.
-fn lua_str(s: &str) -> Option<(String, &str)> {
-    let mut out = String::new();
-    let mut it = s.char_indices();
-    while let Some((i, c)) = it.next() {
-        match c {
-            '"' => return Some((out, &s[i + 1..])),
-            '\\' => match it.next()?.1 {
-                'n' => out.push('\n'),
-                o => out.push(o),
-            },
-            o => out.push(o),
-        }
-    }
-    None
+/// Texte d'une balise XML simple (premier `<name …>…</name>`), entités décodées.
+fn tag(s: &str, name: &str) -> Option<String> {
+    let open = s.find(&format!("<{name}"))?;
+    let from = open + s[open..].find('>')? + 1;
+    let to = from + s[from..].find(&format!("</{name}>"))?;
+    Some(
+        s[from..to]
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&apos;", "'")
+            .replace("&amp;", "&")
+            .trim()
+            .to_string(),
+    )
 }
 
 /// Texte vidé s'il contient du cyrillique (descriptions russes de Dark Legacy).
@@ -500,13 +503,21 @@ mod tests {
         kb.add_units(&[
             json!({"id": "ana_uaa305", "name": "", "desc": "штурмовой лёгкий штурмовик", "f": "Aeon",
                    "roles": "TECH3 AIR GROUNDATTACK", "m": 900, "e": 20000, "hp": 2000}),
+            json!({"id": "xyz0001", "name": "", "desc": "неизвестный текст", "f": "Aeon",
+                   "roles": "TECH1 AIR GROUNDATTACK", "m": 90, "e": 2000, "hp": 200}),
             json!({"id": "url0402b", "name": "Monkeylord", "desc": "", "f": "Cybran",
                    "roles": "EXPERIMENTAL LAND", "m": 20000, "e": 300000, "hp": 45000}),
         ]);
         let h = kb.search("un gunship d'attaque au sol");
         assert!(
             h.iter()
-                .any(|h| h.title == "ana_uaa305" && !h.body.contains('ш')),
+                .any(|h| h.title == "Avion d'attaque léger" && h.body.contains("ana_uaa305")),
+            "{h:?}"
+        );
+        let h = kb.search("xyz0001");
+        assert!(
+            h.iter()
+                .any(|h| h.title == "xyz0001" && !h.body.contains('е')),
             "{h:?}"
         );
         let h = kb.search("monkeylord");
@@ -517,13 +528,16 @@ mod tests {
         );
         kb.clear_units();
         assert_eq!(kb.units(), 0);
-        kb.fr = parse_exact(
-            "T = {}\nT.exact = {\n    [\"Аэродром\"] = \"Aérodrome\",\n    [\"Мина \\\"X\\\"\"] = \"Mine \\\"X\\\"\",\n}\nT.patterns = {}\n",
-        );
-        assert_eq!(
-            kb.fr.get("Мина \"X\"").map(String::as_str),
-            Some("Mine \"X\"")
-        );
+        let x = "<xliff><file original=\"misc\"><body><trans-unit id=\"a\"><source>Аэродром</source><target>Faux</target></trans-unit></body></file>\
+<file original=\"blueprints\"><body><trans-unit id=\"b\" xml:space=\"preserve\"><source>Аэродром</source>\
+<target state=\"translated\">A&amp;rodrome</target></trans-unit><trans-unit id=\"c\" resname=\"motif\"><source>^Щит (%d+)$</source>\
+<target>Bouclier %1</target></trans-unit></body></file></xliff>";
+        let t = parse_xliff(x, "blueprints");
+        assert_eq!(t.len(), 1);
+        assert_eq!(t.get("Аэродром").map(String::as_str), Some("A&rodrome"));
+        // XLIFF embarqué : les textes russes relevés en partie sont couverts
+        assert!(Kb::new().unwrap().fr.len() > 100);
+        kb.fr.insert("Аэродром".into(), "Aérodrome".into());
         kb.add_units(&[
             json!({"id": "bab5205", "name": "<LOC x>Аэродром", "desc": "", "f": "UEF",
                               "roles": "STRUCTURE AIR FACTORY", "m": 500, "e": 5000, "hp": 9000}),

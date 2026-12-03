@@ -1,0 +1,2101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file original="researchmode" source-language="ru" target-language="en" datatype="plaintext">
+    <header><note>Research Mode, modules/loc.lua : clé -&gt; texte du panneau</note></header>
+    <body>
+      <trans-unit id="res_sup_jam_desc" resname="res_sup_jam_desc" xml:space="preserve">
+        <source>Поле стелса для своих мобильных: радиус 25/35/45, 25/35/45 с, кд 180 с</source>
+        <target state="translated">Stealth field for your mobile units: radius 25/35/45, 25/35/45 s, cd 180 s</target>
+        <note from="en">Anglais d'origine : Поле стелса для своих мобильных: радиус 25/35/45, 25/35/45 с, кд 180 с</note>
+      </trans-unit>
+      <trans-unit id="res_sup_nuke_desc" resname="res_sup_nuke_desc" xml:space="preserve">
+        <source>Ядерный удар, кд 300 с. Тир 1/2/3</source>
+        <target state="translated">Nuclear strike, cd 300 s. Tier 1/2/3</target>
+        <note from="en">Anglais d'origine : Ядерный удар, кд 300 с. Тир 1/2/3</note>
+      </trans-unit>
+      <trans-unit id="res_ab_aur_regen_desc" resname="res_ab_aur_regen_desc" xml:space="preserve">
+        <source>Ветераны (5+ звёзд) лечат соседние свои юниты: +3/6/9 HP/с, радиус 12</source>
+        <target state="translated">Veterans (5+ stars) heal nearby own units: +3/6/9 HP/s, radius 12</target>
+        <note from="en">Anglais d'origine : Ветераны (5+ звёзд) лечат соседние свои юниты: +3/6/9 HP/с, радиус 12</note>
+      </trans-unit>
+      <trans-unit id="res_ab_aur_rage_desc" resname="res_ab_aur_rage_desc" xml:space="preserve">
+        <source>Ветераны (5+ звёзд) дают соседним юнитам +5/10/15% урона, радиус 12</source>
+        <target state="translated">Veterans (5+ stars) give nearby units +5/10/15% damage, radius 12</target>
+        <note from="en">Anglais d'origine : Ветераны (5+ звёзд) дают соседним юнитам +5/10/15% урона, радиус 12</note>
+      </trans-unit>
+      <trans-unit id="res_ab_aur_speed_desc" resname="res_ab_aur_speed_desc" xml:space="preserve">
+        <source>Ветераны (5+ звёзд) ускоряют соседние юниты: +8/12/16%, радиус 12</source>
+        <target state="translated">Veterans (5+ stars) speed up nearby units: +8/12/16%, radius 12</target>
+        <note from="en">Anglais d'origine : Ветераны (5+ звёзд) ускоряют соседние юниты: +8/12/16%, радиус 12</note>
+      </trans-unit>
+      <trans-unit id="res_ab_aur_rof_desc" resname="res_ab_aur_rof_desc" xml:space="preserve">
+        <source>Ветераны (5+ звёзд) повышают скорострельность рядом: +8/12/16%, радиус 12</source>
+        <target state="translated">Veterans (5+ stars) raise the rate of fire around them: +8/12/16%, radius 12</target>
+        <note from="en">Anglais d'origine : Ветераны (5+ звёзд) повышают скорострельность рядом: +8/12/16%, радиус 12</note>
+      </trans-unit>
+      <trans-unit id="res_ab_aur_vision_desc" resname="res_ab_aur_vision_desc" xml:space="preserve">
+        <source>Ветераны (5+ звёзд) расширяют обзор соседних юнитов: +3/6/9, радиус 12</source>
+        <target state="translated">Veterans (5+ stars) extend the vision of nearby units: +3/6/9, radius 12</target>
+        <note from="en">Anglais d'origine : Ветераны (5+ звёзд) расширяют обзор соседних юнитов: +3/6/9, радиус 12</note>
+      </trans-unit>
+      <trans-unit id="res_ab_aur_shield_desc" resname="res_ab_aur_shield_desc" xml:space="preserve">
+        <source>Ветераны (5+ звёзд) повышают макс. HP соседних юнитов: +8/16/24%, радиус 12</source>
+        <target state="translated">Veterans (5+ stars) raise the max HP of nearby units: +8/16/24%, radius 12</target>
+        <note from="en">Anglais d'origine : Ветераны (5+ звёзд) повышают макс. HP соседних юнитов: +8/16/24%, радиус 12</note>
+      </trans-unit>
+      <trans-unit id="res_ab_aur_build_desc" resname="res_ab_aur_build_desc" xml:space="preserve">
+        <source>Ветераны (5+ звёзд) усиливают соседних инженеров: +10/18/25% к стройке, радиус 12</source>
+        <target state="translated">Veterans (5+ stars) boost nearby engineers: +10/18/25% build rate, radius 12</target>
+        <note from="en">Anglais d'origine : Ветераны (5+ звёзд) усиливают соседних инженеров: +10/18/25% к стройке, радиус 12</note>
+      </trans-unit>
+      <trans-unit id="res_ab_aur_stead_desc" resname="res_ab_aur_stead_desc" xml:space="preserve">
+        <source>Юниты рядом с ветеранами (5+ звёзд) получают на 10/15/20% меньше урона, радиус 12</source>
+        <target state="translated">Units near veterans (5+ stars) take 10/15/20% less damage, radius 12</target>
+        <note from="en">Anglais d'origine : Юниты рядом с ветеранами (5+ звёзд) получают на 10/15/20% меньше урона, радиус 12</note>
+      </trans-unit>
+      <trans-unit id="res_ab_vamp_desc" resname="res_ab_vamp_desc" xml:space="preserve">
+        <source>Убийства лечат убийцу: 5/10/15% от макс. HP жертвы</source>
+        <target state="translated">Kills heal the killer: 5/10/15% of the victim's max HP</target>
+        <note from="en">Anglais d'origine : Убийства лечат убийцу: 5/10/15% от макс. HP жертвы</note>
+      </trans-unit>
+      <trans-unit id="res_ab_rebirth_desc" resname="res_ab_rebirth_desc" xml:space="preserve">
+        <source>Юнит, который должен погибнуть, возвращается с 25/50/100% HP (один раз). Не работает на экспы и миниэкспы</source>
+        <target state="translated">A unit about to die comes back with 25/50/100% HP (once). Does not work on experimentals and mini-experimentals</target>
+        <note from="en">Anglais d'origine : Юнит, который должен погибнуть, возвращается с 25/50/100% HP (один раз). Не работает на экспы и миниэкспы</note>
+      </trans-unit>
+      <trans-unit id="res_ab_vetfury_desc" resname="res_ab_vetfury_desc" xml:space="preserve">
+        <source>Убийство с шансом 1/2/3% даёт убийце мгновенную звезду ветерана</source>
+        <target state="translated">A kill has a 1/2/3% chance to give the killer an instant veteran star</target>
+        <note from="en">Anglais d'origine : Убийство с шансом 1/2/3% даёт убийце мгновенную звезду ветерана</note>
+      </trans-unit>
+      <trans-unit id="res_ab_trance_desc" resname="res_ab_trance_desc" xml:space="preserve">
+        <source>Ниже 25% HP юнит получает на 25/50/75% меньше урона</source>
+        <target state="translated">Below 25% HP the unit takes 25/50/75% less damage</target>
+        <note from="en">Anglais d'origine : Ниже 25% HP юнит получает на 25/50/75% меньше урона</note>
+      </trans-unit>
+      <trans-unit id="res_ab_crit_desc" resname="res_ab_crit_desc" xml:space="preserve">
+        <source>5/10/25% шанс критического удара с двойным уроном</source>
+        <target state="translated">5/10/25% chance of a critical hit with double damage</target>
+        <note from="en">Anglais d'origine : 5/10/25% шанс критического удара с двойным уроном</note>
+      </trans-unit>
+      <trans-unit id="res_ab_laststand_desc" resname="res_ab_laststand_desc" xml:space="preserve">
+        <source>Смертельный удар оставляет юнит с 1 HP и отражается в обидчика 3/10/25-кратно (один раз)</source>
+        <target state="translated">A lethal hit leaves the unit at 1 HP and reflects 3/10/25 times the damage to the attacker (once)</target>
+        <note from="en">Anglais d'origine : Смертельный удар оставляет юнит с 1 HP и отражается в обидчика 3/10/25-кратно (один раз)</note>
+      </trans-unit>
+      <trans-unit id="res_ab_hospital_desc" resname="res_ab_hospital_desc" xml:space="preserve">
+        <source>Юниты вне боя более 10 с восстанавливают 1/2/3% макс. HP в секунду</source>
+        <target state="translated">Units out of combat for over 10 s regain 1/2/3% of max HP per second</target>
+        <note from="en">Anglais d'origine : Юниты вне боя более 10 с восстанавливают 1/2/3% макс. HP в секунду</note>
+      </trans-unit>
+      <trans-unit id="res_ab_soulharvest_desc" resname="res_ab_soulharvest_desc" xml:space="preserve">
+        <source>Увеличивает прирост РП от убитой массы на 10/25/50%</source>
+        <target state="translated">Raises the RP gained from killed mass by 10/25/50%</target>
+        <note from="en">Anglais d'origine : Увеличивает прирост РП от убитой массы на 10/25/50%</note>
+      </trans-unit>
+      <trans-unit id="res_ab_deathdealer_desc" resname="res_ab_deathdealer_desc" xml:space="preserve">
+        <source>Каждое убийство: +10/25/100 массы в хранилище</source>
+        <target state="translated">Every kill: +10/25/100 mass into storage</target>
+        <note from="en">Anglais d'origine : Каждое убийство: +10/25/100 массы в хранилище</note>
+      </trans-unit>
+      <trans-unit id="res_ab_camouflage_desc" resname="res_ab_camouflage_desc" xml:space="preserve">
+        <source>Ур.1: наземные юниты скрыты (стелс); ур.2: + флот; ур.3: + авиация и оптическая маскировка</source>
+        <target state="translated">Lv.1: land units hidden (stealth); lv.2: + navy; lv.3: + air and optical camouflage</target>
+        <note from="en">Anglais d'origine : Ур.1: наземные юниты скрыты (стелс); ур.2: + флот; ур.3: + авиация и оптическая маскировка</note>
+      </trans-unit>
+      <trans-unit id="res_ab_battlerecon_desc" resname="res_ab_battlerecon_desc" xml:space="preserve">
+        <source>Погибающий свой юнит оставляет глаз разведки на 10/60/постоянно с</source>
+        <target state="translated">A dying own unit leaves a recon eye for 10/60 s/permanently</target>
+        <note from="en">Anglais d'origine : Погибающий свой юнит оставляет глаз разведки на 10/60/постоянно с</note>
+      </trans-unit>
+      <trans-unit id="res_ab_invest_desc" resname="res_ab_invest_desc" xml:space="preserve">
+        <source>Скопленная масса возвращает до 1/2/4% в секунду как доход</source>
+        <target state="translated">Stored mass returns up to 1/2/4% per second as income</target>
+        <note from="en">Anglais d'origine : Скопленная масса возвращает до 1/2/4% в секунду как доход</note>
+      </trans-unit>
+      <trans-unit id="res_ab_sheath_desc" resname="res_ab_sheath_desc" xml:space="preserve">
+        <source>Враги рядом с ветеранами (5+ звёзд) замедлены до 90/75/50% скорости, радиус 12</source>
+        <target state="translated">Enemies near veterans (5+ stars) are slowed to 90/75/50% speed, radius 12</target>
+        <note from="en">Anglais d'origine : Враги рядом с ветеранами (5+ звёзд) замедлены до 90/75/50% скорости, радиус 12</note>
+      </trans-unit>
+      <trans-unit id="res_ab_wareco_desc" resname="res_ab_wareco_desc" xml:space="preserve">
+        <source>Скопленная энергия возвращает до 1/2/4% в секунду как доход</source>
+        <target state="translated">Stored energy returns up to 1/2/4% per second as income</target>
+        <note from="en">Anglais d'origine : Скопленная энергия возвращает до 1/2/4% в секунду как доход</note>
+      </trans-unit>
+      <trans-unit id="res_sup_arty_desc" resname="res_sup_arty_desc" xml:space="preserve">
+        <source>Артиллерийский удар по точке: 10 снарядов, кд 90 с. Т1 | Артиллерийский удар по точке: 10 снарядов, кд 90 с. Т2 | Артиллерийский удар по точке: 10 снарядов, кд 90 с. Т3</source>
+        <target state="translated">Artillery strike on a point: 10 shells, cd 90 s. T1 | Artillery strike on a point: 10 shells, cd 90 s. T2 | Artillery strike on a point: 10 shells, cd 90 s. T3</target>
+        <note from="en">Anglais d'origine : Артиллерийский удар по точке: 10 снарядов, кд 90 с. Т1 | Артиллерийский удар по точке: 10 снарядов, кд 90 с. Т2 | Артиллерийский удар по точке: 10 снарядов, кд 90 с. Т3</note>
+      </trans-unit>
+      <trans-unit id="res_sup_mlr_desc" resname="res_sup_mlr_desc" xml:space="preserve">
+        <source>Залп РСЗО по области: 12-24 ракеты, кд 60 с | Залп РСЗО по области: 24-48 ракеты, кд 60 с | Залп РСЗО по области: 48-96 ракеты, кд 60 с</source>
+        <target state="translated">MLRS salvo on an area: 12-24 rockets, cd 60 s | MLRS salvo on an area: 24-48 rockets, cd 60 s | MLRS salvo on an area: 48-96 rockets, cd 60 s</target>
+        <note from="en">Anglais d'origine : Залп РСЗО по области: 12-24 ракеты, кд 60 с | Залп РСЗО по области: 24-48 ракеты, кд 60 с | Залп РСЗО по области: 48-96 ракеты, кд 60 с</note>
+      </trans-unit>
+      <trans-unit id="res_sup_tac_desc" resname="res_sup_tac_desc" xml:space="preserve">
+        <source>Точные тактические ракеты: 1-3 попадания, малый разброс, кд 120 с | Точные ядерные тактические ракеты: 1-3 попадания, малый разброс, кд 120 с | Точные ядерные тактические ракеты: 5-10 попадания, средний  разброс, кд 120 с</source>
+        <target state="translated">Precise tactical missiles: 1-3 hits, low spread, cd 120 s | Precise tactical nuclear missiles: 1-3 hits, low spread, cd 120 s | Precise tactical nuclear missiles: 5-10 hits, medium spread, cd 120 s</target>
+        <note from="en">Anglais d'origine : Точные тактические ракеты: 1-3 попадания, малый разброс, кд 120 с | Точные ядерные тактические ракеты: 1-3 попадания, малый разброс, кд 120 с | Точные ядерные тактические ракеты: 5-10 попадания, средний  разброс, кд 120 с</note>
+      </trans-unit>
+      <trans-unit id="res_sup_laser_desc" resname="res_sup_laser_desc" xml:space="preserve">
+        <source>Орбитальный лазер по линии: 6-10 / 10-25 / 25-50 точек, кд 180 с. Т3</source>
+        <target state="translated">Orbital laser along a line: 6-10 / 10-25 / 25-50 points, cd 180 s. T3</target>
+        <note from="en">Anglais d'origine : Орбитальный лазер по линии: 6-10 / 10-25 / 25-50 точек, кд 180 с. Т3</note>
+      </trans-unit>
+      <trans-unit id="res_sup_cluster_desc" resname="res_sup_cluster_desc" xml:space="preserve">
+        <source>Кассетный удар по области, широкий разлёт, кд 90 с, Т1 бомбардировщики фракции (10-15 штук) | Кассетный удар по области, широкий разлёт, кд 90 с, Т2бомбардировщики фракции (10-15 штук) | Кассетный удар по области, широкий разлёт, кд 90 с, Т3 бомбардировщики фракции (10-15 штук)</source>
+        <target state="translated">Cluster strike on an area, wide spread, cd 90 s, faction T1 bombers (10-15) | Cluster strike on an area, wide spread, cd 90 s, faction T2 bombers (10-15) | Cluster strike on an area, wide spread, cd 90 s, faction T3 bombers (10-15)</target>
+        <note from="en">Anglais d'origine : Кассетный удар по области, широкий разлёт, кд 90 с, Т1 бомбардировщики фракции (10-15 штук) | Кассетный удар по области, широкий разлёт, кд 90 с, Т2бомбардировщики фракции (10-15 штук) | Кассетный удар по области, широкий разлёт, кд 90 с, Т3 бомбардировщики фракции (10-15 штук)</note>
+      </trans-unit>
+      <trans-unit id="res_sup_emp_desc" resname="res_sup_emp_desc" xml:space="preserve">
+        <source>ЭМИ: вражеские щиты в радиусе 26 гаснут на 10/25/50 с, кд 180 с. Т3</source>
+        <target state="translated">EMP: enemy shields within radius 26 go down for 10/25/50 s, cd 180 s. T3</target>
+        <note from="en">Anglais d'origine : ЭМИ: вражеские щиты в радиусе 26 гаснут на 10/25/50 с, кд 180 с. Т3</note>
+      </trans-unit>
+      <trans-unit id="res_sup_help_desc" resname="res_sup_help_desc" xml:space="preserve">
+        <source>Призыв 25 наземных юнитов своего тира в точку (ур.2: +1-2 миниэкспы, ур.3: +3), кд 300 с</source>
+        <target state="translated">Calls 25 land units of your tier to the point (lv.2: +1-2 mini-exps, lv.3: +3), cd 300 s</target>
+        <note from="en">Anglais d'origine : Призыв 25 наземных юнитов своего тира в точку (ур.2: +1-2 миниэкспы, ур.3: +3), кд 300 с</note>
+      </trans-unit>
+      <trans-unit id="res_sup_engs_desc" resname="res_sup_engs_desc" xml:space="preserve">
+        <source>Призыв 2-3 / 4-8 / 10-20 боевых инженеров своего тира, кд 180 с</source>
+        <target state="translated">Calls 2-3 / 4-8 / 10-20 combat engineers of your tier, cd 180 s</target>
+        <note from="en">Anglais d'origine : Призыв 2-3 / 4-8 / 10-20 боевых инженеров своего тира, кд 180 с</note>
+      </trans-unit>
+      <trans-unit id="res_sup_turrets_desc" resname="res_sup_turrets_desc" xml:space="preserve">
+        <source>Развернуть 1-2 / 3-4 / 5-8 турелей на 120 с, кд 180 с</source>
+        <target state="translated">Deploys 1-2 / 3-4 / 5-8 turrets for 120 s, cd 180 s</target>
+        <note from="en">Anglais d'origine : Развернуть 1-2 / 3-4 / 5-8 турелей на 120 с, кд 180 с</note>
+      </trans-unit>
+      <trans-unit id="res_sup_armor_desc" resname="res_sup_armor_desc" xml:space="preserve">
+        <source>Призыв 1 миниэкспы своего тира, кд 300 с. | Призыв 2 миниэкспы своего тира, кд 300 с. | Призыв 3 миниэкспы своего тира, кд 300 с.</source>
+        <target state="translated">Calls 1 mini-exp of your tier, cd 300 s. | Calls 2 mini-exps of your tier, cd 300 s. | Calls 3 mini-exps of your tier, cd 300 s.</target>
+        <note from="en">Anglais d'origine : Призыв 1 миниэкспы своего тира, кд 300 с. | Призыв 2 миниэкспы своего тира, кд 300 с. | Призыв 3 миниэкспы своего тира, кд 300 с.</note>
+      </trans-unit>
+      <trans-unit id="res_sup_airwing_desc" resname="res_sup_airwing_desc" xml:space="preserve">
+        <source>Призыв 10-20 перехватчиков своего тира, кд 120 с | Призыв 25-50 перехватчиков своего тира, кд 120 с | Призыв 75-100 перехватчиков своего тира, кд 120 с</source>
+        <target state="translated">Calls 10-20 interceptors of your tier, cd 120 s | Calls 25-50 interceptors of your tier, cd 120 s | Calls 75-100 interceptors of your tier, cd 120 s</target>
+        <note from="en">Anglais d'origine : Призыв 10-20 перехватчиков своего тира, кд 120 с | Призыв 25-50 перехватчиков своего тира, кд 120 с | Призыв 75-100 перехватчиков своего тира, кд 120 с</note>
+      </trans-unit>
+      <trans-unit id="res_sup_convoy_desc" resname="res_sup_convoy_desc" xml:space="preserve">
+        <source>Призыв 1-2 кораблей своего тира, кд 300 с | Призыв 3-5 кораблей своего тира, кд 300 с | Призыв 6-10 кораблей своего тира, кд 300 с</source>
+        <target state="translated">Calls 1-2 ships of your tier, cd 300 s | Calls 3-5 ships of your tier, cd 300 s | Calls 6-10 ships of your tier, cd 300 s</target>
+        <note from="en">Anglais d'origine : Призыв 1-2 кораблей своего тира, кд 300 с | Призыв 3-5 кораблей своего тира, кд 300 с | Призыв 6-10 кораблей своего тира, кд 300 с</note>
+      </trans-unit>
+      <trans-unit id="res_sup_reserve_desc" resname="res_sup_reserve_desc" xml:space="preserve">
+        <source>Резервный корпус: 150 случайных юнитов фракции своего тира , кд 360 с | Резервный корпус: 250 случайных юнитов фракции своего тира , кд 360 с | Резервный корпус: 400 случайных юнитов фракции своего тира , кд 360 с</source>
+        <target state="translated">Reserve corps: 150 random faction units of your tier, cd 360 s | Reserve corps: 250 random faction units of your tier, cd 360 s | Reserve corps: 400 random faction units of your tier, cd 360 s</target>
+        <note from="en">Anglais d'origine : Резервный корпус: 150 случайных юнитов фракции своего тира , кд 360 с | Резервный корпус: 250 случайных юнитов фракции своего тира , кд 360 с | Резервный корпус: 400 случайных юнитов фракции своего тира , кд 360 с</note>
+      </trans-unit>
+      <trans-unit id="res_sup_eye_desc" resname="res_sup_eye_desc" xml:space="preserve">
+        <source>Глаз разведки над точкой на 15/25/35 с, кд 120 с</source>
+        <target state="translated">Recon eye over the point for 15/25/35 s, cd 120 s</target>
+        <note from="en">Anglais d'origine : Глаз разведки над точкой на 15/25/35 с, кд 120 с</note>
+      </trans-unit>
+      <trans-unit id="res_sup_intercept_desc" resname="res_sup_intercept_desc" xml:space="preserve">
+        <source>Глаз разведки над выбранным врагом на 60/90/120 с, кд 240 с</source>
+        <target state="translated">Recon eye over the chosen enemy for 60/90/120 s, cd 240 s</target>
+        <note from="en">Anglais d'origine : Глаз разведки над выбранным врагом на 60/90/120 с, кд 240 с</note>
+      </trans-unit>
+      <trans-unit id="res_sup_blips_desc" resname="res_sup_blips_desc" xml:space="preserve">
+        <source>3-9 / 10-25 / 30-100 ложных меток разведки на 30 с, кд 120 с</source>
+        <target state="translated">3-9 / 10-25 / 30-100 fake radar blips for 30 s, cd 120 s</target>
+        <note from="en">Anglais d'origine : 3-9 / 10-25 / 30-100 ложных меток разведки на 30 с, кд 120 с</note>
+      </trans-unit>
+      <trans-unit id="res_sup_repair_desc" resname="res_sup_repair_desc" xml:space="preserve">
+        <source>Ремонт области: +5% HP/с своим юнитам, радиус 25/45/80, длительность 5/10/25 с, кд 45 с</source>
+        <target state="translated">Area repair: +5% HP/s to your units, radius 25/45/80, duration 5/10/25 s, cd 45 s</target>
+        <note from="en">Anglais d'origine : Ремонт области: +5% HP/с своим юнитам, радиус 25/45/80, длительность 5/10/25 с, кд 45 с</note>
+      </trans-unit>
+      <trans-unit id="res_sup_forsage_desc" resname="res_sup_forsage_desc" xml:space="preserve">
+        <source>Ускорение передвижения в области +30% на 15/30/45 с, радиус 25/35/45, кд 120 с</source>
+        <target state="translated">Movement speed +30% in the area for 15/30/45 s, radius 25/35/45, cd 120 s</target>
+        <note from="en">Anglais d'origine : Ускорение передвижения в области +30% на 15/30/45 с, радиус 25/35/45, кд 120 с</note>
+      </trans-unit>
+      <trans-unit id="res_sup_stim_desc" resname="res_sup_stim_desc" xml:space="preserve">
+        <source>Скорострельность в области +25% на 15/30/45 с, радиус 25/35/45, кд 120 с</source>
+        <target state="translated">Rate of fire +25% in the area for 15/30/45 s, radius 25/35/45, cd 120 s</target>
+        <note from="en">Anglais d'origine : Скорострельность в области +25% на 15/30/45 с, радиус 25/35/45, кд 120 с</note>
+      </trans-unit>
+      <trans-unit id="res_sup_smoke_desc" resname="res_sup_smoke_desc" xml:space="preserve">
+        <source>Дымовая завеса: урон по зоне -25/30/35%, 15 с, кд 120 с</source>
+        <target state="translated">Smoke screen: damage in the area -25/30/35%, 15 s, cd 120 s</target>
+        <note from="en">Anglais d'origine : Дымовая завеса: урон по зоне -25/30/35%, 15 с, кд 120 с</note>
+      </trans-unit>
+      <trans-unit id="res_sup_shieldwave_desc" resname="res_sup_shieldwave_desc" xml:space="preserve">
+        <source>Импульс щитов: свои щиты перезапускаются полными, радиус 30, кд 180 с</source>
+        <target state="translated">Shield pulse: your shields restart at full, radius 30, cd 180 s</target>
+        <note from="en">Anglais d'origine : Импульс щитов: свои щиты перезапускаются полными, радиус 30, кд 180 с</note>
+      </trans-unit>
+      <trans-unit id="res_sup_evac_desc" resname="res_sup_evac_desc" xml:space="preserve">
+        <source>Аварийная телепортация БМК на стартовую позицию, кд 480/360/240 с</source>
+        <target state="translated">Emergency teleport of the ACU to the start position, cd 480/360/240 s</target>
+        <note from="en">Anglais d'origine : Аварийная телепортация БМК на стартовую позицию, кд 480/360/240 с</note>
+      </trans-unit>
+      <trans-unit id="res_sup_overdrive_desc" resname="res_sup_overdrive_desc" xml:space="preserve">
+        <source>Овердрайв БМК: +40% скорости и скорострельности на 30/45/60 с, кд 60/90/120 с</source>
+        <target state="translated">ACU overdrive: +40% speed and rate of fire for 30/45/60 s, cd 60/90/120 s</target>
+        <note from="en">Anglais d'origine : Овердрайв БМК: +40% скорости и скорострельности на 30/45/60 с, кд 60/90/120 с</note>
+      </trans-unit>
+    </body>
+  </file>
+  <file original="lobby" source-language="ru" target-language="en" datatype="plaintext">
+    <header><note>Options du lobby de Research Mode et DarkLegacyAI : &lt;clé d'option&gt;/&lt;champ&gt;</note></header>
+    <body>
+      <trans-unit id="RSR_Economy/label" resname="RSR_Economy/label" xml:space="preserve">
+        <source>RM: экономика</source>
+        <target state="translated">RM: economy</target>
+      </trans-unit>
+      <trans-unit id="RSR_Economy/help" resname="RSR_Economy/help" xml:space="preserve">
+        <source>rp = очки исследований из дохода и убийств. resources = масса + энергия списываются из хранилища по ходу исследования; банк убийств (доля уничтоженной массы) тратится первым и покрывает и энергию. Базовые цены без множителей: Т2 = 10 000 РП (ресурсы: 10 000 массы + 400 000 энергии), Т3 = 30 000 РП (30 000 массы + 1 200 000 энергии), обычный баф = 237-771 РП (675-2200 массы), ветеранство и скидки = 3 625 РП (10 000 массы), юнит = его масса в РП, минимум 100 (ресурсы: энергия = масса x40).</source>
+        <target state="translated">rp = research points from income and kills. resources = mass + energy are drained from storage while the research runs; the kill bank (a share of destroyed mass) is spent first and also covers energy. Base prices without multipliers: T2 = 10,000 RP (resources: 10,000 mass + 400,000 energy), T3 = 30,000 RP (30,000 mass + 1,200,000 energy), regular upgrade = 237-771 RP (675-2200 mass), veterancy and discounts = 3,625 RP (10,000 mass), unit = its mass in RP, min 100 (resources: energy = mass x40).</target>
+      </trans-unit>
+      <trans-unit id="RSR_Economy/value_help" resname="RSR_Economy/value_help" xml:space="preserve">
+        <source>Исследования оплачиваются: %s</source>
+        <target state="translated">Research is paid with: %s</target>
+      </trans-unit>
+      <trans-unit id="RSR_TiersEnabled/label" resname="RSR_TiersEnabled/label" xml:space="preserve">
+        <source>RM: исследование тиров</source>
+        <target state="translated">RM: tier research</target>
+      </trans-unit>
+      <trans-unit id="RSR_TiersEnabled/help" resname="RSR_TiersEnabled/help" xml:space="preserve">
+        <source>enabled = T2/T3 нужно исследовать (инженерные апгрейды БМК заблокированы до открытия тира). disabled = ванильное развитие технологий.</source>
+        <target state="translated">enabled = T2/T3 must be researched (ACU engineering upgrades are locked until the tier is unlocked). disabled = vanilla tech progression.</target>
+      </trans-unit>
+      <trans-unit id="RSR_TiersEnabled/value_help" resname="RSR_TiersEnabled/value_help" xml:space="preserve">
+        <source>Исследование тиров: %s</source>
+        <target state="translated">Tier research: %s</target>
+      </trans-unit>
+      <trans-unit id="RSR_UnitsEnabled/label" resname="RSR_UnitsEnabled/label" xml:space="preserve">
+        <source>RM: исследование юнитов</source>
+        <target state="translated">RM: unit research</target>
+      </trans-unit>
+      <trans-unit id="RSR_UnitsEnabled/help" resname="RSR_UnitsEnabled/help" xml:space="preserve">
+        <source>enabled = юниты из других модов исследуются по одному. disabled = все модовые юниты доступны сразу.</source>
+        <target state="translated">enabled = units from other mods are researched one by one. disabled = all mod units are available at once.</target>
+      </trans-unit>
+      <trans-unit id="RSR_UnitsEnabled/value_help" resname="RSR_UnitsEnabled/value_help" xml:space="preserve">
+        <source>Исследование модовых юнитов: %s</source>
+        <target state="translated">Mod unit research: %s</target>
+      </trans-unit>
+      <trans-unit id="RSR_CostMult/label" resname="RSR_CostMult/label" xml:space="preserve">
+        <source>RM: множитель цен</source>
+        <target state="translated">RM: price multiplier</target>
+      </trans-unit>
+      <trans-unit id="RSR_CostMult/help" resname="RSR_CostMult/help" xml:space="preserve">
+        <source>Умножает цену всех исследований (тиры, юниты, бафы) в выбранной экономике; перемножается с множителями цены тиров, бафов и юнитов. База при x1: Т2 = 10 000 РП (ресурсы: 10 000 массы + 400 000 энергии), Т3 = 30 000 РП (30 000 массы + 1 200 000 энергии), обычный баф = 237-771 РП (675-2200 массы), юнит = его масса в РП, минимум 100 (энергия = масса x40).</source>
+        <target state="translated">Multiplies the price of all research (tiers, units, upgrades) in the chosen economy; multiplies with the tier, upgrade and unit price multipliers. Base at x1: T2 = 10,000 RP (resources: 10,000 mass + 400,000 energy), T3 = 30,000 RP (30,000 mass + 1,200,000 energy), regular upgrade = 237-771 RP (675-2200 mass), unit = its mass in RP, min 100 (energy = mass x40).</target>
+      </trans-unit>
+      <trans-unit id="RSR_CostMult/value_help" resname="RSR_CostMult/value_help" xml:space="preserve">
+        <source>Цены всех исследований умножаются на x%s</source>
+        <target state="translated">All research prices are multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_TierCost/label" resname="RSR_TierCost/label" xml:space="preserve">
+        <source>RM: цена тиров</source>
+        <target state="translated">RM: tier price</target>
+      </trans-unit>
+      <trans-unit id="RSR_TierCost/help" resname="RSR_TierCost/help" xml:space="preserve">
+        <source>Дополнительный множитель цены исследования технологических уровней Т2/Т3 (обе экономики). Перемножается с общим множителем цен. База при x1: Т2 = 10 000 РП (ресурсы: 10 000 массы + 400 000 энергии), Т3 = 30 000 РП (30 000 массы + 1 200 000 энергии). Пример: общий x10 и здесь x10 = Т2 за 1 000 000 РП.</source>
+        <target state="translated">Extra multiplier of the T2/T3 tech tier research price (both economies). Multiplies with the general price multiplier. Base at x1: T2 = 10,000 RP (resources: 10,000 mass + 400,000 energy), T3 = 30,000 RP (30,000 mass + 1,200,000 energy). Example: general x10 and x10 here = T2 for 1,000,000 RP.</target>
+      </trans-unit>
+      <trans-unit id="RSR_TierCost/value_help" resname="RSR_TierCost/value_help" xml:space="preserve">
+        <source>Цена исследования тиров умножается на x%s</source>
+        <target state="translated">Tier research price is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_TierTime/label" resname="RSR_TierTime/label" xml:space="preserve">
+        <source>RM: время тиров</source>
+        <target state="translated">RM: tier time</target>
+      </trans-unit>
+      <trans-unit id="RSR_TierTime/help" resname="RSR_TierTime/help" xml:space="preserve">
+        <source>Множитель времени исследования Т2/Т3 (тиры никогда не ускоряются строймощностью). База при x1: Т2 = 1200 с (20 минут), Т3 = 1800 с (30 минут).</source>
+        <target state="translated">Multiplier of the T2/T3 research time (tiers are never sped up by build power). Base at x1: T2 = 1200 s (20 minutes), T3 = 1800 s (30 minutes).</target>
+      </trans-unit>
+      <trans-unit id="RSR_TierTime/value_help" resname="RSR_TierTime/value_help" xml:space="preserve">
+        <source>Время исследования тиров умножается на x%s</source>
+        <target state="translated">Tier research time is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_BuffCost/label" resname="RSR_BuffCost/label" xml:space="preserve">
+        <source>RM: цена бафов</source>
+        <target state="translated">RM: upgrade price</target>
+      </trans-unit>
+      <trans-unit id="RSR_BuffCost/help" resname="RSR_BuffCost/help" xml:space="preserve">
+        <source>Множитель цены бафов (наземные, авиация, флот, здания, БМК, экономика, спец). Тиры и юниты не затрагиваются. Перемножается с общим множителем цен. База уровня 1 при x1: обычный баф = 237-771 РП (ресурсы: 675-2200 только массы), ветеранство и скидки = 3 625 РП (10 000 массы). Каждый следующий уровень на 10% дороже предыдущего (ветеранство - на 25%, скидки - на 50%).</source>
+        <target state="translated">Upgrade price multiplier (land, air, navy, buildings, ACU, economy, special). Tiers and units are not affected. Multiplies with the general price multiplier. Level 1 base at x1: regular upgrade = 237-771 RP (resources: 675-2200 mass only), veterancy and discounts = 3,625 RP (10,000 mass). Each next level costs 10% more than the previous one (veterancy 25%, discounts 50%).</target>
+      </trans-unit>
+      <trans-unit id="RSR_BuffCost/value_help" resname="RSR_BuffCost/value_help" xml:space="preserve">
+        <source>Цена бафов умножается на x%s</source>
+        <target state="translated">Upgrade price is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_BuffPower/label" resname="RSR_BuffPower/label" xml:space="preserve">
+        <source>RM: сила бафов</source>
+        <target state="translated">RM: upgrade power</target>
+      </trans-unit>
+      <trans-unit id="RSR_BuffPower/help" resname="RSR_BuffPower/help" xml:space="preserve">
+        <source>Множитель силы эффектов бафов (урон, дальность, хп, реген, скорострельность, скорость, БП, щиты, экономика, скидки). База при x1: +10% за уровень (скорость +5%, реген +5%, обзор +8%, радиус щита +5%, скидка цены -5%). Ветеранство не масштабируется - его шаг целый уровень.</source>
+        <target state="translated">Multiplier of upgrade effect power (damage, range, HP, regen, rate of fire, speed, build power, shields, economy, discounts). Base at x1: +10% per level (speed +5%, regen +5%, vision +8%, shield radius +5%, price discount -5%). Veterancy does not scale: its step is a whole level.</target>
+      </trans-unit>
+      <trans-unit id="RSR_BuffPower/value_help" resname="RSR_BuffPower/value_help" xml:space="preserve">
+        <source>Сила эффектов бафов умножается на x%s</source>
+        <target state="translated">Upgrade effect power is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_RpUnitMult/label" resname="RSR_RpUnitMult/label" xml:space="preserve">
+        <source>RM: цена юнитов</source>
+        <target state="translated">RM: unit price</target>
+      </trans-unit>
+      <trans-unit id="RSR_RpUnitMult/help" resname="RSR_RpUnitMult/help" xml:space="preserve">
+        <source>Цена исследования юнита = стоимость его массы x множитель (минимум 100 очков). База при x1: юнит стоит РП, равный его массе (танк 200 массы = 200 РП; ресурсы: только энергия = масса x40, те же 200 массы = 8 000 энергии), время 60 с (ускоряется строймощностью).</source>
+        <target state="translated">Unit research price = its mass cost x multiplier (min 100 points). Base at x1: a unit costs as many RP as its mass (a 200-mass tank = 200 RP; resources: energy only = mass x40, the same 200 mass = 8,000 energy), time 60 s (sped up by build power).</target>
+      </trans-unit>
+      <trans-unit id="RSR_RpUnitMult/value_help" resname="RSR_RpUnitMult/value_help" xml:space="preserve">
+        <source>Исследование юнита стоит x%s от его массы</source>
+        <target state="translated">Unit research costs x%s of its mass</target>
+      </trans-unit>
+      <trans-unit id="RSR_RpIncomePct/label" resname="RSR_RpIncomePct/label" xml:space="preserve">
+        <source>RM: очки из дохода массы</source>
+        <target state="translated">RM: RP from mass income</target>
+      </trans-unit>
+      <trans-unit id="RSR_RpIncomePct/help" resname="RSR_RpIncomePct/help" xml:space="preserve">
+        <source>Процент дохода массы (включая реклейм), конвертируемый в очки исследований каждую секунду. Значения выше 100% дают больше очков, чем доход массы армии.</source>
+        <target state="translated">Percentage of mass income (reclaim included) converted into research points every second. Values above 100% give more points than the army mass income.</target>
+      </trans-unit>
+      <trans-unit id="RSR_RpIncomePct/value_help" resname="RSR_RpIncomePct/value_help" xml:space="preserve">
+        <source>%s процентов дохода массы становится очками исследований</source>
+        <target state="translated">%s percent of mass income becomes research points</target>
+      </trans-unit>
+      <trans-unit id="RSR_RpKillPct/label" resname="RSR_RpKillPct/label" xml:space="preserve">
+        <source>RM: очки за убийства</source>
+        <target state="translated">RM: RP from kills</target>
+      </trans-unit>
+      <trans-unit id="RSR_RpKillPct/help" resname="RSR_RpKillPct/help" xml:space="preserve">
+        <source>Процент стоимости массы юнитов, уничтоженных вашей армией (союзники не считаются), добавляемый к очкам исследований.</source>
+        <target state="translated">Percentage of the mass of units destroyed by your army (allies not counted) added to research points.</target>
+      </trans-unit>
+      <trans-unit id="RSR_RpKillPct/value_help" resname="RSR_RpKillPct/value_help" xml:space="preserve">
+        <source>%s процентов массы уничтоженных юнитов становится очками исследований</source>
+        <target state="translated">%s percent of destroyed unit mass becomes research points</target>
+      </trans-unit>
+      <trans-unit id="RSR_BpCap/label" resname="RSR_BpCap/label" xml:space="preserve">
+        <source>RM: предел ускорения от БП</source>
+        <target state="translated">RM: build power speed-up cap</target>
+      </trans-unit>
+      <trans-unit id="RSR_BpCap/help" resname="RSR_BpCap/help" xml:space="preserve">
+        <source>Максимальное ускорение исследований от суммарной строймощности армии (бафы и юниты; тиры никогда не ускоряются).</source>
+        <target state="translated">Maximum research speed-up from the total army build power (upgrades and units; tiers are never sped up).</target>
+      </trans-unit>
+      <trans-unit id="RSR_BpCap/value_help" resname="RSR_BpCap/value_help" xml:space="preserve">
+        <source>Строймощь ускоряет исследования до x%s</source>
+        <target state="translated">Build power speeds up research up to x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_LandAttack/label" resname="RSR_LandAttack/label" xml:space="preserve">
+        <source>RM: баф «атака наземных юнитов»</source>
+        <target state="translated">RM: upgrade "land attack"</target>
+      </trans-unit>
+      <trans-unit id="RSR_LandAttack/help" resname="RSR_LandAttack/help" xml:space="preserve">
+        <source>Атака наземных войск (урон, дальность, скорость снарядов). disabled = исследование недоступно в этом матче.</source>
+        <target state="translated">Land forces attack (damage, range, projectile speed). disabled = the research is unavailable in this match.</target>
+      </trans-unit>
+      <trans-unit id="RSR_LandDefense/label" resname="RSR_LandDefense/label" xml:space="preserve">
+        <source>RM: баф «защита наземных юнитов»</source>
+        <target state="translated">RM: upgrade "land defense"</target>
+      </trans-unit>
+      <trans-unit id="RSR_LandDefense/help" resname="RSR_LandDefense/help" xml:space="preserve">
+        <source>Защита наземных войск (здоровье и регенерация). disabled = исследование недоступно в этом матче.</source>
+        <target state="translated">Land forces defense (health and regeneration). disabled = the research is unavailable in this match.</target>
+      </trans-unit>
+      <trans-unit id="RSR_LandMobility/label" resname="RSR_LandMobility/label" xml:space="preserve">
+        <source>RM: баф «мобильность наземных юнитов»</source>
+        <target state="translated">RM: upgrade "land mobility"</target>
+      </trans-unit>
+      <trans-unit id="RSR_LandMobility/help" resname="RSR_LandMobility/help" xml:space="preserve">
+        <source>Мобильность наземных войск (скорострельность и скорость). disabled = исследование недоступно в этом матче.</source>
+        <target state="translated">Land forces mobility (rate of fire and speed). disabled = the research is unavailable in this match.</target>
+      </trans-unit>
+      <trans-unit id="RSR_AirAttack/label" resname="RSR_AirAttack/label" xml:space="preserve">
+        <source>RM: баф «атака авиации»</source>
+        <target state="translated">RM: upgrade "air attack"</target>
+      </trans-unit>
+      <trans-unit id="RSR_AirAttack/help" resname="RSR_AirAttack/help" xml:space="preserve">
+        <source>Атака авиации (урон и дальность). disabled = исследование недоступно в этом матче.</source>
+        <target state="translated">Air force attack (damage and range). disabled = the research is unavailable in this match.</target>
+      </trans-unit>
+      <trans-unit id="RSR_AirDefense/label" resname="RSR_AirDefense/label" xml:space="preserve">
+        <source>RM: баф «защита авиации»</source>
+        <target state="translated">RM: upgrade "air defense"</target>
+      </trans-unit>
+      <trans-unit id="RSR_AirDefense/help" resname="RSR_AirDefense/help" xml:space="preserve">
+        <source>Защита авиации (здоровье и регенерация). disabled = исследование недоступно в этом матче.</source>
+        <target state="translated">Air force defense (health and regeneration). disabled = the research is unavailable in this match.</target>
+      </trans-unit>
+      <trans-unit id="RSR_AirMobility/label" resname="RSR_AirMobility/label" xml:space="preserve">
+        <source>RM: баф «мобильность авиации»</source>
+        <target state="translated">RM: upgrade "air mobility"</target>
+      </trans-unit>
+      <trans-unit id="RSR_AirMobility/help" resname="RSR_AirMobility/help" xml:space="preserve">
+        <source>Мобильность авиации (скорострельность и скорость). disabled = исследование недоступно в этом матче.</source>
+        <target state="translated">Air force mobility (rate of fire and speed). disabled = the research is unavailable in this match.</target>
+      </trans-unit>
+      <trans-unit id="RSR_NavyAttack/label" resname="RSR_NavyAttack/label" xml:space="preserve">
+        <source>RM: баф «атака флота»</source>
+        <target state="translated">RM: upgrade "naval attack"</target>
+      </trans-unit>
+      <trans-unit id="RSR_NavyAttack/help" resname="RSR_NavyAttack/help" xml:space="preserve">
+        <source>Атака флота (урон и дальность). disabled = исследование недоступно в этом матче.</source>
+        <target state="translated">Navy attack (damage and range). disabled = the research is unavailable in this match.</target>
+      </trans-unit>
+      <trans-unit id="RSR_NavyDefense/label" resname="RSR_NavyDefense/label" xml:space="preserve">
+        <source>RM: баф «защита флота»</source>
+        <target state="translated">RM: upgrade "naval defense"</target>
+      </trans-unit>
+      <trans-unit id="RSR_NavyDefense/help" resname="RSR_NavyDefense/help" xml:space="preserve">
+        <source>Защита флота (здоровье и регенерация). disabled = исследование недоступно в этом матче.</source>
+        <target state="translated">Navy defense (health and regeneration). disabled = the research is unavailable in this match.</target>
+      </trans-unit>
+      <trans-unit id="RSR_NavyMobility/label" resname="RSR_NavyMobility/label" xml:space="preserve">
+        <source>RM: баф «мобильность флота»</source>
+        <target state="translated">RM: upgrade "naval mobility"</target>
+      </trans-unit>
+      <trans-unit id="RSR_NavyMobility/help" resname="RSR_NavyMobility/help" xml:space="preserve">
+        <source>Мобильность флота (скорострельность и скорость). disabled = исследование недоступно в этом матче.</source>
+        <target state="translated">Navy mobility (rate of fire and speed). disabled = the research is unavailable in this match.</target>
+      </trans-unit>
+      <trans-unit id="RSR_Veterancy/label" resname="RSR_Veterancy/label" xml:space="preserve">
+        <source>RM: баф «ветеранство»</source>
+        <target state="translated">RM: upgrade "veterancy"</target>
+      </trans-unit>
+      <trans-unit id="RSR_Veterancy/help" resname="RSR_Veterancy/help" xml:space="preserve">
+        <source>Покупка уровней ветеранства за все домены (наземные, авиация, флот). disabled = исследование недоступно в этом матче.</source>
+        <target state="translated">Buying veterancy levels for all domains (land, air, navy). disabled = the research is unavailable in this match.</target>
+      </trans-unit>
+      <trans-unit id="RSR_Base/label" resname="RSR_Base/label" xml:space="preserve">
+        <source>RM: бафы «здания и оборона»</source>
+        <target state="translated">RM: upgrades "buildings and defense"</target>
+      </trans-unit>
+      <trans-unit id="RSR_Base/help" resname="RSR_Base/help" xml:space="preserve">
+        <source>Все бафы раздела ЗДАНИЯ (урон, скорострельность, дальность, броня, ветеранство построек). disabled = исследования недоступны в этом матче.</source>
+        <target state="translated">All upgrades of the BUILDINGS section (damage, rate of fire, range, armor, building veterancy). disabled = these researches are unavailable in this match.</target>
+      </trans-unit>
+      <trans-unit id="RSR_ACU/label" resname="RSR_ACU/label" xml:space="preserve">
+        <source>RM: бафы «командир (БМК)»</source>
+        <target state="translated">RM: upgrades "commander (ACU)"</target>
+      </trans-unit>
+      <trans-unit id="RSR_ACU/help" resname="RSR_ACU/help" xml:space="preserve">
+        <source>Все бафы раздела КОМАНДИР (урон, скорострельность, дальность, броня, скорость, мощность строительства, ветеранство). disabled = исследования недоступны в этом матче.</source>
+        <target state="translated">All upgrades of the COMMANDER section (damage, rate of fire, range, armor, speed, build power, veterancy). disabled = these researches are unavailable in this match.</target>
+      </trans-unit>
+      <trans-unit id="RSR_ECON/label" resname="RSR_ECON/label" xml:space="preserve">
+        <source>RM: бафы «экономика»</source>
+        <target state="translated">RM: upgrades "economy"</target>
+      </trans-unit>
+      <trans-unit id="RSR_ECON/help" resname="RSR_ECON/help" xml:space="preserve">
+        <source>Все бафы раздела ЭКО (добыча массы, выработка энергии, добыча мексов, БП всех юнитов). disabled = исследования недоступны в этом матче.</source>
+        <target state="translated">All upgrades of the ECO section (mass extraction, energy generation, extractor yield, build power of all units). disabled = these researches are unavailable in this match.</target>
+      </trans-unit>
+      <trans-unit id="RSR_INTEL/label" resname="RSR_INTEL/label" xml:space="preserve">
+        <source>RM: бафы «разведка и сенсоры»</source>
+        <target state="translated">RM: upgrades "intel and sensors"</target>
+      </trans-unit>
+      <trans-unit id="RSR_INTEL/help" resname="RSR_INTEL/help" xml:space="preserve">
+        <source>Все бафы раздела РАЗВЕДКА (оптика и радары). disabled = исследования недоступны в этом матче.</source>
+        <target state="translated">All upgrades of the INTEL section (optics and radars). disabled = these researches are unavailable in this match.</target>
+      </trans-unit>
+      <trans-unit id="RSR_SPEC/label" resname="RSR_SPEC/label" xml:space="preserve">
+        <source>RM: бафы «специальные»</source>
+        <target state="translated">RM: upgrades "special"</target>
+      </trans-unit>
+      <trans-unit id="RSR_SPEC/help" resname="RSR_SPEC/help" xml:space="preserve">
+        <source>Все бафы раздела СПЕЦ (щиты: прочность/реген/радиус; скидки на цену юнитов и зданий). disabled = исследования недоступны в этом матче.</source>
+        <target state="translated">All upgrades of the SPECIAL section (shields: strength/regen/radius; unit and building price discounts). disabled = these researches are unavailable in this match.</target>
+      </trans-unit>
+      <trans-unit id="RSR_Ability/label" resname="RSR_Ability/label" xml:space="preserve">
+        <source>RM: раздел «способности» (пассивы)</source>
+        <target state="translated">RM: section "abilities" (passive)</target>
+      </trans-unit>
+      <trans-unit id="RSR_Ability/help" resname="RSR_Ability/help" xml:space="preserve">
+        <source>Весь раздел СПОСОБНОСТИ: ауры ветеранам, вампиризм, перерождение, криты и другие пассивы. disabled = раздел выключен в этом матче.</source>
+        <target state="translated">The whole ABILITIES section: veteran auras, vampirism, rebirth, crits and other passives. disabled = the section is turned off in this match.</target>
+      </trans-unit>
+      <trans-unit id="RSR_Support/label" resname="RSR_Support/label" xml:space="preserve">
+        <source>RM: раздел «поддержка командования» (активы)</source>
+        <target state="translated">RM: section "command support" (active)</target>
+      </trans-unit>
+      <trans-unit id="RSR_Support/help" resname="RSR_Support/help" xml:space="preserve">
+        <source>Весь раздел ПОДДЕРЖКА: удары, призыв, разведка и поддержка войск по кулдаунам (применение - только по видимой местности). disabled = раздел выключен в этом матче.</source>
+        <target state="translated">The whole SUPPORT section: strikes, summons, recon and troop support on cooldowns (usable only on visible ground). disabled = the section is turned off in this match.</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_land_dmg/label" resname="RSR_PW_land_dmg/label" xml:space="preserve">
+        <source>RM: сила — Наземные: Атака</source>
+        <target state="translated">RM: power — Land: Attack</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_land_dmg/help" resname="RSR_PW_land_dmg/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: +10% урона, дальности, скорости и времени жизни снарядов за уровень.</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: +10% damage, range, projectile speed and lifetime per level.</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_land_dmg/value_help" resname="RSR_PW_land_dmg/value_help" xml:space="preserve">
+        <source>Сила эффекта «Наземные: Атака» умножается на x%s</source>
+        <target state="translated">Effect power of "Land: Attack" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_land_dmg/label" resname="RSR_PC_land_dmg/label" xml:space="preserve">
+        <source>RM: цена — Наземные: Атака</source>
+        <target state="translated">RM: price — Land: Attack</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_land_dmg/help" resname="RSR_PC_land_dmg/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 631 РП (ресурсы: 1800 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 631 RP (resources: 1800 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_land_dmg/value_help" resname="RSR_PC_land_dmg/value_help" xml:space="preserve">
+        <source>Цена «Наземные: Атака» умножается на x%s</source>
+        <target state="translated">Price of "Land: Attack" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_land_hp/label" resname="RSR_PW_land_hp/label" xml:space="preserve">
+        <source>RM: сила — Наземные: Защита</source>
+        <target state="translated">RM: power — Land: Defense</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_land_hp/help" resname="RSR_PW_land_hp/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: +10% здоровья и фиксированный реген (Т1=2..Т4=30 ХП/с) за уровень.</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: +10% health and a flat regen (T1=2..T4=30 HP/s) per level.</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_land_hp/value_help" resname="RSR_PW_land_hp/value_help" xml:space="preserve">
+        <source>Сила эффекта «Наземные: Защита» умножается на x%s</source>
+        <target state="translated">Effect power of "Land: Defense" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_land_hp/label" resname="RSR_PC_land_hp/label" xml:space="preserve">
+        <source>RM: цена — Наземные: Защита</source>
+        <target state="translated">RM: price — Land: Defense</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_land_hp/help" resname="RSR_PC_land_hp/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 596 РП (ресурсы: 1700 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 596 RP (resources: 1700 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_land_hp/value_help" resname="RSR_PC_land_hp/value_help" xml:space="preserve">
+        <source>Цена «Наземные: Защита» умножается на x%s</source>
+        <target state="translated">Price of "Land: Defense" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_land_rof/label" resname="RSR_PW_land_rof/label" xml:space="preserve">
+        <source>RM: сила — Наземные: Мобильность</source>
+        <target state="translated">RM: power — Land: Mobility</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_land_rof/help" resname="RSR_PW_land_rof/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: +10% скорострельности и +5% скорости за уровень.</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: +10% rate of fire and +5% speed per level.</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_land_rof/value_help" resname="RSR_PW_land_rof/value_help" xml:space="preserve">
+        <source>Сила эффекта «Наземные: Мобильность» умножается на x%s</source>
+        <target state="translated">Effect power of "Land: Mobility" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_land_rof/label" resname="RSR_PC_land_rof/label" xml:space="preserve">
+        <source>RM: цена — Наземные: Мобильность</source>
+        <target state="translated">RM: price — Land: Mobility</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_land_rof/help" resname="RSR_PC_land_rof/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 561 РП (ресурсы: 1600 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 561 RP (resources: 1600 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_land_rof/value_help" resname="RSR_PC_land_rof/value_help" xml:space="preserve">
+        <source>Цена «Наземные: Мобильность» умножается на x%s</source>
+        <target state="translated">Price of "Land: Mobility" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_land_vet/label" resname="RSR_PC_land_vet/label" xml:space="preserve">
+        <source>RM: цена — Наземные: Ветеранство</source>
+        <target state="translated">RM: price — Land: Veterancy</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_land_vet/help" resname="RSR_PC_land_vet/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 3625 РП (ресурсы: 10000 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 3625 RP (resources: 10000 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_land_vet/value_help" resname="RSR_PC_land_vet/value_help" xml:space="preserve">
+        <source>Цена «Наземные: Ветеранство» умножается на x%s</source>
+        <target state="translated">Price of "Land: Veterancy" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_air_dmg/label" resname="RSR_PW_air_dmg/label" xml:space="preserve">
+        <source>RM: сила — Авиация: Атака</source>
+        <target state="translated">RM: power — Air: Attack</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_air_dmg/help" resname="RSR_PW_air_dmg/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: +10% урона и дальности за уровень.</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: +10% damage and range per level.</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_air_dmg/value_help" resname="RSR_PW_air_dmg/value_help" xml:space="preserve">
+        <source>Сила эффекта «Авиация: Атака» умножается на x%s</source>
+        <target state="translated">Effect power of "Air: Attack" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_air_dmg/label" resname="RSR_PC_air_dmg/label" xml:space="preserve">
+        <source>RM: цена — Авиация: Атака</source>
+        <target state="translated">RM: price — Air: Attack</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_air_dmg/help" resname="RSR_PC_air_dmg/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 701 РП (ресурсы: 2000 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 701 RP (resources: 2000 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_air_dmg/value_help" resname="RSR_PC_air_dmg/value_help" xml:space="preserve">
+        <source>Цена «Авиация: Атака» умножается на x%s</source>
+        <target state="translated">Price of "Air: Attack" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_air_hp/label" resname="RSR_PW_air_hp/label" xml:space="preserve">
+        <source>RM: сила — Авиация: Защита</source>
+        <target state="translated">RM: power — Air: Defense</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_air_hp/help" resname="RSR_PW_air_hp/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: +10% здоровья и фиксированный реген (Т1=2..Т4=30 ХП/с) за уровень.</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: +10% health and a flat regen (T1=2..T4=30 HP/s) per level.</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_air_hp/value_help" resname="RSR_PW_air_hp/value_help" xml:space="preserve">
+        <source>Сила эффекта «Авиация: Защита» умножается на x%s</source>
+        <target state="translated">Effect power of "Air: Defense" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_air_hp/label" resname="RSR_PC_air_hp/label" xml:space="preserve">
+        <source>RM: цена — Авиация: Защита</source>
+        <target state="translated">RM: price — Air: Defense</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_air_hp/help" resname="RSR_PC_air_hp/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 631 РП (ресурсы: 1800 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 631 RP (resources: 1800 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_air_hp/value_help" resname="RSR_PC_air_hp/value_help" xml:space="preserve">
+        <source>Цена «Авиация: Защита» умножается на x%s</source>
+        <target state="translated">Price of "Air: Defense" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_air_rof/label" resname="RSR_PW_air_rof/label" xml:space="preserve">
+        <source>RM: сила — Авиация: Мобильность</source>
+        <target state="translated">RM: power — Air: Mobility</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_air_rof/help" resname="RSR_PW_air_rof/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: +10% скорострельности и +5% скорости за уровень.</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: +10% rate of fire and +5% speed per level.</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_air_rof/value_help" resname="RSR_PW_air_rof/value_help" xml:space="preserve">
+        <source>Сила эффекта «Авиация: Мобильность» умножается на x%s</source>
+        <target state="translated">Effect power of "Air: Mobility" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_air_rof/label" resname="RSR_PC_air_rof/label" xml:space="preserve">
+        <source>RM: цена — Авиация: Мобильность</source>
+        <target state="translated">RM: price — Air: Mobility</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_air_rof/help" resname="RSR_PC_air_rof/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 631 РП (ресурсы: 1800 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 631 RP (resources: 1800 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_air_rof/value_help" resname="RSR_PC_air_rof/value_help" xml:space="preserve">
+        <source>Цена «Авиация: Мобильность» умножается на x%s</source>
+        <target state="translated">Price of "Air: Mobility" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_air_vet/label" resname="RSR_PC_air_vet/label" xml:space="preserve">
+        <source>RM: цена — Авиация: Ветеранство</source>
+        <target state="translated">RM: price — Air: Veterancy</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_air_vet/help" resname="RSR_PC_air_vet/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 3625 РП (ресурсы: 10000 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 3625 RP (resources: 10000 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_air_vet/value_help" resname="RSR_PC_air_vet/value_help" xml:space="preserve">
+        <source>Цена «Авиация: Ветеранство» умножается на x%s</source>
+        <target state="translated">Price of "Air: Veterancy" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_navy_dmg/label" resname="RSR_PW_navy_dmg/label" xml:space="preserve">
+        <source>RM: сила — Флот: Атака</source>
+        <target state="translated">RM: power — Navy: Attack</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_navy_dmg/help" resname="RSR_PW_navy_dmg/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: +10% урона и дальности за уровень.</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: +10% damage and range per level.</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_navy_dmg/value_help" resname="RSR_PW_navy_dmg/value_help" xml:space="preserve">
+        <source>Сила эффекта «Флот: Атака» умножается на x%s</source>
+        <target state="translated">Effect power of "Navy: Attack" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_navy_dmg/label" resname="RSR_PC_navy_dmg/label" xml:space="preserve">
+        <source>RM: цена — Флот: Атака</source>
+        <target state="translated">RM: price — Navy: Attack</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_navy_dmg/help" resname="RSR_PC_navy_dmg/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 701 РП (ресурсы: 2000 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 701 RP (resources: 2000 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_navy_dmg/value_help" resname="RSR_PC_navy_dmg/value_help" xml:space="preserve">
+        <source>Цена «Флот: Атака» умножается на x%s</source>
+        <target state="translated">Price of "Navy: Attack" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_navy_hp/label" resname="RSR_PW_navy_hp/label" xml:space="preserve">
+        <source>RM: сила — Флот: Защита</source>
+        <target state="translated">RM: power — Navy: Defense</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_navy_hp/help" resname="RSR_PW_navy_hp/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: +10% здоровья и фиксированный реген (Т1=2..Т4=30 ХП/с) за уровень.</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: +10% health and a flat regen (T1=2..T4=30 HP/s) per level.</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_navy_hp/value_help" resname="RSR_PW_navy_hp/value_help" xml:space="preserve">
+        <source>Сила эффекта «Флот: Защита» умножается на x%s</source>
+        <target state="translated">Effect power of "Navy: Defense" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_navy_hp/label" resname="RSR_PC_navy_hp/label" xml:space="preserve">
+        <source>RM: цена — Флот: Защита</source>
+        <target state="translated">RM: price — Navy: Defense</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_navy_hp/help" resname="RSR_PC_navy_hp/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 631 РП (ресурсы: 1800 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 631 RP (resources: 1800 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_navy_hp/value_help" resname="RSR_PC_navy_hp/value_help" xml:space="preserve">
+        <source>Цена «Флот: Защита» умножается на x%s</source>
+        <target state="translated">Price of "Navy: Defense" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_navy_rof/label" resname="RSR_PW_navy_rof/label" xml:space="preserve">
+        <source>RM: сила — Флот: Мобильность</source>
+        <target state="translated">RM: power — Navy: Mobility</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_navy_rof/help" resname="RSR_PW_navy_rof/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: +10% скорострельности и +5% скорости за уровень.</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: +10% rate of fire and +5% speed per level.</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_navy_rof/value_help" resname="RSR_PW_navy_rof/value_help" xml:space="preserve">
+        <source>Сила эффекта «Флот: Мобильность» умножается на x%s</source>
+        <target state="translated">Effect power of "Navy: Mobility" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_navy_rof/label" resname="RSR_PC_navy_rof/label" xml:space="preserve">
+        <source>RM: цена — Флот: Мобильность</source>
+        <target state="translated">RM: price — Navy: Mobility</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_navy_rof/help" resname="RSR_PC_navy_rof/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 596 РП (ресурсы: 1700 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 596 RP (resources: 1700 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_navy_rof/value_help" resname="RSR_PC_navy_rof/value_help" xml:space="preserve">
+        <source>Цена «Флот: Мобильность» умножается на x%s</source>
+        <target state="translated">Price of "Navy: Mobility" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_navy_vet/label" resname="RSR_PC_navy_vet/label" xml:space="preserve">
+        <source>RM: цена — Флот: Ветеранство</source>
+        <target state="translated">RM: price — Navy: Veterancy</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_navy_vet/help" resname="RSR_PC_navy_vet/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 3625 РП (ресурсы: 10000 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 3625 RP (resources: 10000 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_navy_vet/value_help" resname="RSR_PC_navy_vet/value_help" xml:space="preserve">
+        <source>Цена «Флот: Ветеранство» умножается на x%s</source>
+        <target state="translated">Price of "Navy: Veterancy" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_base_dmg/label" resname="RSR_PW_base_dmg/label" xml:space="preserve">
+        <source>RM: сила — Здания: Урон</source>
+        <target state="translated">RM: power — Buildings: Damage</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_base_dmg/help" resname="RSR_PW_base_dmg/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: +10% урона, скорости и времени жизни снарядов за уровень.</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: +10% damage, projectile speed and lifetime per level.</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_base_dmg/value_help" resname="RSR_PW_base_dmg/value_help" xml:space="preserve">
+        <source>Сила эффекта «Здания: Урон» умножается на x%s</source>
+        <target state="translated">Effect power of "Buildings: Damage" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_base_dmg/label" resname="RSR_PC_base_dmg/label" xml:space="preserve">
+        <source>RM: цена — Здания: Урон</source>
+        <target state="translated">RM: price — Buildings: Damage</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_base_dmg/help" resname="RSR_PC_base_dmg/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 351 РП (ресурсы: 1000 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 351 RP (resources: 1000 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_base_dmg/value_help" resname="RSR_PC_base_dmg/value_help" xml:space="preserve">
+        <source>Цена «Здания: Урон» умножается на x%s</source>
+        <target state="translated">Price of "Buildings: Damage" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_base_rof/label" resname="RSR_PW_base_rof/label" xml:space="preserve">
+        <source>RM: сила — Здания: Скорострельность</source>
+        <target state="translated">RM: power — Buildings: Rate of fire</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_base_rof/help" resname="RSR_PW_base_rof/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: +10% скорострельности за уровень.</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: +10% rate of fire per level.</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_base_rof/value_help" resname="RSR_PW_base_rof/value_help" xml:space="preserve">
+        <source>Сила эффекта «Здания: Скорострельность» умножается на x%s</source>
+        <target state="translated">Effect power of "Buildings: Rate of fire" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_base_rof/label" resname="RSR_PC_base_rof/label" xml:space="preserve">
+        <source>RM: цена — Здания: Скорострельность</source>
+        <target state="translated">RM: price — Buildings: Rate of fire</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_base_rof/help" resname="RSR_PC_base_rof/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 237 РП (ресурсы: 675 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 237 RP (resources: 675 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_base_rof/value_help" resname="RSR_PC_base_rof/value_help" xml:space="preserve">
+        <source>Цена «Здания: Скорострельность» умножается на x%s</source>
+        <target state="translated">Price of "Buildings: Rate of fire" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_base_rng/label" resname="RSR_PW_base_rng/label" xml:space="preserve">
+        <source>RM: сила — Здания: Дальность</source>
+        <target state="translated">RM: power — Buildings: Range</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_base_rng/help" resname="RSR_PW_base_rng/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: +10% дальности за уровень.</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: +10% range per level.</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_base_rng/value_help" resname="RSR_PW_base_rng/value_help" xml:space="preserve">
+        <source>Сила эффекта «Здания: Дальность» умножается на x%s</source>
+        <target state="translated">Effect power of "Buildings: Range" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_base_rng/label" resname="RSR_PC_base_rng/label" xml:space="preserve">
+        <source>RM: цена — Здания: Дальность</source>
+        <target state="translated">RM: price — Buildings: Range</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_base_rng/help" resname="RSR_PC_base_rng/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 351 РП (ресурсы: 1000 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 351 RP (resources: 1000 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_base_rng/value_help" resname="RSR_PC_base_rng/value_help" xml:space="preserve">
+        <source>Цена «Здания: Дальность» умножается на x%s</source>
+        <target state="translated">Price of "Buildings: Range" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_base_hp/label" resname="RSR_PW_base_hp/label" xml:space="preserve">
+        <source>RM: сила — Здания: Броня</source>
+        <target state="translated">RM: power — Buildings: Armor</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_base_hp/help" resname="RSR_PW_base_hp/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: +10% здоровья и фиксированный реген за уровень.</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: +10% health and a flat regen per level.</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_base_hp/value_help" resname="RSR_PW_base_hp/value_help" xml:space="preserve">
+        <source>Сила эффекта «Здания: Броня» умножается на x%s</source>
+        <target state="translated">Effect power of "Buildings: Armor" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_base_hp/label" resname="RSR_PC_base_hp/label" xml:space="preserve">
+        <source>RM: цена — Здания: Броня</source>
+        <target state="translated">RM: price — Buildings: Armor</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_base_hp/help" resname="RSR_PC_base_hp/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 421 РП (ресурсы: 1200 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 421 RP (resources: 1200 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_base_hp/value_help" resname="RSR_PC_base_hp/value_help" xml:space="preserve">
+        <source>Цена «Здания: Броня» умножается на x%s</source>
+        <target state="translated">Price of "Buildings: Armor" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_base_vet/label" resname="RSR_PC_base_vet/label" xml:space="preserve">
+        <source>RM: цена — Здания: Ветеранство</source>
+        <target state="translated">RM: price — Buildings: Veterancy</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_base_vet/help" resname="RSR_PC_base_vet/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 3625 РП (ресурсы: 10000 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 3625 RP (resources: 10000 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_base_vet/value_help" resname="RSR_PC_base_vet/value_help" xml:space="preserve">
+        <source>Цена «Здания: Ветеранство» умножается на x%s</source>
+        <target state="translated">Price of "Buildings: Veterancy" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_acu_dmg/label" resname="RSR_PW_acu_dmg/label" xml:space="preserve">
+        <source>RM: сила — БМК: Урон</source>
+        <target state="translated">RM: power — ACU: Damage</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_acu_dmg/help" resname="RSR_PW_acu_dmg/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: +10% урона БМК за уровень.</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: +10% ACU damage per level.</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_acu_dmg/value_help" resname="RSR_PW_acu_dmg/value_help" xml:space="preserve">
+        <source>Сила эффекта «БМК: Урон» умножается на x%s</source>
+        <target state="translated">Effect power of "ACU: Damage" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_acu_dmg/label" resname="RSR_PC_acu_dmg/label" xml:space="preserve">
+        <source>RM: цена — БМК: Урон</source>
+        <target state="translated">RM: price — ACU: Damage</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_acu_dmg/help" resname="RSR_PC_acu_dmg/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 526 РП (ресурсы: 1500 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 526 RP (resources: 1500 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_acu_dmg/value_help" resname="RSR_PC_acu_dmg/value_help" xml:space="preserve">
+        <source>Цена «БМК: Урон» умножается на x%s</source>
+        <target state="translated">Price of "ACU: Damage" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_acu_rof/label" resname="RSR_PW_acu_rof/label" xml:space="preserve">
+        <source>RM: сила — БМК: Скорострельность</source>
+        <target state="translated">RM: power — ACU: Rate of fire</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_acu_rof/help" resname="RSR_PW_acu_rof/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: +10% скорострельности за уровень.</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: +10% rate of fire per level.</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_acu_rof/value_help" resname="RSR_PW_acu_rof/value_help" xml:space="preserve">
+        <source>Сила эффекта «БМК: Скорострельность» умножается на x%s</source>
+        <target state="translated">Effect power of "ACU: Rate of fire" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_acu_rof/label" resname="RSR_PC_acu_rof/label" xml:space="preserve">
+        <source>RM: цена — БМК: Скорострельность</source>
+        <target state="translated">RM: price — ACU: Rate of fire</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_acu_rof/help" resname="RSR_PC_acu_rof/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 491 РП (ресурсы: 1400 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 491 RP (resources: 1400 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_acu_rof/value_help" resname="RSR_PC_acu_rof/value_help" xml:space="preserve">
+        <source>Цена «БМК: Скорострельность» умножается на x%s</source>
+        <target state="translated">Price of "ACU: Rate of fire" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_acu_rng/label" resname="RSR_PW_acu_rng/label" xml:space="preserve">
+        <source>RM: сила — БМК: Дальность</source>
+        <target state="translated">RM: power — ACU: Range</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_acu_rng/help" resname="RSR_PW_acu_rng/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: +10% дальности за уровень.</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: +10% range per level.</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_acu_rng/value_help" resname="RSR_PW_acu_rng/value_help" xml:space="preserve">
+        <source>Сила эффекта «БМК: Дальность» умножается на x%s</source>
+        <target state="translated">Effect power of "ACU: Range" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_acu_rng/label" resname="RSR_PC_acu_rng/label" xml:space="preserve">
+        <source>RM: цена — БМК: Дальность</source>
+        <target state="translated">RM: price — ACU: Range</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_acu_rng/help" resname="RSR_PC_acu_rng/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 421 РП (ресурсы: 1200 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 421 RP (resources: 1200 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_acu_rng/value_help" resname="RSR_PC_acu_rng/value_help" xml:space="preserve">
+        <source>Цена «БМК: Дальность» умножается на x%s</source>
+        <target state="translated">Price of "ACU: Range" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_acu_hp/label" resname="RSR_PW_acu_hp/label" xml:space="preserve">
+        <source>RM: сила — БМК: Броня</source>
+        <target state="translated">RM: power — ACU: Armor</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_acu_hp/help" resname="RSR_PW_acu_hp/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: +10% здоровья и фиксированный реген 8 ХП/с за уровень.</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: +10% health and a flat regen of 8 HP/s per level.</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_acu_hp/value_help" resname="RSR_PW_acu_hp/value_help" xml:space="preserve">
+        <source>Сила эффекта «БМК: Броня» умножается на x%s</source>
+        <target state="translated">Effect power of "ACU: Armor" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_acu_hp/label" resname="RSR_PC_acu_hp/label" xml:space="preserve">
+        <source>RM: цена — БМК: Броня</source>
+        <target state="translated">RM: price — ACU: Armor</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_acu_hp/help" resname="RSR_PC_acu_hp/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 561 РП (ресурсы: 1600 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 561 RP (resources: 1600 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_acu_hp/value_help" resname="RSR_PC_acu_hp/value_help" xml:space="preserve">
+        <source>Цена «БМК: Броня» умножается на x%s</source>
+        <target state="translated">Price of "ACU: Armor" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_acu_spd/label" resname="RSR_PW_acu_spd/label" xml:space="preserve">
+        <source>RM: сила — БМК: Скорость</source>
+        <target state="translated">RM: power — ACU: Speed</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_acu_spd/help" resname="RSR_PW_acu_spd/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: +5% скорости за уровень.</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: +5% speed per level.</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_acu_spd/value_help" resname="RSR_PW_acu_spd/value_help" xml:space="preserve">
+        <source>Сила эффекта «БМК: Скорость» умножается на x%s</source>
+        <target state="translated">Effect power of "ACU: Speed" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_acu_spd/label" resname="RSR_PC_acu_spd/label" xml:space="preserve">
+        <source>RM: цена — БМК: Скорость</source>
+        <target state="translated">RM: price — ACU: Speed</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_acu_spd/help" resname="RSR_PC_acu_spd/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 316 РП (ресурсы: 900 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 316 RP (resources: 900 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_acu_spd/value_help" resname="RSR_PC_acu_spd/value_help" xml:space="preserve">
+        <source>Цена «БМК: Скорость» умножается на x%s</source>
+        <target state="translated">Price of "ACU: Speed" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_acu_bp/label" resname="RSR_PW_acu_bp/label" xml:space="preserve">
+        <source>RM: сила — БМК: Мощность стр-ва</source>
+        <target state="translated">RM: power — ACU: Build power</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_acu_bp/help" resname="RSR_PW_acu_bp/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: +10% мощности строительства за уровень.</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: +10% build power per level.</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_acu_bp/value_help" resname="RSR_PW_acu_bp/value_help" xml:space="preserve">
+        <source>Сила эффекта «БМК: Мощность стр-ва» умножается на x%s</source>
+        <target state="translated">Effect power of "ACU: Build power" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_acu_bp/label" resname="RSR_PC_acu_bp/label" xml:space="preserve">
+        <source>RM: цена — БМК: Мощность стр-ва</source>
+        <target state="translated">RM: price — ACU: Build power</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_acu_bp/help" resname="RSR_PC_acu_bp/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 456 РП (ресурсы: 1300 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 456 RP (resources: 1300 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_acu_bp/value_help" resname="RSR_PC_acu_bp/value_help" xml:space="preserve">
+        <source>Цена «БМК: Мощность стр-ва» умножается на x%s</source>
+        <target state="translated">Price of "ACU: Build power" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_acu_vet/label" resname="RSR_PC_acu_vet/label" xml:space="preserve">
+        <source>RM: цена — БМК: Ветеранство</source>
+        <target state="translated">RM: price — ACU: Veterancy</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_acu_vet/help" resname="RSR_PC_acu_vet/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 3625 РП (ресурсы: 10000 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 3625 RP (resources: 10000 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_acu_vet/value_help" resname="RSR_PC_acu_vet/value_help" xml:space="preserve">
+        <source>Цена «БМК: Ветеранство» умножается на x%s</source>
+        <target state="translated">Price of "ACU: Veterancy" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_econ_mass/label" resname="RSR_PW_econ_mass/label" xml:space="preserve">
+        <source>RM: сила — Экономика: Добыча массы</source>
+        <target state="translated">RM: power — Economy: Mass extraction</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_econ_mass/help" resname="RSR_PW_econ_mass/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: +20% добычи массы за уровень (процентная).</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: +20% mass extraction per level (percentage).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_econ_mass/value_help" resname="RSR_PW_econ_mass/value_help" xml:space="preserve">
+        <source>Сила эффекта «Экономика: Добыча массы» умножается на x%s</source>
+        <target state="translated">Effect power of "Economy: Mass extraction" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_econ_mass/label" resname="RSR_PC_econ_mass/label" xml:space="preserve">
+        <source>RM: цена — Экономика: Добыча массы</source>
+        <target state="translated">RM: price — Economy: Mass extraction</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_econ_mass/help" resname="RSR_PC_econ_mass/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 1402 РП (ресурсы: 4000 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 1402 RP (resources: 4000 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_econ_mass/value_help" resname="RSR_PC_econ_mass/value_help" xml:space="preserve">
+        <source>Цена «Экономика: Добыча массы» умножается на x%s</source>
+        <target state="translated">Price of "Economy: Mass extraction" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_econ_energy/label" resname="RSR_PW_econ_energy/label" xml:space="preserve">
+        <source>RM: сила — Экономика: Выработка энергии</source>
+        <target state="translated">RM: power — Economy: Energy generation</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_econ_energy/help" resname="RSR_PW_econ_energy/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: +10% выработки энергии за уровень.</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: +10% energy generation per level.</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_econ_energy/value_help" resname="RSR_PW_econ_energy/value_help" xml:space="preserve">
+        <source>Сила эффекта «Экономика: Выработка энергии» умножается на x%s</source>
+        <target state="translated">Effect power of "Economy: Energy generation" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_econ_energy/label" resname="RSR_PC_econ_energy/label" xml:space="preserve">
+        <source>RM: цена — Экономика: Выработка энергии</source>
+        <target state="translated">RM: price — Economy: Energy generation</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_econ_energy/help" resname="RSR_PC_econ_energy/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 526 РП (ресурсы: 1500 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 526 RP (resources: 1500 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_econ_energy/value_help" resname="RSR_PC_econ_energy/value_help" xml:space="preserve">
+        <source>Цена «Экономика: Выработка энергии» умножается на x%s</source>
+        <target state="translated">Price of "Economy: Energy generation" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_econ_massrate/label" resname="RSR_PW_econ_massrate/label" xml:space="preserve">
+        <source>RM: сила — Экономика: Мексы (фикс)</source>
+        <target state="translated">RM: power — Economy: Extractors (flat)</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_econ_massrate/help" resname="RSR_PW_econ_massrate/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: +0.25 массы/с каждому своему мексу за уровень.</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: +0.25 mass/s to each of your extractors per level.</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_econ_massrate/value_help" resname="RSR_PW_econ_massrate/value_help" xml:space="preserve">
+        <source>Сила эффекта «Экономика: Мексы (фикс)» умножается на x%s</source>
+        <target state="translated">Effect power of "Economy: Extractors (flat)" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_econ_massrate/label" resname="RSR_PC_econ_massrate/label" xml:space="preserve">
+        <source>RM: цена — Экономика: Мексы (фикс)</source>
+        <target state="translated">RM: price — Economy: Extractors (flat)</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_econ_massrate/help" resname="RSR_PC_econ_massrate/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 150 РП (ресурсы: 300 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 150 RP (resources: 300 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_econ_massrate/value_help" resname="RSR_PC_econ_massrate/value_help" xml:space="preserve">
+        <source>Цена «Экономика: Мексы (фикс)» умножается на x%s</source>
+        <target state="translated">Price of "Economy: Extractors (flat)" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_econ_bp/label" resname="RSR_PW_econ_bp/label" xml:space="preserve">
+        <source>RM: сила — Экономика: БП всех юнитов</source>
+        <target state="translated">RM: power — Economy: Build power (all units)</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_econ_bp/help" resname="RSR_PW_econ_bp/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: +10% строймощности всех юнитов за уровень.</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: +10% build power of all units per level.</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_econ_bp/value_help" resname="RSR_PW_econ_bp/value_help" xml:space="preserve">
+        <source>Сила эффекта «Экономика: БП всех юнитов» умножается на x%s</source>
+        <target state="translated">Effect power of "Economy: Build power (all units)" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_econ_bp/label" resname="RSR_PC_econ_bp/label" xml:space="preserve">
+        <source>RM: цена — Экономика: БП всех юнитов</source>
+        <target state="translated">RM: price — Economy: Build power (all units)</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_econ_bp/help" resname="RSR_PC_econ_bp/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 631 РП (ресурсы: 1800 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 631 RP (resources: 1800 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_econ_bp/value_help" resname="RSR_PC_econ_bp/value_help" xml:space="preserve">
+        <source>Цена «Экономика: БП всех юнитов» умножается на x%s</source>
+        <target state="translated">Price of "Economy: Build power (all units)" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_intel_optics/label" resname="RSR_PW_intel_optics/label" xml:space="preserve">
+        <source>RM: сила — Разведка: Оптика</source>
+        <target state="translated">RM: power — Intel: Optics</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_intel_optics/help" resname="RSR_PW_intel_optics/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: +8% радиуса обзора за уровень.</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: +8% vision radius per level.</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_intel_optics/value_help" resname="RSR_PW_intel_optics/value_help" xml:space="preserve">
+        <source>Сила эффекта «Разведка: Оптика» умножается на x%s</source>
+        <target state="translated">Effect power of "Intel: Optics" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_intel_optics/label" resname="RSR_PC_intel_optics/label" xml:space="preserve">
+        <source>RM: цена — Разведка: Оптика</source>
+        <target state="translated">RM: price — Intel: Optics</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_intel_optics/help" resname="RSR_PC_intel_optics/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 561 РП (ресурсы: 1600 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 561 RP (resources: 1600 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_intel_optics/value_help" resname="RSR_PC_intel_optics/value_help" xml:space="preserve">
+        <source>Цена «Разведка: Оптика» умножается на x%s</source>
+        <target state="translated">Price of "Intel: Optics" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_intel_radar/label" resname="RSR_PW_intel_radar/label" xml:space="preserve">
+        <source>RM: сила — Разведка: Радарная сеть</source>
+        <target state="translated">RM: power — Intel: Radar network</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_intel_radar/help" resname="RSR_PW_intel_radar/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: +10% радиуса радаров за уровень.</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: +10% radar radius per level.</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_intel_radar/value_help" resname="RSR_PW_intel_radar/value_help" xml:space="preserve">
+        <source>Сила эффекта «Разведка: Радарная сеть» умножается на x%s</source>
+        <target state="translated">Effect power of "Intel: Radar network" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_intel_radar/label" resname="RSR_PC_intel_radar/label" xml:space="preserve">
+        <source>RM: цена — Разведка: Радарная сеть</source>
+        <target state="translated">RM: price — Intel: Radar network</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_intel_radar/help" resname="RSR_PC_intel_radar/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 631 РП (ресурсы: 1800 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 631 RP (resources: 1800 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_intel_radar/value_help" resname="RSR_PC_intel_radar/value_help" xml:space="preserve">
+        <source>Цена «Разведка: Радарная сеть» умножается на x%s</source>
+        <target state="translated">Price of "Intel: Radar network" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_spec_shield/label" resname="RSR_PW_spec_shield/label" xml:space="preserve">
+        <source>RM: сила — Спец: Мощь щитов</source>
+        <target state="translated">RM: power — Special: Shield strength</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_spec_shield/help" resname="RSR_PW_spec_shield/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: +10% прочности щитов за уровень.</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: +10% shield strength per level.</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_spec_shield/value_help" resname="RSR_PW_spec_shield/value_help" xml:space="preserve">
+        <source>Сила эффекта «Спец: Мощь щитов» умножается на x%s</source>
+        <target state="translated">Effect power of "Special: Shield strength" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_spec_shield/label" resname="RSR_PC_spec_shield/label" xml:space="preserve">
+        <source>RM: цена — Спец: Мощь щитов</source>
+        <target state="translated">RM: price — Special: Shield strength</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_spec_shield/help" resname="RSR_PC_spec_shield/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 631 РП (ресурсы: 1800 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 631 RP (resources: 1800 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_spec_shield/value_help" resname="RSR_PC_spec_shield/value_help" xml:space="preserve">
+        <source>Цена «Спец: Мощь щитов» умножается на x%s</source>
+        <target state="translated">Price of "Special: Shield strength" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_spec_shield_regen/label" resname="RSR_PW_spec_shield_regen/label" xml:space="preserve">
+        <source>RM: сила — Спец: Реген щитов</source>
+        <target state="translated">RM: power — Special: Shield regen</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_spec_shield_regen/help" resname="RSR_PW_spec_shield_regen/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: +10% регенерации щитов за уровень.</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: +10% shield regeneration per level.</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_spec_shield_regen/value_help" resname="RSR_PW_spec_shield_regen/value_help" xml:space="preserve">
+        <source>Сила эффекта «Спец: Реген щитов» умножается на x%s</source>
+        <target state="translated">Effect power of "Special: Shield regen" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_spec_shield_regen/label" resname="RSR_PC_spec_shield_regen/label" xml:space="preserve">
+        <source>RM: цена — Спец: Реген щитов</source>
+        <target state="translated">RM: price — Special: Shield regen</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_spec_shield_regen/help" resname="RSR_PC_spec_shield_regen/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 526 РП (ресурсы: 1500 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 526 RP (resources: 1500 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_spec_shield_regen/value_help" resname="RSR_PC_spec_shield_regen/value_help" xml:space="preserve">
+        <source>Цена «Спец: Реген щитов» умножается на x%s</source>
+        <target state="translated">Price of "Special: Shield regen" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_spec_shield_size/label" resname="RSR_PW_spec_shield_size/label" xml:space="preserve">
+        <source>RM: сила — Спец: Радиус щитов</source>
+        <target state="translated">RM: power — Special: Shield radius</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_spec_shield_size/help" resname="RSR_PW_spec_shield_size/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: +5% радиуса щитов за уровень (макс 20 уровней).</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: +5% shield radius per level (max 20 levels).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_spec_shield_size/value_help" resname="RSR_PW_spec_shield_size/value_help" xml:space="preserve">
+        <source>Сила эффекта «Спец: Радиус щитов» умножается на x%s</source>
+        <target state="translated">Effect power of "Special: Shield radius" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_spec_shield_size/label" resname="RSR_PC_spec_shield_size/label" xml:space="preserve">
+        <source>RM: цена — Спец: Радиус щитов</source>
+        <target state="translated">RM: price — Special: Shield radius</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_spec_shield_size/help" resname="RSR_PC_spec_shield_size/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 771 РП (ресурсы: 2200 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 771 RP (resources: 2200 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_spec_shield_size/value_help" resname="RSR_PC_spec_shield_size/value_help" xml:space="preserve">
+        <source>Цена «Спец: Радиус щитов» умножается на x%s</source>
+        <target state="translated">Price of "Special: Shield radius" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_spec_unit_cost/label" resname="RSR_PW_spec_unit_cost/label" xml:space="preserve">
+        <source>RM: сила — Спец: Скидка на юнитов</source>
+        <target state="translated">RM: power — Special: Unit discount</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_spec_unit_cost/help" resname="RSR_PW_spec_unit_cost/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: -5% цены юнитов за уровень (макс 20 уровней).</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: -5% unit cost per level (max 20 levels).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_spec_unit_cost/value_help" resname="RSR_PW_spec_unit_cost/value_help" xml:space="preserve">
+        <source>Сила эффекта «Спец: Скидка на юнитов» умножается на x%s</source>
+        <target state="translated">Effect power of "Special: Unit discount" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_spec_unit_cost/label" resname="RSR_PC_spec_unit_cost/label" xml:space="preserve">
+        <source>RM: цена — Спец: Скидка на юнитов</source>
+        <target state="translated">RM: price — Special: Unit discount</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_spec_unit_cost/help" resname="RSR_PC_spec_unit_cost/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 3625 РП (ресурсы: 10000 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 3625 RP (resources: 10000 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_spec_unit_cost/value_help" resname="RSR_PC_spec_unit_cost/value_help" xml:space="preserve">
+        <source>Цена «Спец: Скидка на юнитов» умножается на x%s</source>
+        <target state="translated">Price of "Special: Unit discount" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_spec_base_cost/label" resname="RSR_PW_spec_base_cost/label" xml:space="preserve">
+        <source>RM: сила — Спец: Скидка на здания</source>
+        <target state="translated">RM: power — Special: Building discount</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_spec_base_cost/help" resname="RSR_PW_spec_base_cost/help" xml:space="preserve">
+        <source>Персональный множитель силы ТОЛЬКО этого бафа (итог = глобальная «сила бафов» × это значение). База при x1: -5% цены зданий за уровень (макс 20 уровней).</source>
+        <target state="translated">Personal power multiplier of THIS upgrade only (total = global "upgrade power" × this value). Base at x1: -5% building cost per level (max 20 levels).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PW_spec_base_cost/value_help" resname="RSR_PW_spec_base_cost/value_help" xml:space="preserve">
+        <source>Сила эффекта «Спец: Скидка на здания» умножается на x%s</source>
+        <target state="translated">Effect power of "Special: Building discount" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_spec_base_cost/label" resname="RSR_PC_spec_base_cost/label" xml:space="preserve">
+        <source>RM: цена — Спец: Скидка на здания</source>
+        <target state="translated">RM: price — Special: Building discount</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_spec_base_cost/help" resname="RSR_PC_spec_base_cost/help" xml:space="preserve">
+        <source>Персональный множитель цены уровней ТОЛЬКО этого бафа (перемножается с общими множителями цен). База уровня 1 при x1: 3625 РП (ресурсы: 10000 только массы).</source>
+        <target state="translated">Personal level price multiplier of THIS upgrade only (multiplies with the general price multipliers). Level 1 base at x1: 3625 RP (resources: 10000 mass only).</target>
+      </trans-unit>
+      <trans-unit id="RSR_PC_spec_base_cost/value_help" resname="RSR_PC_spec_base_cost/value_help" xml:space="preserve">
+        <source>Цена «Спец: Скидка на здания» умножается на x%s</source>
+        <target state="translated">Price of "Special: Building discount" is multiplied by x%s</target>
+      </trans-unit>
+      <trans-unit id="DLAIMiniExps/label" resname="DLAIMiniExps/label" xml:space="preserve">
+        <source>DLAI: мини-экспы ИИ</source>
+        <target state="translated">DLAI: AI mini-exps</target>
+      </trans-unit>
+      <trans-unit id="DLAIMiniExps/help" resname="DLAIMiniExps/help" xml:space="preserve">
+        <source>Строительство мини-экспериментальных юнитов (мини-экспы Total Mayhem, Wyvern, 4D, FBP и др., строят инженеры). off = ИИ их вообще не строит. умеренно = обычный темп для всех ИИ (старт через 45 секунд, проверка раз в 15 секунд, лимит параллельных строек по доходу команды 8/15/30/60 массы). авто (по умолчанию) = темп по характеру ИИ: обычно агрессивный (старт через 20 секунд, вдвое мягче экономические требования, +1 параллельная стройка), easy — умеренный. Мини-экспы по-прежнему открываются исследованием (мод Research Mode). Поздняя игра (эра Т3): приоритет у Т3+ тиров мини-экспов, лимиты параллельных строек расширены, планка массы мини-экспа поднята; проигрывающий мини-эксп отводится, а обычные танки прикрывают отход.</source>
+        <target state="translated">Building of mini-experimental units (Total Mayhem, Wyvern, 4D, FBP mini-exps and others, built by engineers). off = the AI never builds them. moderate = normal pace for every AI (starts after 45 seconds, checks every 15 seconds, parallel builds limited by team income 8/15/30/60 mass). auto (default) = pace by AI personality: usually aggressive (starts after 20 seconds, economic requirements twice as soft, +1 parallel build), moderate for easy. Mini-exps are still unlocked by research (Research Mode). Late game (T3 era): T3+ mini-exps get priority, parallel build limits are widened, the mini-exp mass threshold is raised; a losing mini-exp retreats while regular tanks cover it.</target>
+      </trans-unit>
+      <trans-unit id="DLAIMiniExps/value_help" resname="DLAIMiniExps/value_help" xml:space="preserve">
+        <source>Строительство мини-экспов ИИ (DarkLegacyAI): %s</source>
+        <target state="translated">AI mini-exp building (DarkLegacyAI): %s</target>
+      </trans-unit>
+    </body>
+  </file>
+  <file original="moddesc" source-language="ru" target-language="en" datatype="plaintext">
+    <header><note>Descriptions du gestionnaire de mods : nom du mod -&gt; description</note></header>
+    <body>
+      <trans-unit id="Adaptive Shields" resname="Adaptive Shields" xml:space="preserve">
+        <source>"Адаптивные щиты для FAF: отсутствие пассивного расхода энергии, пока купол поднят. Энергия расходуется только на регенерацию
+ — чем сильнее повреждение купола, тем быстрее он восстанавливается, и чем быстрее регенерация, тем выше затраты энергии.
+ Обрушившийся купол восстанавливается с частью своего запаса здоровья и снова поднимается, чтобы получить энергию.
+ Аккумуляторы энергии, подключённые к щиту (adjacency), усиливают его: +HP купола, +скорость регена, +радиус купола (механика M&amp;B).
+ Суть мода:
+#**   - включённый щит НЕ тратит энергию, пока купол цел;
+#**   - при повреждении купола щит начинает потреблять энергию -- только на реген;
+#**   - чем сильнее повреждён купол (больше "дыра" до максимума), тем быстрее реген;
+#**   - чем быстрее реген, тем выше расход энергии (1 восстановленный HP = N энергии);
+#**   - при нехватке энергии щит НЕ падает -- он просто перестаёт восстанавливаться;
+#**   - аккумуляторы рядом со щитом баффают HP/реген/радиус купола, живые значения видны в худе;
+#**   - T2-аккумулятор бафает в 2 раза сильнее T1, T3 -- в 2 раза сильнее T2 (в 4 раза сильнее T1).
+#**   - ЯДЕРНЫЕ РАКЕТЫ (v10) детонируют О КУПОЛ ЩИТА: купол поглощает урон боеголовки до своего HP,
+#**     остаток урона получают юниты под куполом; пережившая купол боеголовка никого под ним не задевает.
+Работает вообще на все щиты в игре
+
+Подробности и историю версий читай в README.txt / See README.txt for details and version history."
+</source>
+        <target state="translated">Adaptive shields for FAF: no passive energy drain while the dome is up. Energy is spent only on regeneration: the more damaged the dome, the faster it regenerates, and the faster the regen, the higher the energy cost (1 restored HP = N energy). Out of energy, the shield does not drop, it just stops regenerating.
+Energy storages placed next to the shield (adjacency) boost it: dome HP, regen speed and radius (M&amp;B mechanic). A T2 storage gives 2x a T1, a T3 2x a T2.
+Nukes (v10) detonate on the dome: it absorbs damage up to its HP, the rest hits the units below.
+Works on every shield in the game.
+See README.txt for details and version history.</target>
+      </trans-unit>
+      <trans-unit id="AreaMexBuild" resname="AreaMexBuild" xml:space="preserve">
+        <source>Выдели инженеров и обведи область с Ctrl — на каждой свободной точке массы встанет мекс того же тира, что и инженер (T1/T2/T3), на каждой гидрокарбонной точке — гидрокарбонка, а свои достроенные постройки обстроятся хранилищами: мексы — 4 хранилища массы, гидрокарбонки — 12 аккумуляторов, заводы — 16 хранилищ массы, щиты T1 — по 1 аккумулятору на грань, T2+ и генераторы T2 — по 3, генераторы T3 — плотным кольцом. Только свои постройки, не союзные и не чужие. Всё делится поровну между инженерами; подход к каждой стройке — на максимальной дальности стройки, не заходя на пятно. Shift = добавить в очередь. Sim-мод: нужен у всех в лобби, игра не идёт в рейтинг.</source>
+        <target state="translated">Select engineers and draw an area with Ctrl: every free mass point gets an extractor of the engineer's tier (T1/T2/T3), every hydrocarbon point a hydrocarbon plant, and your finished buildings get surrounded by storages: extractors 4 mass storages, hydrocarbon plants 12 energy storages, factories 16 mass storages, T1 shields 1 storage per side, T2+ and T2 generators 3, T3 generators a tight ring. Your own buildings only. Work is split evenly between engineers, who build from max range. Shift = queue. Sim mod: everyone needs it in the lobby, the game is unranked.</target>
+      </trans-unit>
+      <trans-unit id="DarkLegacy" resname="DarkLegacy" xml:space="preserve">
+        <source>Связующий мод сборки, состоящей из следующих модов: 
+1. Adaptive Shields;
+2. AreaAttack;
+3. AreaMexBuild;
+4. AreaReclaim;
+5. DarkLegacyAI;
+6. DarkLegacy Units;
+7. InfiniteMassExtractors;
+8. LegacyACU;
+9. RandomQuests;
+10. researchmode;
+11. SmartFormations;
+12. Strategic Escalation FAF;
+13. VeterancyUnlimited.
+14. DarkLegacy.
+Мод меняет/добавляет: автоконтроль потребления ресурсов; апгрейды у всех заводов на БП, оборону, ауру и щит; новые коннекты (стены — ХП, энергохранилище — урон обороне, масс-хранилище — БП заводам);
+ дальность строительства БМК и инженеров 15 клеток; единый порядок загрузки всех модов сборки (файл приоритетов) - во избежание рассинхронизации
+Подробности и история версий — в README.txt / See README.txt for the full pack list and version history.
+Discord-сервер сборки (общение, баг-репорты, предложения): https://discord.gg/avfrEMbas</source>
+        <target state="translated">Glue mod of the DarkLegacy collection: Adaptive Shields, AreaAttack, AreaMexBuild, AreaReclaim, DarkLegacyAI, DarkLegacy Units, InfiniteMassExtractors, LegacyACU, RandomQuests, Research Mode, SmartFormations, Strategic Escalation FAF, VeterancyUnlimited.
+It adds: automatic resource consumption control; build power, defense, aura and shield upgrades for all factories; new adjacency bonuses (walls: HP, energy storage: defense damage, mass storage: factory build power); 15-cell build range for the ACU and engineers; a single load order for all mods of the collection to avoid desyncs.
+See README.txt for the full pack list and version history.
+Collection Discord server: https://discord.gg/avfrEMbas</target>
+      </trans-unit>
+      <trans-unit id="DarkLegacy Units" resname="DarkLegacy Units" xml:space="preserve">
+        <source>Юнит-пак сборки DarkLegacy. Форк нескольких модов в один, в состав которого входят:
+BlackOps FAF Unleashed (Uveso et al.)
+Total Mayhem
+BrewLAN + BrewLAN unit packs (Balthazar)
+PJ Infrastructure Pack
+Ultra Shields
+Commander Survival Kit (CDRMV)
+Wyvern Battle Pack
+4th Dimension
+Future Battlefield Pack
+XtremWars
+BlackOps EXUnits / BlackOps AR / Alien Nations (Battlefield Survival package)
+BrewLAN 2026 Recycler
+Jay Infrastructure Pack (Jay, PJ, Uveso, Packer, PatientBeard)
+Quantum Resource Generators (Uveso)
+Infinite Mass Extractors (т4-т9 экстракторы массы, код мода влит дословно)
+Global War (476 уникальных юнитов: скрипты/эффекты/анимации/снаряды/текстуры; экспы - миниэкспы по тирам T1/T2/T3, QAI-фракция присоединена к Цибрану)
+Reclaim Turret Aggressive (Packer / PatientBeard)
+Firey Explosions mod FAF (ZBC, Luxor)
+Extreme T1 Shields Remastered (G4ever, Last_Commander, REPELLERCOM)
+Не включать вместе с модами-источниками - форк заменяет их; 
+Compilation for a private group of friends; all credit to the original authors listed in copyright; will be taken down on request.</source>
+        <target state="translated">Unit pack of the DarkLegacy collection, merging several mods: BlackOps FAF Unleashed, Total Mayhem, BrewLAN and its unit packs, PJ Infrastructure Pack, Ultra Shields, Commander Survival Kit, Wyvern Battle Pack, 4th Dimension, Future Battlefield Pack, XtremWars, BlackOps EXUnits / AR / Alien Nations, BrewLAN 2026 Recycler, Jay Infrastructure Pack, Quantum Resource Generators, Infinite Mass Extractors (T4-T9 extractors), Global War (476 units; experimentals turned into T1/T2/T3 mini-exps, QAI faction merged into Cybran), Reclaim Turret Aggressive, Firey Explosions, Extreme T1 Shields Remastered.
+Do not enable together with the source mods: this pack replaces them.
+Compilation for a private group of friends; all credit to the original authors listed in copyright; will be taken down on request.</target>
+      </trans-unit>
+      <trans-unit id="DarkLegacyGlobalWar" resname="DarkLegacyGlobalWar" xml:space="preserve">
+        <source>порт GlobalWar для FAF, добавляет множество юнитов и новых механик (массовые телепорты, черные дыры и т.д.)
+Discord-сервер сборки (общение, баг-репорты, предложения): https://discord.gg/avfrEMbas</source>
+        <target state="translated">GlobalWar port for FAF: adds many units and new mechanics (mass teleports, black holes, etc.).
+Collection Discord server: https://discord.gg/avfrEMbas</target>
+      </trans-unit>
+      <trans-unit id="LegacyACU" resname="LegacyACU" xml:space="preserve">
+        <source>Собственное дерево апгрейдов БМК для всех четырёх фракций. Апгрейды можно прокачать все, каждый новый апгрейд в одном слоте не заменяет предыдущий, как в ваниле. Мод создан на основе GlobalCommanders, переписан под FAF.</source>
+        <target state="translated">Custom ACU upgrade tree for all four factions. Every upgrade can be taken; a new upgrade in a slot does not replace the previous one, unlike vanilla. Based on GlobalCommanders, rewritten for FAF.</target>
+      </trans-unit>
+      <trans-unit id="LegacyACU Icons" resname="LegacyACU Icons" xml:space="preserve">
+        <source>Иконки апгрейдов БМК для LegacyACU (отдельный UI-мод: штатный поиск текстур UIFile видит только UI-моды, сим-моду LegacyACU его папка недоступна - урок 24-25.10). Включать вместе с LegacyACU. Мод сделан с помощью ИИ.
+Icon pack for the LegacyACU ACU enhancement tree. UI-only companion mod: the stock UIFile texture fallback only scans ui-only mods, so the sim mod's folder is invisible to it. Enable together with LegacyACU.</source>
+        <target state="translated">Icon pack for the LegacyACU ACU enhancement tree. UI-only companion mod: the stock UIFile texture fallback only scans ui-only mods, so the sim mod's folder is invisible to it. Enable together with LegacyACU.</target>
+      </trans-unit>
+      <trans-unit id="Research Mode" resname="Research Mode" xml:space="preserve">
+        <source>Research Mode - панель исследований в стиле Supreme Commander 2 для классического FAF
+(не отдельное здание, как в Brewlan): тиры, усиления армии и юниты из других модов
+сначала изучаются, потом строятся.
+Подробности и историю версий читай в README.txt / See README.txt for details and version history.</source>
+        <target state="translated">Research Mode - a Supreme Commander 2 style research panel for classic FAF (not a separate building as in BrewLAN): tiers, army upgrades and units from other mods are researched first, then built.
+See README.txt for details and version history.</target>
+      </trans-unit>
+      <trans-unit id="Smart Formations" resname="Smart Formations" xml:space="preserve">
+        <source>7 new class-aware formations: compact and wide circle, ring, compact and wide triangle, thin and thick rank line. Tanks lead, artillery and snipers trail, mobile AA and shields are spread evenly across the whole formation, support stays protected in the middle. Select units, drag a move (or attack-move) order and scroll the mouse wheel to cycle formations. / 7 умных формаций: круг (компактный/расширенный), кольцо, треугольник (компактный/расширенный), тонкая и толстая шеренга. Подробности и историю версий читай в README.txt / See README.txt for details and version history.</source>
+        <target state="translated">7 new class-aware formations: compact and wide circle, ring, compact and wide triangle, thin and thick rank line. Tanks lead, artillery and snipers trail, mobile AA and shields are spread evenly across the whole formation, support stays protected in the middle. Select units, drag a move (or attack-move) order and scroll the mouse wheel to cycle formations. See README.txt for details.</target>
+      </trans-unit>
+      <trans-unit id="Strategic Escalation FAF" resname="Strategic Escalation FAF" xml:space="preserve">
+        <source>Мод добавляет в Supreme Commander полноценную ядерную составляющую, серьёзно расширяя стратегические возможности и усиливая важность планирования на поздней стадии игры.
+Стратегическое ядерное оружие и ПРО:
+Добавлены пусковые установки ядерного оружия на уровнях T1, T2 и T4 — для всех фракций.
+Для противодействия угрозе добавлены система стратегической противоракетной обороны (ПРО) на уровнях T1 и T2.
+У каждой фракции — уникальный визуальный стиль ядерного взрыва, подчёркивающий её принадлежность и эстетику.
+Эффективность перехвата ракет системой ПРО определяется двумя параметрами: уроном установки ПРО и прочностью самой ракеты.
+Сколько нужно ракет для сбития:
+Т1 ПРО Т1\1, т2\2, т3\4, т4\8
+Т2 ПРО т1\1, т2\1, т3\2, т4\4
+Т3 ПРО т1\1, т2\1, т3\1, т4\2
+Ядерные ракеты взрываются о купол щита: купол поглощает взрыв, а при пробое купола остаток урона проходит дальше.
+Добавлено тактическое ядерное вооружение.
+Тактические ядерные ракеты (билли-нюки) интегрированы только в пусковые T2:
+стационарные Tactical Missile Launchers (TML) и мобильные MML всех фракций.
+Боезапас ядерных ракет производится отдельно; пуск осуществляется вручную игроком. 
+При включённой автоатаке расходуются только обычные ракеты — ядерные сохраняются.
+Ядерная тактическая ракета: 250 массы, 3600 энергии, 30 секунд производства, дальность как у обычной TML; урон — внутреннее кольцо 6000, внешнее вдвое слабее — 1200.
+Ядерные тактические перехватываются тактической противоракетной обороной.
+Все стандартные тактические ракеты по умолчанию — самонаводящиеся.
+Самонаведение - преследование живой цели, а не точки её позиции на момент пуска.
+Взрывы артиллерийских снарядов масштабируются под реальный радиус урона оружия (стационарная Т3-Т4 и Т3 мобильная артиллерия; урон и сплеш не меняются).
+T3-мобильная артиллерия получает ядерные снаряды, усиливая её роль в масштабных столкновениях.
+У Т4-пусковых усилено внешнее кольцо ядерного взрыва (25000 урона, радиус 150).
+Баланс и особенности:
+Юнит Yolona Oss сбалансирован относительно T4-пусковых установок — его характеристики приведены в соответствие с ними.
+
+v41: DeathNuke Т3-пгенов бьёт как T2-нюка (12 снарядов, кольца) + отладочные маркеры; релиз-компаньон DL v75. v40: модели всем 20 снарядам (арта/DeathNuke/перехватчики) + обход ваниль-бага EMP при смерти xrl0302; мод перезавключить.
+v39: хотфикс краша партии с новой сборкой (FAF Allstar без BrewLAN) — проверка BrewLAN-глобала переведена на rawget; мод перезавключить.
+v38: пауза Т2 ТМЛ/ММЛ при производстве тактической ядерной ракеты больше НЕ ТРАТИТ ресурсы — при паузе работа силоса останавливается (прогресс сохраняется и восстанавливается при снятии паузы); отмена также работает.
+
+v37: у Т3-мобильной артиллерии убраны СВЕТОВЫЕ ВСПЫШКИ ядерных взрывов (урон, кольца, дым и кратеры не тронуты); ядерные снаряды остались. Ядерные ракеты и Т4-артиллерия — без изменений.
+
+Подробности и историю версий читай в README.txt / See README.txt for details and version history.</source>
+        <target state="translated">Adds a full nuclear layer to Supreme Commander and makes late-game planning matter more.
+T1, T2 and T4 nuke launchers for all factions, and T1 and T2 strategic missile defenses. Each faction has its own nuke explosion style. Interception depends on the defense damage and the missile's durability.
+Missiles needed to shoot down: T1 defense T1/1, T2/2, T3/4, T4/8; T2 defense T1/1, T2/1, T3/2, T4/4; T3 defense T1/1, T2/1, T3/1, T4/2.
+Nukes detonate on shield domes: the dome absorbs the blast, the rest goes through if it breaks.
+Tactical nukes ("billy nukes") on T2 static (TML) and mobile (MML) tactical launchers: ammo built separately, fired manually; auto-attack only uses regular missiles. 250 mass, 3600 energy, 30 s to build, TML range; damage 6000 inner ring, 1200 outer. Intercepted by tactical missile defense.
+All standard tactical missiles home in on their target.
+Artillery explosions match the real damage radius; T3 mobile artillery gets nuclear shells; T4 launcher outer ring boosted (25000 damage, radius 150). Yolona Oss rebalanced against T4 launchers.
+See README.txt for version history.</target>
+      </trans-unit>
+    </body>
+  </file>
+  <file original="misc" source-language="ru" target-language="en" datatype="plaintext">
+    <header><note>Textes divers</note></header>
+    <body>
+      <trans-unit id="hotkey_areareclaim" resname="hotkey_areareclaim" xml:space="preserve">
+        <source>DL: рамка масс-реклейма / mass reclaim</source>
+        <target state="translated">DL: mass reclaim area</target>
+        <note from="wafl">DarkLegacy, lua/ui/AreaReclaim.lua</note>
+      </trans-unit>
+    </body>
+  </file>
+  <file original="blueprints" source-language="ru" target-language="en" datatype="plaintext">
+    <header><note>Plans d'unités (DarkLegacy, DarkLegacy Units, GW, LegacyACU, Strategic Escalation) : texte russe exact, ou motif Lua (resname « motif ») pour les textes générés</note></header>
+    <body>
+      <trans-unit id="xc77d56e4b105" xml:space="preserve">
+        <source>Автоматически собирает обломки юнитов вокруг себя.</source>
+        <target state="translated">Automatically reclaims unit wreckage around itself.</target>
+      </trans-unit>
+      <trans-unit id="xa6afc48d2650" xml:space="preserve">
+        <source>Апофис</source>
+        <target state="translated">Apophis</target>
+      </trans-unit>
+      <trans-unit id="xb4d06b07ce66" xml:space="preserve">
+        <source>Аэродром</source>
+        <target state="translated">Airfield</target>
+      </trans-unit>
+      <trans-unit id="xcd19c71e8b28" xml:space="preserve">
+        <source>БМК: Макс.</source>
+        <target state="translated">ACU: Max.</target>
+      </trans-unit>
+      <trans-unit id="xdb0a583b61f3" xml:space="preserve">
+        <source>Бастион</source>
+        <target state="translated">Bastion</target>
+      </trans-unit>
+      <trans-unit id="x00ac78b5efe0" xml:space="preserve">
+        <source>Береговая артиллерия</source>
+        <target state="translated">Coastal artillery</target>
+      </trans-unit>
+      <trans-unit id="x7dc0ec5fc5c8" xml:space="preserve">
+        <source>Броня</source>
+        <target state="translated">Armor</target>
+      </trans-unit>
+      <trans-unit id="xba662af61781" xml:space="preserve">
+        <source>Возмездие</source>
+        <target state="translated">Retribution</target>
+      </trans-unit>
+      <trans-unit id="x3214750f3c68" xml:space="preserve">
+        <source>Генератор щита</source>
+        <target state="translated">Shield generator</target>
+      </trans-unit>
+      <trans-unit id="xe25d6478b499" xml:space="preserve">
+        <source>Дальнобойная артиллерия</source>
+        <target state="translated">Long-range artillery</target>
+      </trans-unit>
+      <trans-unit id="x48be7ae371fb" xml:space="preserve">
+        <source>Дальнобойная береговая артиллерия. Можно строить на воде и на суше. Атакует только морские цели.</source>
+        <target state="translated">Long-range coastal artillery. Can be built on water and on land. Attacks naval targets only.</target>
+      </trans-unit>
+      <trans-unit id="xff06929eb030" xml:space="preserve">
+        <source>Завеса</source>
+        <target state="translated">Veil</target>
+      </trans-unit>
+      <trans-unit id="xd62487a34dc4" xml:space="preserve">
+        <source>Завод</source>
+        <target state="translated">Factory</target>
+      </trans-unit>
+      <trans-unit id="x70918fc72d50" xml:space="preserve">
+        <source>Зенит</source>
+        <target state="translated">Zenith</target>
+      </trans-unit>
+      <trans-unit id="xc1bd03abe030" xml:space="preserve">
+        <source>Ила</source>
+        <target state="translated">Ila</target>
+      </trans-unit>
+      <trans-unit id="x0bef99b8812d" xml:space="preserve">
+        <source>Инженерная станция</source>
+        <target state="translated">Engineering station</target>
+      </trans-unit>
+      <trans-unit id="xd17145b42968" xml:space="preserve">
+        <source>Ию</source>
+        <target state="translated">Iyu</target>
+      </trans-unit>
+      <trans-unit id="x7e692251b715" xml:space="preserve">
+        <source>Лансер</source>
+        <target state="translated">Lancer</target>
+      </trans-unit>
+      <trans-unit id="x9ab66e3ca2dd" xml:space="preserve">
+        <source>Легкая мина</source>
+        <target state="translated">Light mine</target>
+      </trans-unit>
+      <trans-unit id="xa29561f3075d" xml:space="preserve">
+        <source>Масс-генератор</source>
+        <target state="translated">Mass generator</target>
+      </trans-unit>
+      <trans-unit id="xe6f60ea029e7" xml:space="preserve">
+        <source>Маяк</source>
+        <target state="translated">Beacon</target>
+      </trans-unit>
+      <trans-unit id="xa980f006bb78" xml:space="preserve">
+        <source>Наблюдательная вышка</source>
+        <target state="translated">Observation tower</target>
+      </trans-unit>
+      <trans-unit id="xcb4ded1bd908" xml:space="preserve">
+        <source>Никс</source>
+        <target state="translated">Nyx</target>
+      </trans-unit>
+      <trans-unit id="x27034565a536" xml:space="preserve">
+        <source>Оборонительная башня</source>
+        <target state="translated">Defense tower</target>
+      </trans-unit>
+      <trans-unit id="x05e4bea19d0a" xml:space="preserve">
+        <source>Осадная артиллерия</source>
+        <target state="translated">Siege artillery</target>
+      </trans-unit>
+      <trans-unit id="xcf05ec0ff19b" xml:space="preserve">
+        <source>ПВО-башня</source>
+        <target state="translated">AA tower</target>
+      </trans-unit>
+      <trans-unit id="x2ad99e37f8ba" xml:space="preserve">
+        <source>Пелена</source>
+        <target state="translated">Shroud</target>
+      </trans-unit>
+      <trans-unit id="x5f01e63142a5" xml:space="preserve">
+        <source>Противоракетная оборона</source>
+        <target state="translated">Missile defense</target>
+      </trans-unit>
+      <trans-unit id="x066730b91e88" xml:space="preserve">
+        <source>Расплата</source>
+        <target state="translated">Reckoning</target>
+      </trans-unit>
+      <trans-unit id="xf353b2ccd415" xml:space="preserve">
+        <source>Регенерация</source>
+        <target state="translated">Regeneration</target>
+      </trans-unit>
+      <trans-unit id="x28361f185381" xml:space="preserve">
+        <source>Реклейм туррель</source>
+        <target state="translated">Reclaim turret</target>
+      </trans-unit>
+      <trans-unit id="xe15f62f0ecd6" xml:space="preserve">
+        <source>Сенсорная вышка</source>
+        <target state="translated">Sensor tower</target>
+      </trans-unit>
+      <trans-unit id="xe4d62c286038" xml:space="preserve">
+        <source>Специальная постройка</source>
+        <target state="translated">Special structure</target>
+      </trans-unit>
+      <trans-unit id="x1784b0ef7a58" xml:space="preserve">
+        <source>Стена</source>
+        <target state="translated">Wall</target>
+      </trans-unit>
+      <trans-unit id="x35c8b8484df1" xml:space="preserve">
+        <source>Страж</source>
+        <target state="translated">Guardian</target>
+      </trans-unit>
+      <trans-unit id="x91fd45b6210f" xml:space="preserve">
+        <source>Стратегическая установка</source>
+        <target state="translated">Strategic installation</target>
+      </trans-unit>
+      <trans-unit id="x6942eee19159" xml:space="preserve">
+        <source>Торпедная башня</source>
+        <target state="translated">Torpedo tower</target>
+      </trans-unit>
+      <trans-unit id="xb685e3518f68" xml:space="preserve">
+        <source>Требюше</source>
+        <target state="translated">Trebuchet</target>
+      </trans-unit>
+      <trans-unit id="xff52acc73640" xml:space="preserve">
+        <source>Тяжелый боевой бот</source>
+        <target state="translated">Heavy combat bot</target>
+      </trans-unit>
+      <trans-unit id="x676b07993cfa" xml:space="preserve">
+        <source>Тяжелый бот. Эффективен против любой наземной техники. Уязвим для штурмовой авиации и тяжелых оборонительных укреплений</source>
+        <target state="translated">Heavy bot. Effective against any land vehicle. Vulnerable to gunships and heavy defensive fortifications</target>
+      </trans-unit>
+      <trans-unit id="xddff5bc24b2e" xml:space="preserve">
+        <source>Убежище</source>
+        <target state="translated">Sanctuary</target>
+      </trans-unit>
+      <trans-unit id="x0daadf0f7963" xml:space="preserve">
+        <source>Уху</source>
+        <target state="translated">Uhu</target>
+      </trans-unit>
+      <trans-unit id="x830565d06f31" xml:space="preserve">
+        <source>Уша</source>
+        <target state="translated">Usha</target>
+      </trans-unit>
+      <trans-unit id="xdae0b667ac7c" xml:space="preserve">
+        <source>Химера</source>
+        <target state="translated">Chimera</target>
+      </trans-unit>
+      <trans-unit id="x9c0ee726ced0" xml:space="preserve">
+        <source>Хранилище ресурсов</source>
+        <target state="translated">Resource storage</target>
+      </trans-unit>
+      <trans-unit id="xa638f0e6c687" xml:space="preserve">
+        <source>Часовой</source>
+        <target state="translated">Sentinel</target>
+      </trans-unit>
+      <trans-unit id="x408d0123d16d" xml:space="preserve">
+        <source>Щит</source>
+        <target state="translated">Shield</target>
+      </trans-unit>
+      <trans-unit id="x38c95fb4e151" xml:space="preserve">
+        <source>Экономическая постройка</source>
+        <target state="translated">Economic structure</target>
+      </trans-unit>
+      <trans-unit id="x195c8dc63cd1" xml:space="preserve">
+        <source>Экспериментальный завод: строит наземные и воздушные войска</source>
+        <target state="translated">Experimental factory: builds land and air forces</target>
+      </trans-unit>
+      <trans-unit id="x4f21c1bfa794" xml:space="preserve">
+        <source>Экспериментальный завод: строит наземные и воздушные войска. ХП - 112000.</source>
+        <target state="translated">Experimental factory: builds land and air forces. HP - 112000.</target>
+      </trans-unit>
+      <trans-unit id="x6ca866085bc1" xml:space="preserve">
+        <source>Экспериментальный фабрикатор массы</source>
+        <target state="translated">Experimental mass fabricator</target>
+      </trans-unit>
+      <trans-unit id="xecf213975b37" xml:space="preserve">
+        <source>боевой лёгкий бомбардировщик</source>
+        <target state="translated">Light combat bomber</target>
+      </trans-unit>
+      <trans-unit id="xdf7d6c12503f" xml:space="preserve">
+        <source>боевой лёгкий бот</source>
+        <target state="translated">Light combat bot</target>
+      </trans-unit>
+      <trans-unit id="x68969a4328c2" xml:space="preserve">
+        <source>боевой лёгкий крейсер</source>
+        <target state="translated">Light combat cruiser</target>
+      </trans-unit>
+      <trans-unit id="x9fc13edf6ac9" xml:space="preserve">
+        <source>боевой лёгкий самолёт</source>
+        <target state="translated">Light combat aircraft</target>
+      </trans-unit>
+      <trans-unit id="xd622df248f3f" xml:space="preserve">
+        <source>боевой лёгкий спец-юнит</source>
+        <target state="translated">Light combat special unit</target>
+      </trans-unit>
+      <trans-unit id="x8c9ec9805a9f" xml:space="preserve">
+        <source>боевой лёгкий танк</source>
+        <target state="translated">Light combat tank</target>
+      </trans-unit>
+      <trans-unit id="xe8de8cd20392" xml:space="preserve">
+        <source>боевой лёгкий фрегат</source>
+        <target state="translated">Light combat frigate</target>
+      </trans-unit>
+      <trans-unit id="x26cdbeb95cc2" xml:space="preserve">
+        <source>боевой лёгкий ховер</source>
+        <target state="translated">Light combat hover</target>
+      </trans-unit>
+      <trans-unit id="x5dd63a6f35ea" xml:space="preserve">
+        <source>боевой средний бомбардировщик</source>
+        <target state="translated">Medium combat bomber</target>
+      </trans-unit>
+      <trans-unit id="xac4afa43e1dd" xml:space="preserve">
+        <source>боевой средний бот</source>
+        <target state="translated">Medium combat bot</target>
+      </trans-unit>
+      <trans-unit id="x16170bb79b57" xml:space="preserve">
+        <source>боевой средний корабль</source>
+        <target state="translated">Medium combat ship</target>
+      </trans-unit>
+      <trans-unit id="xf64d7c8d2979" xml:space="preserve">
+        <source>боевой средний крейсер</source>
+        <target state="translated">Medium combat cruiser</target>
+      </trans-unit>
+      <trans-unit id="x6f5437ca5ffc" xml:space="preserve">
+        <source>боевой средний самолёт</source>
+        <target state="translated">Medium combat aircraft</target>
+      </trans-unit>
+      <trans-unit id="x5b5c8467a3bf" xml:space="preserve">
+        <source>боевой средний спец-юнит</source>
+        <target state="translated">Medium combat special unit</target>
+      </trans-unit>
+      <trans-unit id="x53740fb6e369" xml:space="preserve">
+        <source>боевой средний танк</source>
+        <target state="translated">Medium combat tank</target>
+      </trans-unit>
+      <trans-unit id="x89a7a60c92cd" xml:space="preserve">
+        <source>боевой средний фрегат</source>
+        <target state="translated">Medium combat frigate</target>
+      </trans-unit>
+      <trans-unit id="x026b5837e233" xml:space="preserve">
+        <source>боевой средний ховер</source>
+        <target state="translated">Medium combat hover</target>
+      </trans-unit>
+      <trans-unit id="x38abc514f434" xml:space="preserve">
+        <source>боевой тяжёлый бот</source>
+        <target state="translated">Heavy combat bot</target>
+      </trans-unit>
+      <trans-unit id="x2592b88ccb0f" xml:space="preserve">
+        <source>боевой тяжёлый корабль</source>
+        <target state="translated">Heavy combat ship</target>
+      </trans-unit>
+      <trans-unit id="x93c4d684f20d" xml:space="preserve">
+        <source>боевой тяжёлый крейсер</source>
+        <target state="translated">Heavy combat cruiser</target>
+      </trans-unit>
+      <trans-unit id="xd05c5168a362" xml:space="preserve">
+        <source>боевой тяжёлый линкор</source>
+        <target state="translated">Heavy combat battleship</target>
+      </trans-unit>
+      <trans-unit id="xe6ed3428b5b2" xml:space="preserve">
+        <source>боевой тяжёлый самолёт</source>
+        <target state="translated">Heavy combat aircraft</target>
+      </trans-unit>
+      <trans-unit id="x42ef26761b34" xml:space="preserve">
+        <source>боевой тяжёлый спец-юнит</source>
+        <target state="translated">Heavy combat special unit</target>
+      </trans-unit>
+      <trans-unit id="x00e90537266f" xml:space="preserve">
+        <source>боевой тяжёлый танк</source>
+        <target state="translated">Heavy combat tank</target>
+      </trans-unit>
+      <trans-unit id="x789f4e493f05" xml:space="preserve">
+        <source>боевой тяжёлый ховер</source>
+        <target state="translated">Heavy combat hover</target>
+      </trans-unit>
+      <trans-unit id="x2eb6b668326c" xml:space="preserve">
+        <source>боевой тяжёлый экспериментал</source>
+        <target state="translated">Heavy combat experimental</target>
+      </trans-unit>
+      <trans-unit id="xe074ea1b6340" xml:space="preserve">
+        <source>боевой тяжёлый эсминец</source>
+        <target state="translated">Heavy combat destroyer</target>
+      </trans-unit>
+      <trans-unit id="xcbb990d30f3f" xml:space="preserve">
+        <source>легендарный командир (макс. апгрейд)</source>
+        <target state="translated">Legendary commander (max upgrades)</target>
+      </trans-unit>
+      <trans-unit id="x6ca43a590e2a" xml:space="preserve">
+        <source>лёгкая ПВО-установка</source>
+        <target state="translated">Light AA unit</target>
+      </trans-unit>
+      <trans-unit id="x8f65d0c05208" xml:space="preserve">
+        <source>лёгкий ПРО-машина</source>
+        <target state="translated">Light anti-missile vehicle</target>
+      </trans-unit>
+      <trans-unit id="xcd726c32fe4e" xml:space="preserve">
+        <source>лёгкий перехватчик</source>
+        <target state="translated">Light interceptor</target>
+      </trans-unit>
+      <trans-unit id="x59483ea8f049" xml:space="preserve">
+        <source>лёгкий разведчик</source>
+        <target state="translated">Light scout</target>
+      </trans-unit>
+      <trans-unit id="x11f96ee3e53f" xml:space="preserve">
+        <source>лёгкий самолёт</source>
+        <target state="translated">Light aircraft</target>
+      </trans-unit>
+      <trans-unit id="x20e063069000" xml:space="preserve">
+        <source>лёгкий спец-юнит</source>
+        <target state="translated">Light special unit</target>
+      </trans-unit>
+      <trans-unit id="x8b09ce2a447d" xml:space="preserve">
+        <source>лёгкий торпедный корабль</source>
+        <target state="translated">Light torpedo ship</target>
+      </trans-unit>
+      <trans-unit id="x1451db287898" xml:space="preserve">
+        <source>лёгкий торпедоносец</source>
+        <target state="translated">Light torpedo bomber</target>
+      </trans-unit>
+      <trans-unit id="x1cd0ca1d89ee" xml:space="preserve">
+        <source>лёгкий транспорт</source>
+        <target state="translated">Light transport</target>
+      </trans-unit>
+      <trans-unit id="x555fe863cb1f" xml:space="preserve">
+        <source>осадный лёгкий бомбардировщик</source>
+        <target state="translated">Light siege bomber</target>
+      </trans-unit>
+      <trans-unit id="x0ddb53ee1b50" xml:space="preserve">
+        <source>осадный лёгкий бот</source>
+        <target state="translated">Light siege bot</target>
+      </trans-unit>
+      <trans-unit id="x7d460a7f5aae" xml:space="preserve">
+        <source>осадный лёгкий катер</source>
+        <target state="translated">Light siege boat</target>
+      </trans-unit>
+      <trans-unit id="x5ebf2262c07c" xml:space="preserve">
+        <source>осадный лёгкий спец-юнит</source>
+        <target state="translated">Light siege special unit</target>
+      </trans-unit>
+      <trans-unit id="x515547605738" xml:space="preserve">
+        <source>осадный лёгкий танк</source>
+        <target state="translated">Light siege tank</target>
+      </trans-unit>
+      <trans-unit id="x9d126cd948d1" xml:space="preserve">
+        <source>осадный лёгкий ховер</source>
+        <target state="translated">Light siege hover</target>
+      </trans-unit>
+      <trans-unit id="xb81ba80b2dad" xml:space="preserve">
+        <source>осадный средний бомбардировщик</source>
+        <target state="translated">Medium siege bomber</target>
+      </trans-unit>
+      <trans-unit id="xa87e31fbfc53" xml:space="preserve">
+        <source>осадный средний бот</source>
+        <target state="translated">Medium siege bot</target>
+      </trans-unit>
+      <trans-unit id="x55424a372bbe" xml:space="preserve">
+        <source>осадный средний крейсер</source>
+        <target state="translated">Medium siege cruiser</target>
+      </trans-unit>
+      <trans-unit id="xe7b4c252c8ad" xml:space="preserve">
+        <source>осадный средний спец-юнит</source>
+        <target state="translated">Medium siege special unit</target>
+      </trans-unit>
+      <trans-unit id="x159d3670b1b0" xml:space="preserve">
+        <source>осадный средний танк</source>
+        <target state="translated">Medium siege tank</target>
+      </trans-unit>
+      <trans-unit id="x697939a79690" xml:space="preserve">
+        <source>осадный тяжёлый бот</source>
+        <target state="translated">Heavy siege bot</target>
+      </trans-unit>
+      <trans-unit id="x130a0c8d2a6e" xml:space="preserve">
+        <source>осадный тяжёлый корабль</source>
+        <target state="translated">Heavy siege ship</target>
+      </trans-unit>
+      <trans-unit id="x8df01cbc579e" xml:space="preserve">
+        <source>осадный тяжёлый линкор</source>
+        <target state="translated">Heavy siege battleship</target>
+      </trans-unit>
+      <trans-unit id="x31ebec5b7574" xml:space="preserve">
+        <source>осадный тяжёлый спец-юнит</source>
+        <target state="translated">Heavy siege special unit</target>
+      </trans-unit>
+      <trans-unit id="xd6edacbe036f" xml:space="preserve">
+        <source>осадный тяжёлый танк</source>
+        <target state="translated">Heavy siege tank</target>
+      </trans-unit>
+      <trans-unit id="x4d906250d09a" xml:space="preserve">
+        <source>осадный тяжёлый фрегат</source>
+        <target state="translated">Heavy siege frigate</target>
+      </trans-unit>
+      <trans-unit id="xaebeb79ec159" xml:space="preserve">
+        <source>осадный тяжёлый экспериментал</source>
+        <target state="translated">Heavy siege experimental</target>
+      </trans-unit>
+      <trans-unit id="x0c85580dd339" xml:space="preserve">
+        <source>разведчик</source>
+        <target state="translated">Scout</target>
+      </trans-unit>
+      <trans-unit id="xcbdf99caa27a" xml:space="preserve">
+        <source>снайперский лёгкий бомбардировщик</source>
+        <target state="translated">Light sniper bomber</target>
+      </trans-unit>
+      <trans-unit id="x0ff9739f48d1" xml:space="preserve">
+        <source>снайперский лёгкий самолёт</source>
+        <target state="translated">Light sniper aircraft</target>
+      </trans-unit>
+      <trans-unit id="x536637e9c5e0" xml:space="preserve">
+        <source>снайперский средний бомбардировщик</source>
+        <target state="translated">Medium sniper bomber</target>
+      </trans-unit>
+      <trans-unit id="xfd7b7329b2f9" xml:space="preserve">
+        <source>снайперский средний бот</source>
+        <target state="translated">Medium sniper bot</target>
+      </trans-unit>
+      <trans-unit id="x4624d4db210b" xml:space="preserve">
+        <source>снайперский средний самолёт</source>
+        <target state="translated">Medium sniper aircraft</target>
+      </trans-unit>
+      <trans-unit id="x5df974fc9672" xml:space="preserve">
+        <source>снайперский средний спец-юнит</source>
+        <target state="translated">Medium sniper special unit</target>
+      </trans-unit>
+      <trans-unit id="x489555f33c3b" xml:space="preserve">
+        <source>снайперский тяжёлый спец-юнит</source>
+        <target state="translated">Heavy sniper special unit</target>
+      </trans-unit>
+      <trans-unit id="x2766b2fcce13" xml:space="preserve">
+        <source>снайперский тяжёлый танк</source>
+        <target state="translated">Heavy sniper tank</target>
+      </trans-unit>
+      <trans-unit id="xe088b658c33d" xml:space="preserve">
+        <source>снайперский тяжёлый экспериментал</source>
+        <target state="translated">Heavy sniper experimental</target>
+      </trans-unit>
+      <trans-unit id="xdb4e4bc60f8d" xml:space="preserve">
+        <source>средний перехватчик</source>
+        <target state="translated">Medium interceptor</target>
+      </trans-unit>
+      <trans-unit id="xab6219a9c249" xml:space="preserve">
+        <source>средний транспорт</source>
+        <target state="translated">Medium transport</target>
+      </trans-unit>
+      <trans-unit id="xdb7244fd7ba6" xml:space="preserve">
+        <source>средняя ПВО-установка</source>
+        <target state="translated">Medium AA unit</target>
+      </trans-unit>
+      <trans-unit id="xf1502b3a97fa" xml:space="preserve">
+        <source>торпедоносец</source>
+        <target state="translated">Torpedo bomber</target>
+      </trans-unit>
+      <trans-unit id="xe6d8cf5aabdf" xml:space="preserve">
+        <source>тяжёлая ПВО-установка</source>
+        <target state="translated">Heavy AA unit</target>
+      </trans-unit>
+      <trans-unit id="xcbd7fd926ad4" xml:space="preserve">
+        <source>тяжёлый ПРО-машина</source>
+        <target state="translated">Heavy anti-missile vehicle</target>
+      </trans-unit>
+      <trans-unit id="xce116fb27dc8" xml:space="preserve">
+        <source>тяжёлый авианосец</source>
+        <target state="translated">Heavy carrier</target>
+      </trans-unit>
+      <trans-unit id="x901b34c9a44a" xml:space="preserve">
+        <source>тяжёлый инженер</source>
+        <target state="translated">Heavy engineer</target>
+      </trans-unit>
+      <trans-unit id="xbf81b9d66341" xml:space="preserve">
+        <source>тяжёлый перехватчик</source>
+        <target state="translated">Heavy interceptor</target>
+      </trans-unit>
+      <trans-unit id="xd50d9400b09e" xml:space="preserve">
+        <source>тяжёлый разведчик</source>
+        <target state="translated">Heavy scout</target>
+      </trans-unit>
+      <trans-unit id="x98b2bf13869a" xml:space="preserve">
+        <source>тяжёлый транспорт</source>
+        <target state="translated">Heavy transport</target>
+      </trans-unit>
+      <trans-unit id="xa465c79ac659" xml:space="preserve">
+        <source>штурмовой лёгкий бомбардировщик</source>
+        <target state="translated">Light assault bomber</target>
+      </trans-unit>
+      <trans-unit id="x075c42836cb6" xml:space="preserve">
+        <source>штурмовой лёгкий бот</source>
+        <target state="translated">Light assault bot</target>
+      </trans-unit>
+      <trans-unit id="xad3b4285b681" xml:space="preserve">
+        <source>штурмовой лёгкий катер</source>
+        <target state="translated">Light assault boat</target>
+      </trans-unit>
+      <trans-unit id="x337970eb79e5" xml:space="preserve">
+        <source>штурмовой лёгкий спец-юнит</source>
+        <target state="translated">Light assault special unit</target>
+      </trans-unit>
+      <trans-unit id="x6e9c55499522" xml:space="preserve">
+        <source>штурмовой лёгкий танк</source>
+        <target state="translated">Light assault tank</target>
+      </trans-unit>
+      <trans-unit id="x2d7211691917" xml:space="preserve">
+        <source>штурмовой лёгкий штурмовик</source>
+        <target state="translated">Light gunship</target>
+      </trans-unit>
+      <trans-unit id="x39a4aa501753" xml:space="preserve">
+        <source>штурмовой средний бомбардировщик</source>
+        <target state="translated">Medium assault bomber</target>
+      </trans-unit>
+      <trans-unit id="xa625f74b4195" xml:space="preserve">
+        <source>штурмовой средний бот</source>
+        <target state="translated">Medium assault bot</target>
+      </trans-unit>
+      <trans-unit id="x485427dc4206" xml:space="preserve">
+        <source>штурмовой средний корабль</source>
+        <target state="translated">Medium assault ship</target>
+      </trans-unit>
+      <trans-unit id="x209d60d58a05" xml:space="preserve">
+        <source>штурмовой средний крейсер</source>
+        <target state="translated">Medium assault cruiser</target>
+      </trans-unit>
+      <trans-unit id="x74bfab788514" xml:space="preserve">
+        <source>штурмовой средний спец-юнит</source>
+        <target state="translated">Medium assault special unit</target>
+      </trans-unit>
+      <trans-unit id="x2c0a1fb3fb90" xml:space="preserve">
+        <source>штурмовой средний штурмовик</source>
+        <target state="translated">Medium gunship</target>
+      </trans-unit>
+      <trans-unit id="x50333b55674f" xml:space="preserve">
+        <source>штурмовой тяжёлый бот</source>
+        <target state="translated">Heavy assault bot</target>
+      </trans-unit>
+      <trans-unit id="x73628a6c25d9" xml:space="preserve">
+        <source>штурмовой тяжёлый крейсер</source>
+        <target state="translated">Heavy assault cruiser</target>
+      </trans-unit>
+      <trans-unit id="xc1382cf83016" xml:space="preserve">
+        <source>штурмовой тяжёлый спец-юнит</source>
+        <target state="translated">Heavy assault special unit</target>
+      </trans-unit>
+      <trans-unit id="x55ccb9dc7205" xml:space="preserve">
+        <source>штурмовой тяжёлый танк</source>
+        <target state="translated">Heavy assault tank</target>
+      </trans-unit>
+      <trans-unit id="x1215f037a6b8" xml:space="preserve">
+        <source>штурмовой тяжёлый штурмовик</source>
+        <target state="translated">Heavy gunship</target>
+      </trans-unit>
+      <trans-unit id="xcc3c8955401c" xml:space="preserve">
+        <source>штурмовой тяжёлый экспериментал</source>
+        <target state="translated">Heavy assault experimental</target>
+      </trans-unit>
+      <trans-unit id="p3994e947249c" resname="motif" xml:space="preserve">
+        <source>^Щит: (%d+) HP, реген%. (%d+)/с$</source>
+        <target state="translated">Shield: %1 HP, regen %2/s</target>
+        <note from="wafl">Motif Lua (string.gsub) : %d = nombre capturé, %% = caractère %, %1, %2 = captures dans la traduction.</note>
+      </trans-unit>
+      <trans-unit id="p3e5986174a3b" resname="motif" xml:space="preserve">
+        <source>^Усиленный щит Mk(%d+)$</source>
+        <target state="translated">Reinforced shield Mk%1</target>
+        <note from="wafl">Motif Lua (string.gsub) : %d = nombre capturé, %% = caractère %, %1, %2 = captures dans la traduction.</note>
+      </trans-unit>
+      <trans-unit id="pbee33961635c" resname="motif" xml:space="preserve">
+        <source>^Поле регенерации Mk(%d+)$</source>
+        <target state="translated">Regeneration field Mk%1</target>
+        <note from="wafl">Motif Lua (string.gsub) : %d = nombre capturé, %% = caractère %, %1, %2 = captures dans la traduction.</note>
+      </trans-unit>
+      <trans-unit id="pa850b16a5cd8" resname="motif" xml:space="preserve">
+        <source>^Броневой каркас Mk(%d+)$</source>
+        <target state="translated">Armored frame Mk%1</target>
+        <note from="wafl">Motif Lua (string.gsub) : %d = nombre capturé, %% = caractère %, %1, %2 = captures dans la traduction.</note>
+      </trans-unit>
+      <trans-unit id="pff42257a2d48" resname="motif" xml:space="preserve">
+        <source>^Регенерация %+(%d+) HP/с %(итог %+(%d+)%)$</source>
+        <target state="translated">Regeneration +%1 HP/s (total +%2)</target>
+        <note from="wafl">Motif Lua (string.gsub) : %d = nombre capturé, %% = caractère %, %1, %2 = captures dans la traduction.</note>
+      </trans-unit>
+      <trans-unit id="pabf55f503bc2" resname="motif" xml:space="preserve">
+        <source>^Макс%. ХП %+(%d+)%% %(итог %+(%d+)%%%)$</source>
+        <target state="translated">Max HP +%1%% (total +%2%%)</target>
+        <note from="wafl">Motif Lua (string.gsub) : %d = nombre capturé, %% = caractère %, %1, %2 = captures dans la traduction.</note>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

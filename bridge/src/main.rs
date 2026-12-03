@@ -2824,14 +2824,8 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         kb: match kb::Kb::new() {
             Ok(mut k) => {
                 // traductions des textes russes de Dark Legacy, reprises du mod WAFL_DarkSideI18n
-                match k.load_translations(&mods_dir) {
-                    Some((path, n)) => {
-                        println!("[base] {n} traduction(s) russe → français lues dans {}", path.display())
-                    }
-                    None => println!(
-                        "[base] mod WAFL_DarkSideI18n introuvable : les textes russes des unités seront ignorés"
-                    ),
-                }
+                let (src, n) = k.load_translations(&mods_dir);
+                println!("[base] {n} traduction(s) des plans d'unités (russe → français) : {src}");
                 Some(k)
             }
             Err(e) => {
