@@ -13,6 +13,19 @@ Feuille de route validée le 02/12/2026, une PR par chantier :
   ensuite, via un drapeau de réservation dans DarkLegacyAI.
 
 ## [v14] — 02/12/2026 — Lancement côte à côte sous Windows
+### Ajouté (nouvelle archive v14, suite à la partie game_28211118)
+- **Points clés** transmis au LLM : ACU (et ACU détruits), SACU, expérimentaux, défenses antimissiles,
+  lance-missiles nucléaires, Centre logistique, relais menacés, bases et postes avancés de l'équipe, avec
+  **position exacte**, zone, santé et **indice de danger** (ennemis connus à portée de tir, par type, en
+  masse ; ceux qui peuvent l'être en moins de 60 s, avec leur délai). Portées et vitesses lues dans les
+  blueprints.
+- **Cibles ennemies connues**, gardées sous le brouillard : bases (usines), lance-missiles, défenses
+  antimissiles, artillerie stratégique, expérimentaux et ACU vus récemment.
+- Audit : contrôle du style (commentaires sur ses règles, 3e personne, réponses en anglais).
+### Modifié
+- Consignes : un ordre ou un accord du joueur s'exécute sans redemander ; confirmation seulement contre un
+  conseil de l'IA ; première personne, sans commenter ses règles ; toujours en français ; possessifs
+  (« tes RP » = ceux de l'IA) ; l'information utile dans la première phrase (la suite peut être coupée).
 ### Modifié (nouvelle archive v14, même version du mod)
 - **Synthèse vocale mise en pause** : voix Piper jugées insuffisantes en écoute (comparatifs Kyutai,
   Chatterbox, Kokoro et services payants en cours). Le pont de l'archive est compilé sans elle :

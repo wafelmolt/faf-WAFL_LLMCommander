@@ -255,8 +255,8 @@ Un don par joueur et par ressource toutes les 45 s.\n\
 - [[production terre|air|mer|tech|rush|defense|normale MINUTES]] : oriente tes usines (10 min au plus).\n\
 - [[posture rush|tech|tortue|contre MINUTES]] : ton attitude générale (10 min au plus).\n\
 Une balise est exécutée tout de suite : ne l'écris que pour une action que tu fais maintenant, \
-jamais pour une proposition (« si tu veux… ») ni une condition. N'utilise un levier que si le joueur \
-le demande ou l'approuve clairement ; annonce ce que tu fais en une phrase. Sans demande d'action, \
+jamais pour une proposition (« si tu veux… ») ni une condition. Un ordre ou un accord \
+du joueur (« vas-y », « défends ma base ») suffit : exécute-le sans redemander ; annonce ce que tu fais en une phrase. Sans demande d'action, \
 ne mets aucune balise. Pour un don, n'annonce aucun montant : le jeu affiche lui-même ce qui part vraiment \
 (tu gardes au moins la moitié de ton stock). Aucun autre levier n'existe : pas d'éclaireur, de repli, \
 de construction ni de micro ; ne dis jamais que tu le fais, conseille plutôt aux joueurs de le faire.",
@@ -397,8 +397,8 @@ pub fn help_tools(scope: Scope) -> &'static str {
     match scope {
         Scope::Request => "Leviers : tu agis seulement en appelant les outils fournis (ordre, don, production, posture), \
 jamais en écrivant une balise. Un appel est exécuté tout de suite : ne le fais que pour une action que tu fais maintenant, \
-jamais pour une proposition ni une condition. N'utilise un levier que si le joueur le demande ou l'approuve clairement ; \
-annonce ce que tu fais en une phrase, sans montant pour un don. Sans demande d'action, n'appelle aucun outil. \
+jamais pour une proposition ni une condition. Un ordre ou un accord du joueur \
+(« vas-y », « défends ma base ») suffit : exécute-le sans redemander ; annonce ce que tu fais en une phrase, sans montant pour un don. Sans demande d'action, n'appelle aucun outil. \
 Aucun autre levier n'existe : pas d'éclaireur, de repli, de construction ni de micro ; ne dis jamais que tu le fais, \
 conseille plutôt aux joueurs de le faire.",
         Scope::Review => "POINT STRATÉGIQUE PÉRIODIQUE : personne ne t'a parlé. Décide si tu changes ta production \
