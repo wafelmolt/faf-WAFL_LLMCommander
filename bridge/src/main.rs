@@ -67,6 +67,8 @@ struct Alerts {
     cooldown: Duration,
     /// intervalle des points stratégiques autonomes (production, posture) ; None = jamais
     review: Option<Duration>,
+    /// réactions aux hauts faits (pics de destructions, cibles stratégiques détruites)
+    feats: bool,
 }
 
 /// Une question au LLM : qui l'a posée, et quels leviers sont permis.
@@ -184,6 +186,7 @@ Garde-fous de coût (pour toute la durée du pont) :
                          (sinon seulement à « ia ... », « !ia ... » ou au pseudo de l'IA)
   --from-start           relire le log en cours depuis le début
   --no-alerts            pas d'alerte automatique des IA alliées (menace près d'une base)
+  --no-feats             pas de réaction aux hauts faits (pics de destructions, cibles stratégiques)
   --alert-min N          unités ennemies près d'une base pour déclencher l'alerte (défaut : 8)
   --alert-cooldown S     délai entre deux alertes pour une même base (défaut : 120)
   --review MINUTES       point stratégique autonome de chaque IA alliée : elle peut changer
@@ -224,6 +227,7 @@ fn parse_args() -> Result<Config, String> {
             min_units: 8,
             cooldown: Duration::from_secs(120),
             review: Some(Duration::from_secs(180)),
+            feats: true,
         },
         from_start: false,
     };
@@ -325,6 +329,7 @@ fn parse_args() -> Result<Config, String> {
             }
             "--from-start" => c.from_start = true,
             "--no-alerts" => c.alerts.on = false,
+            "--no-feats" => c.alerts.feats = false,
             "--review" => {
                 let m = num(&val()?, "--review")?;
                 c.alerts.review = if m <= 0.0 {
@@ -434,6 +439,11 @@ struct Bridge {
     alert_at: HashMap<(i64, i64), Instant>,
     /// veille des menaces : dernier niveau de danger vu et dernière alerte, par (IA, point clé)
     poi_lvl: HashMap<(i64, String), u64>,
+    /// hauts faits : suivi des destructions par armée, et dernière réaction par IA
+    feats: HashMap<i64, FeatTrack>,
+    feat_said: HashMap<i64, Instant>,
+    /// cibles stratégiques détruites en attente d'une IA libre (gardées FEAT_KEEP)
+    feat_queue: Vec<(Instant, i64, Value)>,
     poi_alert_at: HashMap<(i64, String), Instant>,
     /// dernier point stratégique autonome, par IA
     review_at: HashMap<i64, Instant>,
@@ -637,6 +647,9 @@ impl Bridge {
         self.current.clear();
         self.alert_at.clear();
         self.poi_lvl.clear();
+        self.feats.clear();
+        self.feat_said.clear();
+        self.feat_queue.clear();
         self.poi_alert_at.clear();
         self.review_at.clear();
         self.history.clear();
@@ -709,6 +722,13 @@ impl Bridge {
                 if let Some(a) = v["armies"].as_array() {
                     let first = self.armies.is_empty();
                     self.armies = a.clone();
+                    if let Some(i) = v["intel"].as_array() {
+                        let feats: Vec<(i64, Value)> = i
+                            .iter()
+                            .filter_map(|t| Some((t["army"].as_i64()?, t["feats"].clone())))
+                            .collect();
+                        self.check_feats(&feats, at);
+                    }
                     if first {
                         for a in &self.armies {
                             println!(
@@ -1580,7 +1600,7 @@ et agis immédiatement avec tes leviers (un ordre en priorité), sans poser de q
                 ask.from, ask.question
             ),
             Scope::Request => format!("Message de {} : {}", ask.from, ask.question),
-            Scope::Alert | Scope::Review | Scope::Signal => ask.question.clone(),
+            Scope::Alert | Scope::Review | Scope::Signal | Scope::Feat => ask.question.clone(),
         };
         let persona = self
             .army(|a| a["i"] == army)
@@ -1617,6 +1637,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 Scope::Alert => " (alerte automatique)",
                 Scope::Review => " (point stratégique, avec réflexion)",
                 Scope::Signal => " (signal d'un joueur)",
+                Scope::Feat => " (haut fait)",
                 Scope::Request => "",
             }
         );
@@ -2062,6 +2083,131 @@ suis le tableau d'arbitrage."
         true
     }
 
+    /// Hauts faits : pic soutenu de masse ennemie détruite par une armée de l'équipe (l'IA
+    /// comprise), ou cible stratégique ennemie vue détruite. Une réaction au plus par état, puis
+    /// silence de l'IA qui a réagi (FEAT_SILENCE ; ACU ennemi : FEAT_SILENCE_ACU).
+    fn check_feats(&mut self, strategic: &[(i64, Value)], now: Instant) {
+        // le suivi des pics tourne toujours (sinon un pic serait vu en retard) ; la réaction non
+        let mut peaks = Vec::new();
+        for a in &self.armies {
+            let (Some(i), Some(k)) = (a["i"].as_i64(), a["kmass"].as_i64()) else {
+                continue;
+            };
+            if a["dead"] == true {
+                continue;
+            }
+            if let Some((rate, base)) = self.feats.entry(i).or_default().update(now, k) {
+                peaks.push((i, rate, base));
+            }
+        }
+        if self.cfg.mode != Mode::Llm || !self.live || !self.cfg.alerts.feats {
+            return;
+        }
+        // une cible détruite pendant que l'IA réfléchit attend un peu son tour
+        for (ai, list) in strategic {
+            for f in list.as_array().into_iter().flatten() {
+                self.feat_queue.push((now, *ai, f.clone()));
+            }
+        }
+        self.feat_queue
+            .retain(|(t, ..)| now.duration_since(*t) < FEAT_KEEP);
+        let talking: Vec<i64> = self
+            .intel
+            .iter()
+            .filter_map(|t| t["army"].as_i64())
+            .collect();
+        let quiet = |s: &Self, ai: i64, d: Duration| {
+            s.busy.contains_key(&ai) || s.feat_said.get(&ai).is_some_and(|t| t.elapsed() < d)
+        };
+        let mut todo: Option<(i64, Option<i64>, String)> = None;
+        let mut taken = None;
+        for (n, (_, ai, f)) in self.feat_queue.iter().enumerate() {
+            {
+                let k = f["k"].as_str().unwrap_or("");
+                let silence = if k == "acu" {
+                    FEAT_SILENCE_ACU
+                } else {
+                    FEAT_SILENCE
+                };
+                if todo.is_some() || quiet(self, *ai, silence) {
+                    continue;
+                }
+                taken = Some(n);
+                let o = ival(f, "o");
+                let owner = self
+                    .army(|a| a["i"] == o)
+                    .and_then(|a| a["nick"].as_str())
+                    .unwrap_or("l'ennemi")
+                    .to_string();
+                let what = match k {
+                    "acu" => format!("l'ACU de {owner}"),
+                    "exp" => format!("un expérimental de {owner}"),
+                    "sml" => format!("le lance-missile nucléaire de {owner}"),
+                    "smd" => format!("une défense antimissile de {owner}"),
+                    "arty" => format!("l'artillerie stratégique de {owner}"),
+                    other => format!("une cible ({other}) de {owner}"),
+                };
+                println!(
+                    "[haut fait] notre équipe a détruit {what} : {} réagit",
+                    self.nick(*ai)
+                );
+                todo = Some((
+                    *ai,
+                    None,
+                    format!(
+                        "HAUT FAIT : notre équipe vient de détruire {what} en zone {} ({}, {}).",
+                        f["zone"].as_str().unwrap_or("?"),
+                        ival(f, "x"),
+                        ival(f, "z")
+                    ),
+                ));
+            }
+        }
+        if let Some(n) = taken {
+            self.feat_queue.remove(n);
+        }
+        for (i, rate, base) in peaks {
+            if todo.is_some() {
+                break;
+            }
+            let ai = if talking.contains(&i) {
+                Some(i)
+            } else {
+                let allies: Vec<i64> = self
+                    .army(|a| a["i"] == i)
+                    .and_then(|a| a["allies"].as_array())
+                    .map(|v| v.iter().filter_map(|x| x.as_i64()).collect())
+                    .unwrap_or_default();
+                talking.iter().copied().find(|t| allies.contains(t))
+            };
+            let Some(ai) = ai.filter(|ai| !quiet(self, *ai, FEAT_SILENCE)) else {
+                continue;
+            };
+            let who = self.nick(i);
+            println!("[haut fait] {who} : ≈{rate} de masse détruite en 30 s (d'habitude ≈{base}) : {} réagit", self.nick(ai));
+            let question = if i == ai {
+                format!("HAUT FAIT : c'est toi, tu viens de détruire ≈{rate} de masse ennemie en 30 s (d'habitude ≈{base}).")
+            } else {
+                format!("HAUT FAIT : ton allié {who} vient de détruire ≈{rate} de masse ennemie en 30 s (d'habitude ≈{base}). Félicite ce joueur.")
+            };
+            todo = Some((ai, Some(i), question));
+        }
+        let Some((ai, requester, question)) = todo else {
+            return;
+        };
+        self.feat_said.insert(ai, Instant::now());
+        self.ask_llm(
+            ai,
+            Ask {
+                from: "pont".into(),
+                question,
+                requester,
+                scope: Scope::Feat,
+                urgent: false,
+            },
+        );
+    }
+
     fn on_llm(&mut self, army: i64, chunk: llm::Chunk) {
         match chunk {
             llm::Chunk::Sentence(s) => self.on_sentence(army, s),
@@ -2163,6 +2309,61 @@ suis le tableau d'arbitrage."
 }
 
 /// Ligne « Totaux » : chiffres par camp et rapport de force, déjà calculés.
+/// Hauts faits : fenêtre du taux de destructions, seuil absolu (masse en 30 s), facteur au-dessus
+/// de l'habitude, états consécutifs au-dessus du seuil avant de réagir, puis silence de l'IA.
+const FEAT_WINDOW: Duration = Duration::from_secs(30);
+const FEAT_MIN: i64 = 2000;
+const FEAT_FACTOR: f64 = 3.0;
+const FEAT_SUSTAIN: u32 = 2;
+const FEAT_SILENCE: Duration = Duration::from_secs(180);
+const FEAT_SILENCE_ACU: Duration = Duration::from_secs(30);
+const FEAT_KEEP: Duration = Duration::from_secs(20);
+
+/// Suivi des destructions d'une armée : masse ennemie détruite (cumul du moteur) au fil des
+/// états, habitude (moyenne glissante du taux sur 30 s) et anti-spam.
+#[derive(Default)]
+struct FeatTrack {
+    samples: VecDeque<(Instant, i64)>,
+    base: Option<f64>,
+    hot: u32,
+    fired: bool,
+}
+
+impl FeatTrack {
+    /// Nouvel échantillon ; rend (taux sur 30 s, habitude) au moment de réagir : pic soutenu
+    /// (FEAT_SUSTAIN états de suite), une seule fois par pic.
+    fn update(&mut self, now: Instant, kmass: i64) -> Option<(i64, i64)> {
+        self.samples.push_back((now, kmass));
+        while self
+            .samples
+            .get(1)
+            .is_some_and(|(t, _)| now.duration_since(*t) >= FEAT_WINDOW)
+        {
+            self.samples.pop_front();
+        }
+        let (t0, k0) = *self.samples.front()?;
+        if now.duration_since(t0) < FEAT_WINDOW.mul_f64(0.8) {
+            return None; // pas encore 30 s d'historique
+        }
+        let rate = (kmass - k0).max(0);
+        let base = *self.base.get_or_insert(rate as f64);
+        let peak = rate >= FEAT_MIN && rate as f64 >= FEAT_FACTOR * base;
+        if !peak {
+            self.hot = 0;
+            self.fired = false;
+            // habitude sur ~5 min (un état toutes les 5 s) ; les pics ne la gonflent pas
+            self.base = Some(base * 0.98 + rate as f64 * 0.02);
+            return None;
+        }
+        self.hot += 1;
+        if self.hot >= FEAT_SUSTAIN && !self.fired {
+            self.fired = true;
+            return Some((rate, base.round() as i64));
+        }
+        None
+    }
+}
+
 /// Réserve de ravitaillement (%) sous laquelle un groupe est « à sec » (Supply Network) :
 /// cadence 0,10 et vitesse 0,05, il ne peut plus se replier seul.
 const DRY: i64 = 5;
@@ -2581,6 +2782,9 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         promised: HashMap::new(),
         consent: HashMap::new(),
         poi_lvl: HashMap::new(),
+        feats: HashMap::new(),
+        feat_said: HashMap::new(),
+        feat_queue: Vec::new(),
         poi_alert_at: HashMap::new(),
         hidden: HashSet::new(),
         humans: HashMap::new(),
@@ -2693,7 +2897,33 @@ fn main() {
 mod tests {
     use super::{
         drop_amounts, mask_numbers, promises_gift, redact_state, strip_own_name, totals_line,
+        FeatTrack,
     };
+    use std::time::{Duration, Instant};
+    #[test]
+    fn feat_peaks() {
+        let t0 = Instant::now();
+        let at = |s: u64| t0 + Duration::from_secs(s);
+        let mut f = FeatTrack::default();
+        // 2 minutes calmes : 300 de masse détruite toutes les 5 s (1 800 en 30 s, sous le seuil)
+        let mut k = 0;
+        for s in (0..=120).step_by(5) {
+            assert_eq!(f.update(at(s), k), None);
+            k += 300;
+        }
+        // grosse bataille : 3 000 toutes les 5 s ; réaction au 2e état au-dessus du seuil, une fois
+        let mut fired = Vec::new();
+        for s in (125..=180).step_by(5) {
+            k += 3000;
+            if let Some(p) = f.update(at(s), k) {
+                fired.push((s, p));
+            }
+        }
+        assert_eq!(fired.len(), 1, "{fired:?}");
+        assert!(fired[0].0 <= 135, "{fired:?}");
+        assert!(fired[0].1 .0 >= 6000);
+    }
+
     #[test]
     fn consent_redaction() {
         let mut v = serde_json::json!({

@@ -130,12 +130,13 @@ for k = 1, 4 do table.insert(Pool, U("AIR", 256, 256, k ~= 4)) end
 table.insert(Pool, U("STRUCTURE", 450, 50, true))
 table.insert(Pool, U("STRUCTURE", 460, 60, true))
 local Added = 0
-function _addEnemy(kind, x, z) table.insert(Pool, U(kind, x, z, true)) end
+function _addEnemy(kind, x, z) local u = U(kind, x, z, true); table.insert(Pool, u); return u end
 function Brain:GetUnitsAroundPoint(c, p, r, who)
   if who == "Ally" then return {} end
   local want = math.floor(GetGameTick() / 50)
   while Added < want do Added = Added + 1; table.insert(Pool, U("LAND", 70 + Added, 455, true)) end
   if GetGameTick() >= 100 then Pool[1].Dead = true end
+  for _, u in ipairs(Pool) do if u.killAt and GetGameTick() >= u.killAt then u.Dead = true end end
   local t = {}
   for _, u in ipairs(Pool) do if not u.Dead then table.insert(t, u) end end
   return t
@@ -224,6 +225,12 @@ def chat(sender, text):
         _, x, z = text.split()
         print(f'  [jeu] le Coop Patch libère un extracteur en ({x}, {z})')
         lua.eval('function(x, z) rawget(_G, "WAFL_LLM_Event")("mex_release", {army = 2, to = 1, x = x, z = z, kind = "mex", reserved = 180}) end')(float(x), float(z))
+        return
+    if text.startswith('!tueexp '):
+        # « !tueexp X Z » : un expérimental ennemi vu en (X, Z), détruit 6 s plus tard (haut fait)
+        _, x, z = text.split()
+        print(f'  [jeu] un expérimental ennemi en ({x}, {z}) va être détruit')
+        lua.eval('function(x, z) local u = _addEnemy("EXPERIMENTAL", x, z); u.killAt = GetGameTick() + 60 end')(float(x), float(z))
         return
     if text.startswith('!menace '):
         # « !menace X Z N » : N terrestres ennemies vues en (X, Z) (veille des menaces, arbitrage)

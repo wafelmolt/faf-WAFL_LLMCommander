@@ -60,6 +60,15 @@ partie, pas de risque de désynchronisation.
   proche, ACU en tête puis Centre logistique. Ravitaillement lu dans Supply Network (`SNReserve`) quand
   il est actif.
 
+## Hauts faits (v14)
+
+Le pont suit, pour chaque armée de l'équipe, la masse ennemie détruite (statistique du moteur
+`Enemies_MassValue_Destroyed`). Un pic sur 30 s (au moins 2 000, et trois fois l'habitude de l'armée sur
+~5 min), soutenu sur deux états de suite, fait réagir l'IA alliée en une phrase : elle félicite le joueur,
+ou se réjouit sobrement si c'est elle. Une cible stratégique ennemie vue détruite (ACU, expérimental,
+lance-missile, défense antimissile, artillerie stratégique) déclenche aussi une réaction. Une seule
+réaction par pic, puis 3 min de silence pour l'IA (30 s après un ACU). `--no-feats` désactive tout.
+
 ## Collecte des données (v14)
 
 Au début de chaque partie, une fenêtre demande à chaque joueur s'il accepte que son pseudo, ses messages
