@@ -30,6 +30,10 @@ const ACK_TIMEOUT: Duration = Duration::from_secs(5);
 const HISTORY: usize = 12;
 /// Phrases dites au plus par réponse du LLM : le chat doit rester lisible.
 const MAX_SENTENCES: usize = 2;
+/// un même extracteur libéré n'est annoncé qu'une fois dans ce délai
+const MEX_SPOT_SILENCE: Duration = Duration::from_secs(900);
+/// une annonce d'extracteur au plus par IA et par joueur dans ce délai (les autres sont regroupées)
+const MEX_PAIR_SILENCE: Duration = Duration::from_secs(90);
 /// un commentaire de signal au plus par joueur pendant ce délai
 const SIGNAL_COOLDOWN: Duration = Duration::from_secs(30);
 
@@ -461,6 +465,11 @@ struct Bridge {
     said: HashMap<i64, usize>,
     /// IA qui ont déjà dit au moins une phrase pour la requête en cours
     spoke: HashSet<i64>,
+    /// extracteurs annoncés : par emplacement, et par (IA, joueur) avec le nombre regroupé
+    mex_spot: HashMap<(i64, i64), Instant>,
+    mex_pair: HashMap<(i64, i64), (Option<Instant>, u32)>,
+    /// texte libre du modèle en mode outils : sa réflexion, jamais dite (secours : voir fin de flux)
+    thought: HashMap<i64, Vec<String>>,
     /// dépense cumulée ($), requêtes envoyées, coût inconnu signalé
     spent: f64,
     requests: u64,
@@ -876,7 +885,6 @@ impl Bridge {
             self.note(format!(
                 "(levier de {nick} refusé par le jeu : {what}, {why})"
             ));
-            self.say(army, format!("(impossible pour l'instant : {why})"), None);
         }
     }
 
@@ -933,26 +941,71 @@ impl Bridge {
     }
 
     fn on_event(&mut self, v: Value) {
-        if v["kind"].as_str() != Some("mex_release") {
+        let kind = v["kind"].as_str().unwrap_or("");
+        if kind != "mex_release" && kind != "mex_gift" {
             return;
         }
         if v["to"].as_i64().is_some_and(|t| self.hidden.contains(&t)) {
             return; // joueur sans accord de collecte : rien dans l'historique du LLM
         }
         let army = v["army"].as_i64().unwrap_or(-1);
-        let to = self.nick(v["to"].as_i64().unwrap_or(-1));
-        let what = if v["what"].as_str() == Some("hydro") {
-            "ma centrale à hydrocarbure"
+        let to_i = v["to"].as_i64().unwrap_or(-1);
+        let to = self.nick(to_i);
+        let (x, z) = (v["x"].as_i64().unwrap_or(0), v["z"].as_i64().unwrap_or(0));
+        // un même emplacement n'est annoncé qu'une fois par MEX_SPOT_SILENCE
+        if self
+            .mex_spot
+            .get(&(x, z))
+            .is_some_and(|t| t.elapsed() < MEX_SPOT_SILENCE)
+        {
+            println!("[équilibre] ({x}, {z}) déjà annoncé : rien dans le chat");
+            return;
+        }
+        self.mex_spot.insert((x, z), Instant::now());
+        // une annonce au plus par MEX_PAIR_SILENCE pour un même joueur : les autres sont comptées
+        let pair = self.mex_pair.entry((army, to_i)).or_insert((None, 0));
+        if pair
+            .0
+            .is_some_and(|t: Instant| t.elapsed() < MEX_PAIR_SILENCE)
+        {
+            pair.1 += 1;
+            println!("[équilibre] ({x}, {z}) pour {to} : regroupé avec la prochaine annonce");
+            return;
+        }
+        let others = std::mem::take(&mut pair.1);
+        pair.0 = Some(Instant::now());
+        let hydro = v["what"].as_str() == Some("hydro");
+        let zone = v["zone"].as_str().unwrap_or("?");
+        let more = if others > 0 {
+            format!(" (et {others} autre(s) depuis ma dernière annonce)")
         } else {
-            "mon extracteur"
+            String::new()
         };
-        let mins = (v["reserved"].as_i64().unwrap_or(180) + 30) / 60;
-        let text = format!(
-            "{to}, je libère {what} en zone {} ({}, {}) : l'emplacement t'est réservé {mins} min, construis-y le tien.",
-            v["zone"].as_str().unwrap_or("?"),
-            v["x"].as_i64().unwrap_or(0),
-            v["z"].as_i64().unwrap_or(0)
-        );
+        let text = if kind == "mex_gift" {
+            let tech = v["tech"]
+                .as_i64()
+                .map_or(String::new(), |t| format!(" T{t}"));
+            let what = if hydro {
+                "ma centrale à hydrocarbure"
+            } else {
+                "mon extracteur"
+            };
+            let st = match v["storages"].as_i64() {
+                Some(n) if n > 0 => format!(" avec {n} stockage(s)"),
+                _ => String::new(),
+            };
+            format!("{to}, je te donne {what}{tech}{st} en zone {zone} ({x}, {z}), déjà construit{more}.")
+        } else {
+            let what = if hydro {
+                "ma centrale à hydrocarbure"
+            } else {
+                "mon extracteur"
+            };
+            let mins = (v["reserved"].as_i64().unwrap_or(180) + 30) / 60;
+            format!(
+                "{to}, je libère {what} en zone {zone} ({x}, {z}) : réservé {mins} min pour toi{more}."
+            )
+        };
         println!("[équilibre] {} → {to} : {text}", self.nick(army));
         if self.live && self.cfg.mode != Mode::Listen {
             self.say(army, text, None);
@@ -1288,9 +1341,12 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
             return String::new();
         };
         let mut parts = Vec::new();
-        match lv["order_cd"].as_i64() {
-            Some(cd) => parts.push(format!("prochain ordre de combat possible dans {cd} s")),
-            None => parts.push("ordre de combat possible maintenant".to_string()),
+        match (lv["order_cd"].as_i64(), lv["orders"].as_i64()) {
+            (Some(cd), _) => parts.push(format!(
+                "aucun ordre de combat disponible avant {cd} s (outil ordre retiré)"
+            )),
+            (None, Some(n)) => parts.push(format!("{n} ordre(s) de combat disponible(s)")),
+            (None, None) => parts.push("ordre de combat possible maintenant".to_string()),
         }
         if let Some(f) = lv["focus"].as_str() {
             parts.push(format!(
@@ -1651,11 +1707,24 @@ sans nuire à la clarté ni aux règles."))
 ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\n\n{extracts}{}\n\n{message}",
             self.describe_state(army),
             history,
-            if self.cfg.tools { levers::help_tools(ask.scope) } else { levers::help(ask.scope) }
+            if self.cfg.tools {
+                format!("{}\n{}", levers::DIRE_RULE, levers::help_tools(ask.scope))
+            } else {
+                levers::help(ask.scope).to_string()
+            }
         );
         let call = llm::Call {
             tools: if self.cfg.tools {
+                // plus d'ordre disponible pour l'instant : l'outil est retiré (pas de refus à dire)
+                let no_order = self
+                    .intel
+                    .iter()
+                    .find(|t| t["army"] == army)
+                    .is_some_and(|t| t["levers"]["order_cd"].is_i64());
                 levers::tools(ask.scope)
+                    .into_iter()
+                    .filter(|t| !(no_order && t["name"] == "ordre"))
+                    .collect()
             } else {
                 Vec::new()
             },
@@ -1676,8 +1745,25 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 Scope::Request => "",
             }
         );
+        // taille de chaque bloc du prompt (≈ 4 caractères par jeton) : où partent les jetons
+        let state_len = self.describe_state(army).len();
+        let tools_len: usize = call.tools.iter().map(|t| t.to_string().len()).sum();
+        println!(
+            "[jetons] prompt ≈{} : état {}, chat {}, base {}, consignes {}, outils {}, système {}",
+            (llm::SYSTEM_PROMPT.len() + user_content.len() + tools_len) / 4,
+            state_len / 4,
+            history.len() / 4,
+            extracts.len() / 4,
+            (user_content
+                .len()
+                .saturating_sub(state_len + history.len() + extracts.len()))
+                / 4,
+            tools_len / 4,
+            llm::SYSTEM_PROMPT.len() / 4
+        );
         self.current.insert(army, ask);
         self.said.remove(&army);
+        self.thought.remove(&army);
         thread::spawn(move || {
             llm::stream(
                 &provider,
@@ -2245,7 +2331,18 @@ suis le tableau d'arbitrage."
 
     fn on_llm(&mut self, army: i64, chunk: llm::Chunk) {
         match chunk {
+            llm::Chunk::Sentence(s) if self.cfg.tools => {
+                // en mode outils, le chat passe par l'outil dire : le texte libre est sa réflexion
+                println!("[llm] {} (réflexion, non dite) : {s}", self.nick(army));
+                self.thought.entry(army).or_default().push(s);
+            }
             llm::Chunk::Sentence(s) => self.on_sentence(army, s),
+            llm::Chunk::Tool { name, args } if name == "dire" => {
+                let text = args["texte"].as_str().unwrap_or("").trim().to_string();
+                for s in llm::split_sentences(&text) {
+                    self.on_sentence(army, s);
+                }
+            }
             llm::Chunk::Tool { name, args } => match levers::tool_to_tag(&name, &args) {
                 Ok(tag) => {
                     println!("[llm] {} appelle l'outil {name} {args}", self.nick(army));
@@ -2271,6 +2368,23 @@ suis le tableau d'arbitrage."
                     "[llm] fini ({stop}) : premier texte {} ms, total {total_ms} ms",
                     first_ms.map_or("-".into(), |m| m.to_string())
                 );
+                if let Some(u) = usage {
+                    println!(
+                        "[jetons] facturés : {} en entrée, {} en sortie",
+                        u.input, u.output
+                    );
+                }
+                // secours : réponse à un joueur écrite sans l'outil dire, on la dit quand même
+                let thought = self.thought.remove(&army).unwrap_or_default();
+                let request = self
+                    .current
+                    .get(&army)
+                    .is_some_and(|a| a.scope == Scope::Request);
+                if request && !self.spoke.contains(&army) {
+                    for t in thought {
+                        self.on_sentence(army, t);
+                    }
+                }
                 match self.cost_of(usage) {
                     Some(c) => {
                         self.spent += c;
@@ -2808,6 +2922,9 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         acted: HashSet::new(),
         said: HashMap::new(),
         spoke: HashSet::new(),
+        thought: HashMap::new(),
+        mex_spot: HashMap::new(),
+        mex_pair: HashMap::new(),
         spent: 0.0,
         requests: 0,
         warned_unknown_cost: false,

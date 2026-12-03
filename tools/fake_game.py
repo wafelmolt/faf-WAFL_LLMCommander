@@ -239,6 +239,12 @@ def chat(sender, text):
         print(f'  [jeu] le Coop Patch libère un extracteur en ({x}, {z})')
         lua.eval('function(x, z) rawget(_G, "WAFL_LLM_Event")("mex_release", {army = 2, to = 1, x = x, z = z, kind = "mex", reserved = 180}) end')(float(x), float(z))
         return
+    if text.startswith('!don '):
+        # conversion d'un extracteur par le Coop Patch : « !don X Z » (IA alliée 2 → joueur 1, T2)
+        _, x, z = text.split()
+        print(f'  [jeu] le Coop Patch donne un extracteur en ({x}, {z})')
+        lua.eval('function(x, z) rawget(_G, "WAFL_LLM_Event")("mex_gift", {army = 2, to = 1, x = x, z = z, kind = "mex", bp = "ueb1202", tech = 2, storages = 1}) end')(float(x), float(z))
+        return
     if text.startswith('!tueexp '):
         # « !tueexp X Z » : un expérimental ennemi vu en (X, Z), détruit 6 s plus tard (haut fait)
         _, x, z = text.split()

@@ -254,7 +254,7 @@ pub fn help(scope: Scope) -> &'static str {
         Scope::Request => "Leviers (tu commandes tes propres forces) : pour agir, ajoute une balise à la fin de ta réponse, \
 par exemple [[defendre SO]]. Balises possibles :\n\
 - [[defendre ZONE]], [[tenir ZONE]], [[frapper ZONE]] : envoie ton groupe d'attaque (ZONE = NO, N, NE, O, C, E, SO, S, SE) ; \
-[[defendre base]] = la base du joueur qui te parle. Un ordre toutes les 30 s au plus.\n\
+[[defendre base]] = la base du joueur qui te parle. 3 ordres d'affilée au plus, puis un toutes les 20 s.\n\
 - [[donner masse N PSEUDO]] ou [[donner energie N PSEUDO]] : don à un joueur humain allié (N et PSEUDO facultatifs ; \
 sans PSEUDO, le don va au joueur qui te parle). [[donner recherche N PSEUDO]] : points de recherche (Research Mode). \
 Un don par joueur et par ressource toutes les 45 s.\n\
@@ -276,16 +276,17 @@ rien ne sera dit dans le chat. Une orientation déjà en cours (voir « Tes levi
 Ne change pas d'avis sans fait nouveau par rapport à tes décisions récentes (voir le chat). \
 Aucun don ni aucune autre action n'est possible ici : n'en promets pas.",
         Scope::Signal => "SIGNAL D'UN JOUEUR : ton pilote DLAI exécute déjà ce signal avec tes unités, \
-ne redonne pas l'ordre. Réponds en UNE phrase courte à ce joueur : ce que tu sais de la zone d'après l'état \
+ne redonne pas l'ordre. Réponds avec dire en UNE phrase courte à ce joueur : ce que tu sais de la zone d'après l'état \
 (ennemis repérés, ou rien de repéré), ou une réserve utile. Si le signal le justifie vraiment, tu peux ajuster :\n\
 - [[production terre|air|mer|tech|rush|defense|normale MINUTES]] (10 min au plus)\n\
 - [[posture rush|tech|tortue|contre MINUTES]] (10 min au plus)\n\
 Aucun don ni aucun autre levier ici.",
-        Scope::Alert => "ALERTE AUTOMATIQUE : personne ne t'a parlé. Préviens tes alliés en une phrase courte. \
+        Scope::Alert => "ALERTE AUTOMATIQUE : personne ne t'a parlé. Si la menace est sérieuse, préviens tes alliés avec \
+dire en UNE phrase courte qui commence par le fait (« 30 unités ennemies en SO vers ta base »), pas par « je préviens ». \
 Si la menace est réelle, tu peux envoyer ton groupe la défendre avec [[defendre ZONE]] ou [[defendre base]] \
 (base = celle qui est menacée), ou [[tenir ZONE]] ; aucun autre levier n'est permis ici.",
         Scope::Feat => "HAUT FAIT : personne ne t'a parlé. Réagis en UNE phrase courte et naturelle, sans flatterie \
-excessive ni point d'exclamation en série : félicite le joueur nommé, ou, si c'est toi, réjouis-toi sobrement. \
+excessive ni point d'exclamation en série, avec dire : félicite le joueur nommé, ou, si c'est toi, réjouis-toi sobrement. \
 Si c'est utile, ajoute en quelques mots comment exploiter l'avantage. Aucun levier ici : n'annonce aucune action.",
     }
 }
@@ -299,7 +300,8 @@ pub fn tools(scope: Scope) -> Vec<Value> {
         json!({
             "name": "ordre",
             "description": "Envoie ton groupe d'attaque (DarkLegacyAI) défendre, tenir ou frapper une zone. \
-        zone « base » = la base du joueur concerné. Un ordre toutes les 30 s au plus.",
+        zone « base » = la base du joueur concerné. 3 ordres d'affilée au plus (pour corriger \
+        ou combiner), puis un toutes les 20 s.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -353,7 +355,21 @@ pub fn tools(scope: Scope) -> Vec<Value> {
             "additionalProperties": false,
         }
     });
-    match scope {
+    let dire = json!({
+        "name": "dire",
+        "description": "Seul moyen de parler aux joueurs dans le chat. Une ou deux phrases courtes, utiles aux joueurs : \
+    ce que tu fais ou ce qu'il faut savoir. Jamais ton raisonnement, tes outils, leurs délais ni les règles du jeu \
+    de leviers. Sans rien d'utile à dire, ne l'appelle pas.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "texte": { "type": "string", "maxLength": 240 },
+            },
+            "required": ["texte"],
+            "additionalProperties": false,
+        }
+    });
+    let mut v = match scope {
         Scope::Request => vec![
             ordre(&["defendre", "tenir", "frapper"]),
             don,
@@ -363,7 +379,9 @@ pub fn tools(scope: Scope) -> Vec<Value> {
         Scope::Alert => vec![ordre(&["defendre", "tenir"])],
         Scope::Review | Scope::Signal => vec![production, posture],
         Scope::Feat => Vec::new(),
-    }
+    };
+    v.push(dire);
+    v
 }
 
 /// Appel d'outil → balise équivalente (vérifiée ensuite par `parse`, comme une balise écrite).
@@ -402,30 +420,36 @@ pub fn tool_to_tag(name: &str, args: &Value) -> Result<String, String> {
     Ok(tag)
 }
 
+/// Règle commune du mode outils : le chat passe par l'outil dire.
+pub const DIRE_RULE: &str = "Chat : seul ce que tu passes à l'outil dire est montré aux joueurs ; ton texte libre \
+reste privé (tu peux y réfléchir brièvement). Dans dire : des faits et des actions, jamais tes outils, leurs délais, \
+tes limites ni ton raisonnement.";
+
 /// Consignes des leviers quand ils sont donnés en outils (le détail est dans leur description).
 pub fn help_tools(scope: Scope) -> &'static str {
     match scope {
         Scope::Request => "Leviers : tu agis seulement en appelant les outils fournis (ordre, don, production, posture), \
 jamais en écrivant une balise. Un appel est exécuté tout de suite : ne le fais que pour une action que tu fais maintenant, \
 jamais pour une proposition ni une condition. Un ordre ou un accord du joueur \
-(« vas-y », « défends ma base ») suffit : exécute-le sans redemander ; annonce ce que tu fais en une phrase, sans montant pour un don. Sans demande d'action, n'appelle aucun outil. \
+(« vas-y », « défends ma base ») suffit : exécute-le sans redemander ; annonce ce que tu fais en une phrase (outil dire), sans montant pour un don. Sans demande d'action, n'appelle aucun autre outil que dire. \
 Aucun autre levier n'existe : pas d'éclaireur, de repli, de construction ni de micro ; ne dis jamais que tu le fais, \
 conseille plutôt aux joueurs de le faire.",
         Scope::Review => "POINT STRATÉGIQUE PÉRIODIQUE : personne ne t'a parlé. Décide si tu changes ta production \
 ou ta posture au vu de l'état (menaces, rapport de force par catégorie, ce qu'on sait de l'ennemi), avec les outils \
-production et posture. Si tu changes quelque chose, annonce-le en UNE phrase courte avec ta raison et appelle l'outil. \
-Si rien ne justifie un changement, réponds seulement « RAS », sans outil ni commentaire : rien ne sera dit dans le chat. \
+production et posture. Si tu changes quelque chose, appelle l'outil et annonce le changement avec dire en UNE phrase \
+courte (quoi et pourquoi, en une proposition). Si rien ne justifie un changement, n'appelle aucun outil : rien ne sera dit. \
 Une orientation déjà en cours (voir « Tes leviers ») n'a pas à être renouvelée. Ne change pas d'avis sans fait nouveau \
 par rapport à tes décisions récentes (voir le chat). Aucun don ni aucune autre action n'est possible ici : n'en promets pas.",
-        Scope::Alert => "ALERTE AUTOMATIQUE : personne ne t'a parlé. Préviens tes alliés en une phrase courte. \
+        Scope::Alert => "ALERTE AUTOMATIQUE : personne ne t'a parlé. Si la menace est sérieuse, préviens tes alliés avec \
+dire en UNE phrase courte qui commence par le fait (« 30 unités ennemies en SO vers ta base »), pas par « je préviens ». \
 Si la menace est réelle, tu peux envoyer ton groupe la défendre ou tenir avec l'outil ordre (zone « base » = la base \
 menacée) ; aucun autre levier n'est permis ici.",
         Scope::Signal => "SIGNAL D'UN JOUEUR : ton pilote DLAI exécute déjà ce signal avec tes unités, ne redonne pas \
-l'ordre. Réponds en UNE phrase courte à ce joueur : ce que tu sais de la zone d'après l'état (ennemis repérés, ou rien \
+l'ordre. Réponds avec dire en UNE phrase courte à ce joueur : ce que tu sais de la zone d'après l'état (ennemis repérés, ou rien \
 de repéré), ou une réserve utile. Si le signal le justifie vraiment, tu peux ajuster ta production ou ta posture avec \
 leurs outils. Aucun don ni aucun autre levier ici.",
         Scope::Feat => "HAUT FAIT : personne ne t'a parlé. Réagis en UNE phrase courte et naturelle, sans flatterie \
-excessive ni point d'exclamation en série : félicite le joueur nommé, ou, si c'est toi, réjouis-toi sobrement. \
+excessive ni point d'exclamation en série, avec dire : félicite le joueur nommé, ou, si c'est toi, réjouis-toi sobrement. \
 Si c'est utile, ajoute en quelques mots comment exploiter l'avantage. Aucun levier ici : n'annonce aucune action.",
     }
 }
@@ -458,8 +482,9 @@ mod tests {
             .iter()
             .map(|t| t["name"].as_str().unwrap().to_string())
             .collect();
-        assert_eq!(names, vec!["ordre"]);
-        assert_eq!(tools(Scope::Review).len(), 2);
+        assert_eq!(names, vec!["ordre", "dire"]);
+        assert_eq!(tools(Scope::Review).len(), 3);
+        assert_eq!(tools(Scope::Feat).len(), 1);
     }
 
     #[test]
