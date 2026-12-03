@@ -8,6 +8,7 @@
 
 mod follow;
 mod inbox;
+mod kb;
 mod launch;
 mod levers;
 mod llm;
@@ -444,6 +445,8 @@ struct Bridge {
     feat_said: HashMap<i64, Instant>,
     /// cibles stratégiques détruites en attente d'une IA libre (gardées FEAT_KEEP)
     feat_queue: Vec<(Instant, i64, Value)>,
+    /// base de connaissances (glossaire, règles, fiches d'unités de la partie)
+    kb: Option<kb::Kb>,
     poi_alert_at: HashMap<(i64, String), Instant>,
     /// dernier point stratégique autonome, par IA
     review_at: HashMap<i64, Instant>,
@@ -650,6 +653,9 @@ impl Bridge {
         self.feats.clear();
         self.feat_said.clear();
         self.feat_queue.clear();
+        if let Some(kb) = self.kb.as_mut() {
+            kb.clear_units();
+        }
         self.poi_alert_at.clear();
         self.review_at.clear();
         self.history.clear();
@@ -711,6 +717,19 @@ impl Bridge {
                 }
             }
             "consent" => self.on_consent(&v),
+            "bp" => {
+                if let (Some(kb), Some(u)) = (self.kb.as_mut(), v["u"].as_array()) {
+                    kb.add_units(u);
+                }
+            }
+            "bp_done" => {
+                if let Some(kb) = &self.kb {
+                    println!(
+                        "[base] {} fiches d'unités chargées depuis les blueprints de la partie",
+                        kb.units()
+                    );
+                }
+            }
             "state" => {
                 let mut v = v;
                 self.redact(&mut v);
@@ -1593,6 +1612,22 @@ danger = ennemis connus à portée de tir, de nul à critique) :\n{s}",
             println!("[llm] URGENCE de {} : réponse immédiate", ask.from);
         }
         let history = self.render_history(army);
+        // base de connaissances : seulement ce qui touche le message d'un joueur
+        let extracts = match (&self.kb, ask.scope) {
+            (Some(kb), Scope::Request) => {
+                let hits = kb.search(&ask.question);
+                if !hits.is_empty() {
+                    let titles: Vec<&str> = hits.iter().map(|h| h.title.as_str()).collect();
+                    println!(
+                        "[base] {} extrait(s) pour {nick} : {}",
+                        hits.len(),
+                        titles.join(", ")
+                    );
+                }
+                kb::render(&hits)
+            }
+            _ => String::new(),
+        };
         let message = match ask.scope {
             Scope::Request if ask.urgent => format!(
                 "Message URGENT de {} : {}\nURGENCE : ce joueur a besoin d'aide tout de suite. Réponds en UNE phrase \
@@ -1613,7 +1648,7 @@ sans nuire à la clarté ni aux règles."))
             .unwrap_or_default();
         let user_content = format!(
             "Tu es {nick}.{persona}\n{}\nDerniers messages du chat (heure de jeu ; les chiffres des messages d'IA sont masqués : \
-ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\n\n{}\n\n{message}",
+ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\n\n{extracts}{}\n\n{message}",
             self.describe_state(army),
             history,
             if self.cfg.tools { levers::help_tools(ask.scope) } else { levers::help(ask.scope) }
@@ -2785,6 +2820,13 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         feats: HashMap::new(),
         feat_said: HashMap::new(),
         feat_queue: Vec::new(),
+        kb: match kb::Kb::new() {
+            Ok(k) => Some(k),
+            Err(e) => {
+                eprintln!("[base] base de connaissances indisponible : {e}");
+                None
+            }
+        },
         poi_alert_at: HashMap::new(),
         hidden: HashSet::new(),
         humans: HashMap::new(),

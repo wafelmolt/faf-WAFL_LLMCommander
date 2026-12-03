@@ -147,6 +147,19 @@ function EntityCategoryContains(c, u)
   return u.kind == k
 end
 ScenarioInfo = { size = {512, 512} }
+-- quelques blueprints d'unites (fiches de la base de connaissances) ; le 2e index est numerique
+-- comme dans __blueprints du jeu, et un projectile n'est pas une unite
+__blueprints = {
+  url0402 = {BlueprintId = "url0402", Description = "<LOC url0402_desc>Experimental Spiderbot",
+    General = {FactionName = "Cybran", UnitName = "<LOC url0402_name>Monkeylord"},
+    Categories = {"EXPERIMENTAL", "LAND", "MOBILE", "DIRECTFIRE"}, Economy = {BuildCostMass = 20000, BuildCostEnergy = 300000},
+    Defense = {MaxHealth = 45000}, Physics = {MaxSpeed = 3}, Weapon = {{Label = "HeavyMicrowaveLaser", MaxRadius = 40}, {Label = "DeathWeapon", WeaponCategory = "Death", MaxRadius = 10}}},
+  uab4302 = {BlueprintId = "uab4302", Description = "Strategic Missile Defense",
+    General = {FactionName = "Aeon", UnitName = "Will O'Wisp"}, Categories = {"STRUCTURE", "TECH3", "ANTIMISSILE", "SILO", "DEFENSE"},
+    Economy = {BuildCostMass = 1200}, Defense = {MaxHealth = 3000}},
+  proj = {BlueprintId = "proj", Categories = {"PROJECTILE"}},
+}
+__blueprints[1] = __blueprints.url0402
 MODS = {}
 function GetGameTimeSeconds() return GetGameTick() / 10 end
 function GetSurfaceHeight(x, z) return 10 end
@@ -252,6 +265,7 @@ LOG('WAFLLLM {"k":"ui_hello","proto":1,"next":1,"focus":1}')
 ui.Start(False)  # le fil qui attend la partie puis le choix n'est pas lancé (ForkThread est un bouchon)
 # choix du joueur sur la collecte des données (mémorisé : FAKE_CONSENT=0 pour un refus)
 lua.eval('import("/mods/WAFL_LLMCommander/lua/ui/Consent.lua")').Ask(ui.Consented)
+sim.EmitBlueprints()  # fiches d'unités (le vrai sim le fait 1 s après le lancement)
 sim.EmitState()
 script = sys.argv[3] if len(sys.argv) > 3 else 'ia ping|ia couvre mon flanc naval|bonjour tout le monde|ia état ?'
 messages = script.split('|')

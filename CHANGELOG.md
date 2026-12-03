@@ -7,12 +7,13 @@ Les archives non validées en partie s'appellent `-SNAPSHOT.aaaammjj+SHA`.
 
 ## [À venir]
 Feuille de route validée le 03/12/2026 (toujours en v14 tant que la version n'est pas figée) :
-- **Base de connaissances** (DuckDB, recherche vectorielle) : glossaire, fiches d'unités tirées des
-  blueprints, règles des mods, consultées à la demande. Cas d'usage à discuter avant de coder.
+- **Recherche vectorielle** pour la base de connaissances, si le plein texte ne suffit pas en partie
+  (modèle proposé par Wafèlmolt : lightonai/modernbert-embed-large, français et poids à vérifier).
+- **DuckDB** pour stocker les états de partie (tendances, audit), plus tard.
 - **v1.0 stable** : étiquette et Release après une partie réelle réussie.
 - En suspens : synthèse vocale (services payants à évaluer), leviers éclaireur et repli.
 
-## [v14] — 02-03/12/2026 — Points clés, veille des menaces, hauts faits, collecte des données
+## [v14] — 02-03/12/2026 — Points clés, veille des menaces, hauts faits, base de connaissances, collecte des données
 Archives v14-SNAPSHOT successives, même version du mod tant qu'elle n'est pas validée en partie.
 ### Ajouté
 - **Points clés** transmis au LLM : ACU (et ACU détruits), SACU, expérimentaux, défenses antimissiles,
@@ -36,6 +37,13 @@ Archives v14-SNAPSHOT successives, même version du mod tant qu'elle n'est pas v
   sur deux états de suite), ou cible stratégique ennemie vue détruite (ACU, expérimental, lance-missile,
   défense antimissile, artillerie stratégique). Anti-spam : une réaction par pic, puis 3 min de silence
   pour l'IA qui a réagi (30 s après un ACU ennemi). `--no-feats` les coupe.
+- **Base de connaissances** (SQLite FTS5 dans le pont, plein texte sans accents, classement bm25) :
+  glossaire des abréviations FAF et de nos mods, règles des mods WAFL et du pack, fiches d'unités tirées
+  des blueprints chargés dans la partie (jeu + mods : nom, faction, rôles, coût, PV, portée, vitesse).
+  Rien dans le contexte de départ : pour chaque message d'un joueur, le pont ajoute au plus 2 entrées
+  du glossaire ou des règles et 3 fiches d'unités, seulement si un terme du message touche leur titre ou
+  leurs mots-clés. DuckDB écarté pour ce besoin (extension fts téléchargée au premier usage, pont de
+  64 Mo, 11 min de compilation).
 - **Extracteurs libérés** : quand le Coop Patch libère un extracteur ou une centrale à hydrocarbure pour
   équilibrer l'équipe, l'IA l'annonce au joueur (zone, position, durée de réservation), pose un marqueur
   sur l'emplacement et un signal Déplacement. Interface : `WAFL_LLM_Event('mex_release', {...})` côté sim.
@@ -61,7 +69,7 @@ Archives v14-SNAPSHOT successives, même version du mod tant qu'elle n'est pas v
   maintenant `%APPDATA%\Forged Alliance Forever\logs`, sinon `C:\ProgramData\FAForever\logs`.
 ### Tests
 - e2e : jeu lancé par `--jeu` ; extracteur libéré ; accord puis refus de l'hôte ; veille des menaces,
-  tableau d'arbitrage, urgence du joueur, haut fait (expérimental ennemi détruit).
+  tableau d'arbitrage, urgence du joueur, haut fait (expérimental ennemi détruit), extraits de la base de connaissances.
 
 ## [v13] — 02/12/2026 — Synthèse vocale
 ### Ajouté
