@@ -25,6 +25,11 @@ Feuille de route validée le 02/12/2026, une PR par chantier :
 - **Extracteurs libérés** : quand le Coop Patch libère un extracteur ou une centrale à hydrocarbure pour
   équilibrer l'équipe, l'IA l'annonce au joueur (zone, position, durée de réservation), pose un marqueur
   sur l'emplacement et un signal Déplacement. Interface : `WAFL_LLM_Event('mex_release', {...})` côté sim.
+- **Collecte des données** : en début de partie, chaque joueur accepte ou refuse dans une fenêtre que
+  ses données partent vers l'IA générative (LLM) dont l'hôte a la responsabilité. Case « Se souvenir de
+  mon choix » gardée dans les préférences du jeu, redemandée si le texte change. Refus d'un joueur : ses
+  messages et signaux sont ignorés et son armée est retirée de l'état envoyé. Refus de l'hôte : le pont
+  reste inactif. Personne n'est exclu de la partie.
 ### Modifié
 - Consignes : un ordre ou un accord du joueur s'exécute sans redemander ; confirmation seulement contre un
   conseil de l'IA ; première personne, sans commenter ses règles ; toujours en français ; possessifs

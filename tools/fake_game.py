@@ -44,6 +44,7 @@ g.SessionIsReplay = lambda: False
 g.GetCurrentCommandSource = lambda: 0
 g.ArmyIsCivilian = lambda i: False
 g.IsAlly = lambda i, j: (i in (1, 2)) == (j in (1, 2))
+g._consent = os.environ.get('FAKE_CONSENT', '1') != '0'
 g._read = lambda p: open(vfs(p), encoding='utf-8').read()
 lua.execute('''
 table.getn = function(t) return #t end
@@ -194,8 +195,15 @@ function import(p)
   return m
 end
 function SimCallback(cb, sel)
-  import("/mods/WAFL_LLMCommander/lua/sim/LLMSim.lua").OnCallback(cb.Args)
+  local sim = import("/mods/WAFL_LLMCommander/lua/sim/LLMSim.lua")
+  if cb.Func == "WAFL_LLM_Consent" then sim.OnConsent(cb.Args) else sim.OnCallback(cb.Args) end
 end
+-- modules d'interface de FA : seule la partie « choix mémorisé » de Consent.lua tourne ici
+for _, p in ipairs({"/lua/ui/uiutil.lua", "/lua/maui/layouthelpers.lua", "/lua/maui/group.lua", "/lua/ui/controls/popups/popup.lua"}) do
+  MODS[p] = {}
+end
+function OkayToMessWithArmy(i) return i == 1 end
+function GetPreference(k) return {v = 1, ok = _consent} end
 ''')
 def event(t):
     print(f'  [jeu] {t}')
@@ -227,7 +235,9 @@ def chat(sender, text):
 
 # démarrage
 LOG('WAFLLLM {"k":"ui_hello","proto":1,"next":1,"focus":1}')
-ui.Start(False)  # active l'UI (le fil Run n'est pas lancé : ForkThread est un bouchon)
+ui.Start(False)  # le fil qui attend la partie puis le choix n'est pas lancé (ForkThread est un bouchon)
+# choix du joueur sur la collecte des données (mémorisé : FAKE_CONSENT=0 pour un refus)
+lua.eval('import("/mods/WAFL_LLMCommander/lua/ui/Consent.lua")').Ask(ui.Consented)
 sim.EmitState()
 script = sys.argv[3] if len(sys.argv) > 3 else 'ia ping|ia couvre mon flanc naval|bonjour tout le monde|ia état ?'
 messages = script.split('|')
