@@ -4,9 +4,14 @@
 
 use rusqlite::{params, Connection};
 use serde_json::Value;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 const GLOSSAIRE: &str = include_str!("../kb/glossaire.md");
 const REGLES: &str = include_str!("../kb/regles.md");
+/// Traductions du mod WAFL_DarkSideI18n (source unique : ses XLIFF), copiées par tools/sync_i18n.sh.
+const XLIFF_FR: &str = include_str!("../kb/i18n/fr.xlf");
+const XLIFF_SOURCE: &str = include_str!("../kb/i18n/SOURCE");
 
 /// Mots trop courants pour chercher (questions, consignes de jeu, zones).
 const STOP: &[&str] = &[
@@ -176,6 +181,8 @@ pub struct Hit {
 pub struct Kb {
     db: Connection,
     units: usize,
+    /// texte russe exact → français (T.exact du mod WAFL_DarkSideI18n)
+    fr: HashMap<String, String>,
 }
 
 impl Kb {
@@ -185,7 +192,11 @@ impl Kb {
             "CREATE VIRTUAL TABLE doc USING fts5(kind UNINDEXED, title, keys, body, \
              tokenize = 'unicode61 remove_diacritics 2');",
         )?;
-        let kb = Kb { db, units: 0 };
+        let kb = Kb {
+            db,
+            units: 0,
+            fr: parse_xliff(XLIFF_FR, "blueprints"),
+        };
         for (kind, text) in [("glossaire", GLOSSAIRE), ("règle", REGLES)] {
             for (title, keys, body) in sections(text) {
                 kb.insert(kind, &title, &keys, &body)?;
@@ -200,6 +211,49 @@ impl Kb {
             params![kind, title, keys, body],
         )?;
         Ok(())
+    }
+
+    /// Traductions des textes russes des plans d'unités : XLIFF embarqué (version du dépôt de
+    /// traduction au moment de la compilation), remplacé par un XLIFF plus récent posé dans
+    /// le dossier d'un mod « …DarkSideI18n… » (xliff/fr.xlf), s'il y en a un. Le mod n'a pas
+    /// besoin d'être actif : le sim garde les textes russes (Research Mode s'en sert).
+    pub fn load_translations(&mut self, mods: &Path) -> (String, usize) {
+        let mut dirs: Vec<PathBuf> = std::fs::read_dir(mods)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.contains("DarkSideI18n"))
+            })
+            .collect();
+        dirs.sort();
+        for d in dirs {
+            let f = d.join("xliff/fr.xlf");
+            if let Ok(text) = std::fs::read_to_string(&f) {
+                let t = parse_xliff(&text, "blueprints");
+                if !t.is_empty() {
+                    self.fr = t;
+                    return (f.display().to_string(), self.fr.len());
+                }
+            }
+        }
+        (
+            format!("XLIFF embarqué ({})", XLIFF_SOURCE.trim()),
+            self.fr.len(),
+        )
+    }
+
+    fn tr<'a>(&'a self, s: &'a str) -> &'a str {
+        let t = s.trim();
+        // « <LOC clé>texte » : la traduction porte sur le texte
+        let t = match t.strip_prefix("<LOC") {
+            Some(r) => r.split_once('>').map_or(t, |(_, x)| x.trim()),
+            None => t,
+        };
+        self.fr.get(t).map_or(t, |x| x.as_str())
     }
 
     /// Nombre de fiches d'unités chargées pour la partie en cours.
@@ -217,8 +271,11 @@ impl Kb {
     pub fn add_units(&mut self, list: &[Value]) {
         for u in list {
             let id = u["id"].as_str().unwrap_or("?");
-            let name = u["name"].as_str().unwrap_or("");
-            let desc = u["desc"].as_str().unwrap_or("");
+            // Dark Legacy génère des descriptions en russe : inutilisables pour l'IA, on les
+            // écarte (la fiche garde l'id, les rôles et les chiffres).
+            let name = latin(self.tr(u["name"].as_str().unwrap_or(""))).to_string();
+            let desc = latin(self.tr(u["desc"].as_str().unwrap_or(""))).to_string();
+            let (name, desc) = (name.as_str(), desc.as_str());
             let cats: Vec<&str> = u["roles"]
                 .as_str()
                 .unwrap_or("")
@@ -230,7 +287,13 @@ impl Kb {
                 .map(|(_, fr)| *fr)
                 .collect();
             let faction = u["f"].as_str().unwrap_or("");
-            let title = if name.is_empty() { desc } else { name };
+            let title = if !name.is_empty() {
+                name
+            } else if !desc.is_empty() {
+                desc
+            } else {
+                id
+            };
             let keys = format!("{id} {name} {desc} {faction} {}", roles.join(" "));
             let mut body = format!("{title} ({id}, {faction}")
                 + &if desc.is_empty() || desc == title {
@@ -262,18 +325,19 @@ impl Kb {
     }
 
     /// Extraits liés au texte : un terme de la question doit apparaître dans le titre ou les
-    /// mots-clés d'une entrée. Au plus 2 entrées du glossaire et des règles, et 3 unités.
+    /// mots-clés d'une entrée. Au plus 2 entrées du glossaire et des règles, et 2 unités, sans
+    /// doublon de titre (variantes d'une même unité).
     pub fn search(&self, text: &str) -> Vec<Hit> {
         let terms = terms(text);
         if terms.is_empty() {
             return Vec::new();
         }
         let q = format!("{{title keys}} : ({})", terms.join(" OR "));
-        let mut out = Vec::new();
-        for (kinds, limit) in [("kind != 'unité'", 2), ("kind = 'unité'", 3)] {
+        let mut out: Vec<Hit> = Vec::new();
+        for (kinds, limit) in [("kind != 'unité'", 2), ("kind = 'unité'", 2)] {
             let sql = format!(
                 "SELECT kind, title, body FROM doc WHERE doc MATCH ?1 AND {kinds} \
-                 ORDER BY bm25(doc, 0.0, 10.0, 4.0, 1.0) LIMIT {limit}"
+                 ORDER BY bm25(doc, 0.0, 10.0, 4.0, 1.0) LIMIT 12"
             );
             let Ok(mut st) = self.db.prepare(&sql) else {
                 continue;
@@ -286,10 +350,67 @@ impl Kb {
                 })
             });
             if let Ok(rows) = rows {
-                out.extend(rows.flatten());
+                let mut n = 0;
+                for h in rows.flatten() {
+                    if n >= limit || out.iter().any(|o| o.title.eq_ignore_ascii_case(&h.title)) {
+                        continue;
+                    }
+                    out.push(h);
+                    n += 1;
+                }
             }
         }
         out
+    }
+}
+
+/// Unités `<trans-unit>` d'un `<file original="…">` XLIFF 1.2 : source → target. Les motifs
+/// (resname « motif », textes générés) sont laissés de côté : ce ne sont pas des noms d'unités.
+fn parse_xliff(text: &str, file: &str) -> HashMap<String, String> {
+    let mut out = HashMap::new();
+    let Some(start) = text.find(&format!("<file original=\"{file}\"")) else {
+        return out;
+    };
+    let body = &text[start..];
+    let body = &body[..body.find("</file>").unwrap_or(body.len())];
+    for unit in body.split("<trans-unit").skip(1) {
+        let head = &unit[..unit.find('>').unwrap_or(0)];
+        if head.contains("resname=\"motif\"") {
+            continue;
+        }
+        let (Some(src), Some(dst)) = (tag(unit, "source"), tag(unit, "target")) else {
+            continue;
+        };
+        if !src.is_empty() && !dst.is_empty() {
+            out.insert(src, dst);
+        }
+    }
+    out
+}
+
+/// Texte d'une balise XML simple (premier `<name …>…</name>`), entités décodées.
+fn tag(s: &str, name: &str) -> Option<String> {
+    let open = s.find(&format!("<{name}"))?;
+    let from = open + s[open..].find('>')? + 1;
+    let to = from + s[from..].find(&format!("</{name}>"))?;
+    Some(
+        s[from..to]
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&apos;", "'")
+            .replace("&amp;", "&")
+            .trim()
+            .to_string(),
+    )
+}
+
+/// Texte vidé s'il contient du cyrillique (descriptions russes de Dark Legacy).
+fn latin(s: &str) -> &str {
+    if s.chars().any(|c| ('\u{0400}'..='\u{04FF}').contains(&c)) {
+        ""
+    } else {
+        s.trim()
     }
 }
 
@@ -379,8 +500,50 @@ mod tests {
         assert!(h.iter().any(|h| h.body.contains("portée 40")), "{h:?}");
         let h = kb.search("il me faut des bombardiers");
         assert!(h.iter().any(|h| h.title == "Shimmer"), "{h:?}");
+        kb.add_units(&[
+            json!({"id": "ana_uaa305", "name": "", "desc": "штурмовой лёгкий штурмовик", "f": "Aeon",
+                   "roles": "TECH3 AIR GROUNDATTACK", "m": 900, "e": 20000, "hp": 2000}),
+            json!({"id": "xyz0001", "name": "", "desc": "неизвестный текст", "f": "Aeon",
+                   "roles": "TECH1 AIR GROUNDATTACK", "m": 90, "e": 2000, "hp": 200}),
+            json!({"id": "url0402b", "name": "Monkeylord", "desc": "", "f": "Cybran",
+                   "roles": "EXPERIMENTAL LAND", "m": 20000, "e": 300000, "hp": 45000}),
+        ]);
+        let h = kb.search("un gunship d'attaque au sol");
+        assert!(
+            h.iter()
+                .any(|h| h.title == "Avion d'attaque léger" && h.body.contains("ana_uaa305")),
+            "{h:?}"
+        );
+        let h = kb.search("xyz0001");
+        assert!(
+            h.iter()
+                .any(|h| h.title == "xyz0001" && !h.body.contains('е')),
+            "{h:?}"
+        );
+        let h = kb.search("monkeylord");
+        assert_eq!(
+            h.iter().filter(|h| h.title == "Monkeylord").count(),
+            1,
+            "{h:?}"
+        );
         kb.clear_units();
         assert_eq!(kb.units(), 0);
+        let x = "<xliff><file original=\"misc\"><body><trans-unit id=\"a\"><source>Аэродром</source><target>Faux</target></trans-unit></body></file>\
+<file original=\"blueprints\"><body><trans-unit id=\"b\" xml:space=\"preserve\"><source>Аэродром</source>\
+<target state=\"translated\">A&amp;rodrome</target></trans-unit><trans-unit id=\"c\" resname=\"motif\"><source>^Щит (%d+)$</source>\
+<target>Bouclier %1</target></trans-unit></body></file></xliff>";
+        let t = parse_xliff(x, "blueprints");
+        assert_eq!(t.len(), 1);
+        assert_eq!(t.get("Аэродром").map(String::as_str), Some("A&rodrome"));
+        // XLIFF embarqué : les textes russes relevés en partie sont couverts
+        assert!(Kb::new().unwrap().fr.len() > 100);
+        kb.fr.insert("Аэродром".into(), "Aérodrome".into());
+        kb.add_units(&[
+            json!({"id": "bab5205", "name": "<LOC x>Аэродром", "desc": "", "f": "UEF",
+                              "roles": "STRUCTURE AIR FACTORY", "m": 500, "e": 5000, "hp": 9000}),
+        ]);
+        let h = kb.search("un aérodrome ?");
+        assert!(h.iter().any(|h| h.title == "Aérodrome"), "{h:?}");
         assert!(!kb.search("monkeylord").iter().any(|h| h.kind == "unité"));
     }
 }
