@@ -55,6 +55,7 @@ grep -q "ACU (commandant) de toi : zone SO (85, 440), santé 70 %, danger faible
     || { echo "ÉCHEC : ACU de l'IA absent des points clés"; fail=1; }
 grep -q "je libère mon extracteur en zone SO (120, 400)" "$W/bridge.txt" || { echo "ÉCHEC : libération d'extracteur non annoncée"; fail=1; }
 grep -q "\[veille\] alerte de .* regroupée" "$W/bridge.txt" || { echo "ÉCHEC : alertes non regroupées"; fail=1; }
+grep -q "erreur dans le jeu" "$W/bridge.txt" && { echo "ÉCHEC : erreur Lua dans le jeu"; grep "erreur dans le jeu" "$W/bridge.txt" | head -3; fail=1; }
 grep -q "MARQUEUR « Blob 2[0-9] u\." "$W/game.txt" || { echo "ÉCHEC : blob ennemi non marqué"; fail=1; }
 grep -q "MARQUEUR [0-9]* de l'armée 2 retiré" "$W/game.txt" || { echo "ÉCHEC : le marqueur du blob ne suit pas son centroïde"; fail=1; }
 grep -q "(120, 400) déjà annoncé" "$W/bridge.txt" || { echo "ÉCHEC : extracteur annoncé deux fois"; fail=1; }
