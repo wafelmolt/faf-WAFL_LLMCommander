@@ -3,12 +3,18 @@
 #           WAFL_LLMCommander_vN (tag vN : version validée, publiée en Release)
 name: package
 
+# Une PR lance une seule CI (plus de doublon push + pull_request sur la même branche) ;
+# un nouveau commit annule la CI encore en cours de la même branche.
 on:
   push:
-    branches: ["**"]
+    branches: [main]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+
+concurrency:
+  group: package-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: write
@@ -19,12 +25,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Outils (Rust, cible Windows, MinGW, lupa)
+      # Caches GitHub : paquets apt (MinGW), pip (lupa), dépendances et compilation Rust.
+      - name: Paquets apt (MinGW, zip), en cache
+        uses: awalsh128/cache-apt-pkgs-action@v1
+        with:
+          packages: gcc-mingw-w64-x86-64 zip
+          version: 1
+
+      - name: Cache pip
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-lupa-${{ runner.os }}-v1
+
+      - name: Outils (Rust, cible Windows, lupa)
         run: |
           rustup toolchain install stable --profile minimal
           rustup target add x86_64-pc-windows-gnu
-          sudo apt-get update -q && sudo apt-get install -y -q gcc-mingw-w64-x86-64 zip
           python3 -m pip install --quiet lupa
+
+      - name: Cache Rust (crates et compilation)
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: bridge
 
       - name: Tests unitaires du pont
         working-directory: bridge
