@@ -30,6 +30,10 @@ const ACK_TIMEOUT: Duration = Duration::from_secs(5);
 const HISTORY: usize = 12;
 /// Phrases dites au plus par réponse du LLM : le chat doit rester lisible.
 const MAX_SENTENCES: usize = 2;
+/// un appel au LLM au plus par IA dans ce délai pour les alertes automatiques (les autres sont regroupées)
+const ALERT_LLM_GAP: Duration = Duration::from_secs(60);
+/// une alerte regroupée trop ancienne est oubliée (sa menace a déjà changé)
+const ALERT_BACKLOG_KEEP: Duration = Duration::from_secs(120);
 /// un même extracteur libéré n'est annoncé qu'une fois dans ce délai
 const MEX_SPOT_SILENCE: Duration = Duration::from_secs(900);
 /// une annonce d'extracteur au plus par IA et par joueur dans ce délai (les autres sont regroupées)
@@ -468,6 +472,9 @@ struct Bridge {
     /// extracteurs annoncés : par emplacement, et par (IA, joueur) avec le nombre regroupé
     mex_spot: HashMap<(i64, i64), Instant>,
     mex_pair: HashMap<(i64, i64), (Option<Instant>, u32)>,
+    /// alertes automatiques : dernier appel au LLM par IA, et alertes en attente de regroupement
+    alert_llm_at: HashMap<i64, Instant>,
+    alert_backlog: HashMap<i64, Vec<(Instant, String)>>,
     /// texte libre du modèle en mode outils : sa réflexion, jamais dite (secours : voir fin de flux)
     thought: HashMap<i64, Vec<String>>,
     /// dépense cumulée ($), requêtes envoyées, coût inconnu signalé
@@ -1213,7 +1220,10 @@ impl Bridge {
         }
     }
 
-    fn describe_state(&self, me: i64) -> String {
+    /// État du jeu pour le prompt. Le détail dépend du type d'appel : une alerte ou un haut fait
+    /// n'a pas besoin de la liste complète des points clés ni des cibles ennemies.
+    fn describe_state(&self, me: i64, scope: Scope) -> String {
+        let full = matches!(scope, Scope::Request | Scope::Review);
         let mine = self.army(|a| a["i"] == me);
         let allies: Vec<i64> = mine
             .and_then(|a| a["allies"].as_array())
@@ -1323,9 +1333,13 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
                 s.push_str(&format!("- {al}\n"));
             }
         }
-        s.push_str(&self.describe_intel(me, &allies));
-        s.push_str(&self.describe_poi(me, &allies));
-        s.push_str(&self.describe_arbitrage(me, &allies));
+        if scope != Scope::Feat {
+            s.push_str(&self.describe_intel(me, &allies));
+        }
+        s.push_str(&self.describe_poi(me, &allies, full));
+        if scope != Scope::Feat {
+            s.push_str(&self.describe_arbitrage(me, &allies));
+        }
         s.push_str(&self.describe_levers(me));
         s
     }
@@ -1475,7 +1489,9 @@ unités mobiles vues depuis moins de 30 s (à leur dernière position connue) et
     }
 
     /// Points clés de l'équipe (ACU, expérimentaux, bases…) avec leur danger, et cibles ennemies connues.
-    fn describe_poi(&self, me: i64, allies: &[i64]) -> String {
+    /// `full` : tous les points clés et les cibles ennemies ; sinon seulement les ACU, Centres,
+    /// SACU et expérimentaux (le reste est dans l'arbitrage s'il est menacé).
+    fn describe_poi(&self, me: i64, allies: &[i64], full: bool) -> String {
         let Some(poi) = self.team_intel(me, allies).map(|t| &t["poi"]) else {
             return String::new();
         };
@@ -1501,7 +1517,30 @@ unités mobiles vues depuis moins de 30 s (à leur dernière position connue) et
                 }
             }
         }
-        for e in poi["team"].as_array().into_iter().flatten() {
+        // points clés semblables (même type, même joueur, même zone) regroupés en une ligne
+        let team: Vec<Value> = poi["team"].as_array().cloned().unwrap_or_default();
+        let mut groups: Vec<Vec<&Value>> = Vec::new();
+        for e in &team {
+            let k = e["k"].as_str().unwrap_or("");
+            if !full && !matches!(k, "acu" | "centre" | "sacu" | "exp") {
+                continue;
+            }
+            let key = |v: &Value| (v["k"].clone(), v["o"].clone(), v["zone"].clone());
+            match groups
+                .iter_mut()
+                .find(|g| !matches!(k, "acu" | "centre" | "base") && key(g[0]) == key(e))
+            {
+                Some(g) => g.push(e),
+                None => groups.push(vec![e]),
+            }
+        }
+        let shown = groups.len().min(POI_MAX);
+        for g in groups.iter().take(POI_MAX) {
+            if g.len() > 1 {
+                s.push_str(&poi_group_line(g, &who));
+                continue;
+            }
+            let e = g[0];
             let d = &e["danger"];
             let lvl = d["lvl"].as_u64().unwrap_or(0) as usize;
             let k = e["k"].as_str().unwrap_or("");
@@ -1570,7 +1609,17 @@ unités mobiles vues depuis moins de 30 s (à leur dernière position connue) et
             s.push_str(&line);
             s.push('\n');
         }
-        let enemy = poi["enemy"].as_array().cloned().unwrap_or_default();
+        if groups.len() > shown {
+            s.push_str(&format!(
+                "- (et {} autre(s) groupe(s) de points clés, moins importants)\n",
+                groups.len() - shown
+            ));
+        }
+        let enemy = if full {
+            poi["enemy"].as_array().cloned().unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         let mut out = String::new();
         if !s.is_empty() {
             out.push_str(&format!(
@@ -1582,7 +1631,16 @@ danger = ennemis connus à portée de tir, de nul à critique) :\n{s}",
         }
         if !enemy.is_empty() {
             out.push_str("Cibles ennemies connues (gardées même sous le brouillard, à leur dernière position vue) :\n");
+            let mut eg: Vec<(&Value, usize)> = Vec::new();
             for e in &enemy {
+                let key = |v: &Value| (v["k"].clone(), v["o"].clone(), v["zone"].clone());
+                match eg.iter_mut().find(|(f, _)| key(f) == key(e)) {
+                    Some((_, n)) => *n += 1,
+                    None => eg.push((e, 1)),
+                }
+            }
+            let more = eg.len().saturating_sub(ENEMY_POI_MAX);
+            for (e, count) in eg.into_iter().take(ENEMY_POI_MAX) {
                 let k = e["k"].as_str().unwrap_or("");
                 let label = match k {
                     "acu" => "ACU ennemi",
@@ -1594,8 +1652,13 @@ danger = ennemis connus à portée de tir, de nul à critique) :\n{s}",
                     other => other,
                 };
                 let mut line = format!(
-                    "- {label} de {} : zone {} ({}, {})",
+                    "- {label} de {}{} : zone {} ({}, {})",
                     who(e["o"].as_i64().unwrap_or(-1)),
+                    if count > 1 {
+                        format!(" ×{count} (position du premier)")
+                    } else {
+                        String::new()
+                    },
                     e["zone"].as_str().unwrap_or("?"),
                     e["x"].as_i64().unwrap_or(0),
                     e["z"].as_i64().unwrap_or(0)
@@ -1608,6 +1671,9 @@ danger = ennemis connus à portée de tir, de nul à critique) :\n{s}",
                 }
                 out.push_str(&line);
                 out.push('\n');
+            }
+            if more > 0 {
+                out.push_str(&format!("- (et {more} autre(s) cible(s) connue(s))\n"));
             }
         }
         out
@@ -1642,7 +1708,33 @@ danger = ennemis connus à portée de tir, de nul à critique) :\n{s}",
         }
     }
 
-    fn ask_llm(&mut self, army: i64, ask: Ask) {
+    fn ask_llm(&mut self, army: i64, mut ask: Ask) {
+        if ask.scope == Scope::Alert {
+            // alertes regroupées : un appel au plus par ALERT_LLM_GAP et par IA ; entre-temps les
+            // signaux et marqueurs partent quand même, et l'alerte suivante reprend les précédentes
+            let now = Instant::now();
+            let nick = self.nick(army);
+            let backlog = self.alert_backlog.entry(army).or_default();
+            backlog.retain(|(t, _)| t.elapsed() < ALERT_BACKLOG_KEEP);
+            if self
+                .alert_llm_at
+                .get(&army)
+                .is_some_and(|t| t.elapsed() < ALERT_LLM_GAP)
+            {
+                println!("[veille] alerte de {nick} regroupée avec la suivante");
+                backlog.push((now, ask.question));
+                return;
+            }
+            if !backlog.is_empty() {
+                let before: Vec<String> = backlog.drain(..).map(|(_, q)| q).collect();
+                ask.question = format!(
+                    "{}\nAlertes précédentes regroupées (moins récentes) :\n- {}",
+                    ask.question,
+                    before.join("\n- ")
+                );
+            }
+            self.alert_llm_at.insert(army, now);
+        }
         if let Some(slot) = self.busy.get_mut(&army) {
             // l'IA réfléchit déjà : on garde seulement la dernière question (une alerte ne remplace pas un joueur)
             if ask.scope == Scope::Request || slot.is_none() {
@@ -1705,7 +1797,7 @@ sans nuire à la clarté ni aux règles."))
         let user_content = format!(
             "Tu es {nick}.{persona}\n{}\nDerniers messages du chat (heure de jeu ; les chiffres des messages d'IA sont masqués : \
 ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\n\n{extracts}{}\n\n{message}",
-            self.describe_state(army),
+            self.describe_state(army, ask.scope),
             history,
             if self.cfg.tools {
                 format!("{}\n{}", levers::DIRE_RULE, levers::help_tools(ask.scope))
@@ -1746,7 +1838,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             }
         );
         // taille de chaque bloc du prompt (≈ 4 caractères par jeton) : où partent les jetons
-        let state_len = self.describe_state(army).len();
+        let state_len = self.describe_state(army, ask.scope).len();
         let tools_len: usize = call.tools.iter().map(|t| t.to_string().len()).sum();
         println!(
             "[jetons] prompt ≈{} : état {}, chat {}, base {}, consignes {}, outils {}, système {}",
@@ -2518,6 +2610,54 @@ impl FeatTrack {
 const DRY: i64 = 5;
 /// Niveau de danger (0 à 4) à partir duquel un point clé compte comme menacé.
 const THREAT_LVL: u64 = 2;
+/// lignes d'arbitrage, groupes de points clés et cibles ennemies montrés au plus
+const ARB_MAX: usize = 5;
+const POI_MAX: usize = 14;
+const ENEMY_POI_MAX: usize = 10;
+
+/// Points clés semblables (même type, joueur et zone) en une ligne : le pire danger, la plus
+/// faible santé et le plus faible ravitaillement.
+fn poi_group_line(g: &[&Value], who: &dyn Fn(i64) -> String) -> String {
+    let e = g[0];
+    let lvl = g
+        .iter()
+        .map(|e| e["danger"]["lvl"].as_u64().unwrap_or(0))
+        .max()
+        .unwrap_or(0) as usize;
+    let mut line = format!(
+        "- {} de {} ×{} : zone {}",
+        poi_name(e["k"].as_str().unwrap_or("")),
+        who(ival(e, "o")),
+        g.len(),
+        e["zone"].as_str().unwrap_or("?")
+    );
+    if let Some(hp) = g.iter().filter_map(|e| e["hp"].as_i64()).min() {
+        line.push_str(&format!(", santé min {hp} %"));
+    }
+    if let Some(r) = g.iter().filter_map(|e| e["res"].as_i64()).min() {
+        let dry = g
+            .iter()
+            .filter(|e| e["res"].as_i64().is_some_and(|r| r < DRY))
+            .count();
+        line.push_str(&format!(", ravitaillement min {r} %"));
+        if dry > 0 {
+            line.push_str(&format!(" ({dry} À SEC)"));
+        }
+    }
+    line.push_str(&format!(", danger max {}", DANGER[lvl.min(4)]));
+    let am = g
+        .iter()
+        .map(|e| ival(&e["danger"], "am") + ival(&e["danger"], "m"))
+        .max()
+        .unwrap_or(0);
+    if am > 0 {
+        line.push_str(&format!(
+            " (≈{am} de masse ennemie à portée ou en approche)"
+        ));
+    }
+    line.push('\n');
+    line
+}
 
 /// Ordre de priorité d'un point clé : l'ACU avant tout, puis le Centre logistique.
 fn stake_rank(k: &str) -> u8 {
@@ -2601,7 +2741,7 @@ fn arbitrage(team: &[Value], forces: &[Value], who: impl Fn(i64) -> String) -> S
         "ARBITRAGE : {} points clés menacés en même temps, du plus prioritaire au moins prioritaire :\n",
         hot.len()
     ));
-    for (n, e) in hot.iter().enumerate() {
+    for (n, e) in hot.iter().enumerate().take(ARB_MAX) {
         let d = &e["danger"];
         let (x, z) = (ival(e, "x") as f64, ival(e, "z") as f64);
         let mut line = format!(
@@ -2644,6 +2784,12 @@ fn arbitrage(team: &[Value], forces: &[Value], who: impl Fn(i64) -> String) -> S
         }
         s.push_str(&line);
         s.push('\n');
+    }
+    if hot.len() > ARB_MAX {
+        s.push_str(&format!(
+            "(et {} autre(s) point(s) menacé(s), moins prioritaires)\n",
+            hot.len() - ARB_MAX
+        ));
     }
     s.push_str(
         "Règles d'arbitrage : l'ACU passe avant tout, puis le Centre logistique. Compare l'enjeu et la menace : \
@@ -2922,6 +3068,8 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         said: HashMap::new(),
         spoke: HashSet::new(),
         thought: HashMap::new(),
+        alert_llm_at: HashMap::new(),
+        alert_backlog: HashMap::new(),
         mex_spot: HashMap::new(),
         mex_pair: HashMap::new(),
         spent: 0.0,
