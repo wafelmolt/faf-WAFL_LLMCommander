@@ -2783,6 +2783,7 @@ jamais une preuve de supériorité) :\n{}\n",
 
 fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
     let inbox = Inbox::new(cfg.mods.join("WAFL_LLMCommander").join("inbox"));
+    let mods_dir = cfg.mods.clone();
     let mut b = Bridge {
         cfg,
         inbox,
@@ -2821,7 +2822,18 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         feat_said: HashMap::new(),
         feat_queue: Vec::new(),
         kb: match kb::Kb::new() {
-            Ok(k) => Some(k),
+            Ok(mut k) => {
+                // traductions des textes russes de Dark Legacy, reprises du mod WAFL_DarkSideI18n
+                match k.load_translations(&mods_dir) {
+                    Some((path, n)) => {
+                        println!("[base] {n} traduction(s) russe → français lues dans {}", path.display())
+                    }
+                    None => println!(
+                        "[base] mod WAFL_DarkSideI18n introuvable : les textes russes des unités seront ignorés"
+                    ),
+                }
+                Some(k)
+            }
             Err(e) => {
                 eprintln!("[base] base de connaissances indisponible : {e}");
                 None

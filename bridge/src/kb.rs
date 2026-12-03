@@ -4,6 +4,8 @@
 
 use rusqlite::{params, Connection};
 use serde_json::Value;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 const GLOSSAIRE: &str = include_str!("../kb/glossaire.md");
 const REGLES: &str = include_str!("../kb/regles.md");
@@ -176,6 +178,8 @@ pub struct Hit {
 pub struct Kb {
     db: Connection,
     units: usize,
+    /// texte russe exact → français (T.exact du mod WAFL_DarkSideI18n)
+    fr: HashMap<String, String>,
 }
 
 impl Kb {
@@ -185,7 +189,11 @@ impl Kb {
             "CREATE VIRTUAL TABLE doc USING fts5(kind UNINDEXED, title, keys, body, \
              tokenize = 'unicode61 remove_diacritics 2');",
         )?;
-        let kb = Kb { db, units: 0 };
+        let kb = Kb {
+            db,
+            units: 0,
+            fr: HashMap::new(),
+        };
         for (kind, text) in [("glossaire", GLOSSAIRE), ("règle", REGLES)] {
             for (title, keys, body) in sections(text) {
                 kb.insert(kind, &title, &keys, &body)?;
@@ -200,6 +208,41 @@ impl Kb {
             params![kind, title, keys, body],
         )?;
         Ok(())
+    }
+
+    /// Lit les traductions du mod WAFL_DarkSideI18n installé à côté (dossier dont le nom contient
+    /// « DarkSideI18n »). Le sim garde les textes russes (Research Mode s'en sert) : seule
+    /// l'interface est traduite, le pont refait la même chose pour ses fiches.
+    pub fn load_translations(&mut self, mods: &Path) -> Option<(PathBuf, usize)> {
+        let mut dirs: Vec<PathBuf> = std::fs::read_dir(mods)
+            .ok()?
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.contains("DarkSideI18n"))
+            })
+            .collect();
+        dirs.sort();
+        for d in dirs {
+            let f = d.join("lua/i18n/fr/blueprints.lua");
+            if let Ok(text) = std::fs::read_to_string(&f) {
+                self.fr = parse_exact(&text);
+                return Some((f, self.fr.len()));
+            }
+        }
+        None
+    }
+
+    fn tr<'a>(&'a self, s: &'a str) -> &'a str {
+        let t = s.trim();
+        // « <LOC clé>texte » : la traduction porte sur le texte
+        let t = match t.strip_prefix("<LOC") {
+            Some(r) => r.split_once('>').map_or(t, |(_, x)| x.trim()),
+            None => t,
+        };
+        self.fr.get(t).map_or(t, |x| x.as_str())
     }
 
     /// Nombre de fiches d'unités chargées pour la partie en cours.
@@ -219,8 +262,9 @@ impl Kb {
             let id = u["id"].as_str().unwrap_or("?");
             // Dark Legacy génère des descriptions en russe : inutilisables pour l'IA, on les
             // écarte (la fiche garde l'id, les rôles et les chiffres).
-            let name = latin(u["name"].as_str().unwrap_or(""));
-            let desc = latin(u["desc"].as_str().unwrap_or(""));
+            let name = latin(self.tr(u["name"].as_str().unwrap_or(""))).to_string();
+            let desc = latin(self.tr(u["desc"].as_str().unwrap_or(""))).to_string();
+            let (name, desc) = (name.as_str(), desc.as_str());
             let cats: Vec<&str> = u["roles"]
                 .as_str()
                 .unwrap_or("")
@@ -307,6 +351,55 @@ impl Kb {
         }
         out
     }
+}
+
+/// Entrées `["russe"] = "français",` du bloc T.exact d'un fichier de traduction Lua.
+fn parse_exact(text: &str) -> HashMap<String, String> {
+    let mut out = HashMap::new();
+    let Some(start) = text.find("T.exact") else {
+        return out;
+    };
+    let body = &text[start..];
+    let body = &body[..body.find("\n}").unwrap_or(body.len())];
+    for line in body.lines() {
+        let l = line.trim();
+        let Some(rest) = l.strip_prefix("[\"") else {
+            continue;
+        };
+        let Some((k, rest)) = lua_str(rest) else {
+            continue;
+        };
+        let Some(rest) = rest.trim_start().strip_prefix(']') else {
+            continue;
+        };
+        let Some(rest) = rest.trim_start().strip_prefix('=') else {
+            continue;
+        };
+        let Some(rest) = rest.trim_start().strip_prefix('"') else {
+            continue;
+        };
+        if let Some((v, _)) = lua_str(rest) {
+            out.insert(k, v);
+        }
+    }
+    out
+}
+
+/// Chaîne Lua entre guillemets (déjà ouverte) : son texte et la suite après le guillemet fermant.
+fn lua_str(s: &str) -> Option<(String, &str)> {
+    let mut out = String::new();
+    let mut it = s.char_indices();
+    while let Some((i, c)) = it.next() {
+        match c {
+            '"' => return Some((out, &s[i + 1..])),
+            '\\' => match it.next()?.1 {
+                'n' => out.push('\n'),
+                o => out.push(o),
+            },
+            o => out.push(o),
+        }
+    }
+    None
 }
 
 /// Texte vidé s'il contient du cyrillique (descriptions russes de Dark Legacy).
@@ -424,6 +517,19 @@ mod tests {
         );
         kb.clear_units();
         assert_eq!(kb.units(), 0);
+        kb.fr = parse_exact(
+            "T = {}\nT.exact = {\n    [\"Аэродром\"] = \"Aérodrome\",\n    [\"Мина \\\"X\\\"\"] = \"Mine \\\"X\\\"\",\n}\nT.patterns = {}\n",
+        );
+        assert_eq!(
+            kb.fr.get("Мина \"X\"").map(String::as_str),
+            Some("Mine \"X\"")
+        );
+        kb.add_units(&[
+            json!({"id": "bab5205", "name": "<LOC x>Аэродром", "desc": "", "f": "UEF",
+                              "roles": "STRUCTURE AIR FACTORY", "m": 500, "e": 5000, "hp": 9000}),
+        ]);
+        let h = kb.search("un aérodrome ?");
+        assert!(h.iter().any(|h| h.title == "Aérodrome"), "{h:?}");
         assert!(!kb.search("monkeylord").iter().any(|h| h.kind == "unité"));
     }
 }
