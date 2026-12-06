@@ -447,7 +447,7 @@ face à une supériorité ennemie nette. Aucun don ni aucune autre action n'est 
 dire en UNE phrase courte qui commence par le fait (« 30 unités ennemies en SO vers ta base »), pas par « je préviens ». \
 N'envoie ton groupe (outil ordre, défendre) que si un ACU ou un Centre logistique est en danger élevé ou critique \
 et que ton groupe peut arriver à temps (zone « base » = la base menacée) ; sinon aucun ordre : ton pilote DLAI défend \
-seul, et un ordre immobilise ton groupe d'attaque 150 s. Aucun autre levier n'est permis ici.",
+seul, et un ordre immobilise ton groupe d'attaque 40 s une fois arrivé. Aucun autre levier n'est permis ici.",
         Scope::Signal => "SIGNAL D'UN JOUEUR : ton pilote DLAI exécute déjà ce signal avec tes unités, ne redonne pas \
 l'ordre. Réponds avec dire en UNE phrase courte à ce joueur : ce que tu sais de la zone d'après l'état (ennemis repérés, ou rien \
 de repéré), ou une réserve utile. Si le signal le justifie vraiment, tu peux ajuster ta production ou ta posture avec \
