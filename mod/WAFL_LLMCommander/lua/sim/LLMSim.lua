@@ -1009,6 +1009,7 @@ local DLAI = '/mods/DarkLegacyAI/lua/AI/'
 -- mais pas un flot continu.
 local ORDER_BURST = 3
 local ORDER_REFILL = 20
+local ORDER_HOLD = 40         -- s de garde sur place apres defendre/tenir (DLAI : 150 s par defaut, via le Coop Patch)
 local GIVE_COOLDOWN = 45      -- s entre deux dons d'une IA au meme joueur (par ressource)
 local MAX_MINUTES = 10        -- duree max d'une orientation de production ou d'une posture
 
@@ -1172,12 +1173,13 @@ Actions.order = function(a)
     local Attack = TryImport(DLAI .. 'DLAIAttack.lua')
     if not Attack or not Attack.PingOrder then return Lever(a, false, 'DarkLegacyAI absent') end
     local pos = { x, GetSurfaceHeight(x, z), z }
-    local ok, sent = pcall(Attack.PingOrder, brain, pos, kind)
+    local ok, sent = pcall(Attack.PingOrder, brain, pos, kind, ORDER_HOLD)
     if not ok then return Lever(a, false, tostring(sent)) end
     if not sent then return Lever(a, false, 'aucune force disponible') end
     Orders[i].n = Orders[i].n - 1
-    -- defendre / tenir : DLAI garde le groupe d'attaque sur place 150 s (dlaiattack PingOrder)
-    if kind ~= 'strike' then HoldUntil[i] = GetGameTimeSeconds() + 150 end
+    -- defendre / tenir : le groupe d'attaque reste ORDER_HOLD s sur place une fois arrive
+    -- (4e argument de PingOrder, fourni par le Coop Patch ; sans lui DLAI garde 150 s)
+    if kind ~= 'strike' then HoldUntil[i] = GetGameTimeSeconds() + ORDER_HOLD end
     local signal = { strike = 'attack', hold = 'move', defend = 'alert' }
     SpawnPing(i, signal[kind], x, z)
     return Lever(a, true)
