@@ -376,7 +376,7 @@ pub fn tools(scope: Scope) -> Vec<Value> {
             production,
             posture,
         ],
-        Scope::Alert => vec![ordre(&["defendre", "tenir"])],
+        Scope::Alert => vec![ordre(&["defendre"])],
         Scope::Review | Scope::Signal => vec![production, posture],
         Scope::Feat => Vec::new(),
     };
@@ -422,8 +422,9 @@ pub fn tool_to_tag(name: &str, args: &Value) -> Result<String, String> {
 
 /// Règle commune du mode outils : le chat passe par l'outil dire.
 pub const DIRE_RULE: &str = "Chat : seul ce que tu passes à l'outil dire est montré aux joueurs ; ton texte libre \
-reste privé (tu peux y réfléchir brièvement). Dans dire : des faits et des actions, jamais tes outils, leurs délais, \
-tes limites ni ton raisonnement.";
+reste privé, mais n'en écris pas : réponds seulement par des appels d'outils (le texte libre coûte cher et ne sert à \
+rien). Dans dire : des faits et des actions, jamais tes outils, leurs délais, tes limites ni ton raisonnement. Ne répète \
+pas un conseil ou une alerte que tu as déjà donnés dans le chat récent : ils seront coupés.";
 
 /// Consignes des leviers quand ils sont donnés en outils (le détail est dans leur description).
 pub fn help_tools(scope: Scope) -> &'static str {
@@ -439,11 +440,14 @@ ou ta posture au vu de l'état (menaces, rapport de force par catégorie, ce qu'
 production et posture. Si tu changes quelque chose, appelle l'outil et annonce le changement avec dire en UNE phrase \
 courte (quoi et pourquoi, en une proposition). Si rien ne justifie un changement, n'appelle aucun outil : rien ne sera dit. \
 Une orientation déjà en cours (voir « Tes leviers ») n'a pas à être renouvelée. Ne change pas d'avis sans fait nouveau \
-par rapport à tes décisions récentes (voir le chat). Aucun don ni aucune autre action n'est possible ici : n'en promets pas.",
+par rapport à tes décisions récentes (voir le chat). Si nos totaux terre/air égalent ou dépassent ce qu'on voit de \
+l'ennemi et qu'aucun ACU n'est menacé, préfère une posture rush ou contre pour mettre la pression ; tortue seulement \
+face à une supériorité ennemie nette. Aucun don ni aucune autre action n'est possible ici : n'en promets pas.",
         Scope::Alert => "ALERTE AUTOMATIQUE : personne ne t'a parlé. Si la menace est sérieuse, préviens tes alliés avec \
 dire en UNE phrase courte qui commence par le fait (« 30 unités ennemies en SO vers ta base »), pas par « je préviens ». \
-Si la menace est réelle, tu peux envoyer ton groupe la défendre ou tenir avec l'outil ordre (zone « base » = la base \
-menacée) ; aucun autre levier n'est permis ici.",
+N'envoie ton groupe (outil ordre, défendre) que si un ACU ou un Centre logistique est en danger élevé ou critique \
+et que ton groupe peut arriver à temps (zone « base » = la base menacée) ; sinon aucun ordre : ton pilote DLAI défend \
+seul, et un ordre immobilise ton groupe d'attaque 150 s. Aucun autre levier n'est permis ici.",
         Scope::Signal => "SIGNAL D'UN JOUEUR : ton pilote DLAI exécute déjà ce signal avec tes unités, ne redonne pas \
 l'ordre. Réponds avec dire en UNE phrase courte à ce joueur : ce que tu sais de la zone d'après l'état (ennemis repérés, ou rien \
 de repéré), ou une réserve utile. Si le signal le justifie vraiment, tu peux ajuster ta production ou ta posture avec \
