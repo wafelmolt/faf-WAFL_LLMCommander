@@ -1396,6 +1396,12 @@ end
 --- mex_gift (Coop Patch) : l'extracteur de l'IA est converti, deja construit, au joueur.
 --- mex_release (ancien format) : l'emplacement est libere et reserve au joueur.
 local function OnEvent(kind, data)
+    -- supply_energy (SupplyNetwork DLAI Compat) : le reseau de ravitaillement de l'IA manque d'energie
+    if kind == 'supply_energy' and type(data) == 'table' and data.army then
+        Json.Emit('event', { kind = kind, army = data.army, surplus = tonumber(data.surplus), stored = tonumber(data.stored),
+            relays = tonumber(data.relays) })
+        return
+    end
     if (kind ~= 'mex_release' and kind ~= 'mex_gift') or type(data) ~= 'table' or not data.x or not data.z then return end
     local i, to = data.army, data.to
     local who = ArmyBrains[to] and ArmyBrains[to].Nickname or '?'
