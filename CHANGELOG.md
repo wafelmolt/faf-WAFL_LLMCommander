@@ -17,6 +17,11 @@ Feuille de route validée le 03/12/2026 (toujours en v14 tant que la version n'e
 
 ## [v14] — 02-03/12/2026 — Points clés, veille des menaces, hauts faits, base de connaissances, collecte des données
 Archives v14-SNAPSHOT successives, même version du mod tant qu'elle n'est pas validée en partie.
+### Ajouté (issue #37, 07/12)
+- **Vecteurs d'approche des blobs** : le danger d'une unité d'un blob suivi (≥ 2 relevés, ≥ 1,5 u/s) vient du vecteur du blob : cap vers le point, distance de passage minimale (CPA ≤ portée + rayon du blob + 20) et temps d'arrivée ≤ 60 s. Un blob qui longe, s'éloigne ou se masse est un **risque**, plus un danger. Unités isolées et blobs non suivis : test par unité inchangé.
+- **Projections simultanées avec probabilités** : chaque blob en marche reçoit `proj` = jusqu'à 3 objectifs de l'équipe (ACU, Centre, SML, SACU, exp., bases, postes ; objectifs à < 60 fusionnés) avec probabilité (gaussienne sur la distance de passage, incertitude = rayon + 12 % de la distance, ×1,5 si suivi < 3 relevés, atténuée par le temps d'arrivée), arrivée, distance de passage, et `proj_other` (« ailleurs »). Le prompt les donne au LLM comme estimation, jamais comme certitude. Objectifs de joueurs ayant refusé la collecte retirés (`redact_state`).
+- Commentaires de revue PR #34 : déjà traités par PR #36 (textes à 40 s).
+
 ### Corrigé (retours game_28215468, 06/12)
 - **Garde des ordres raccourcie** : défendre/tenir garde le groupe d'attaque 40 s sur place une fois arrivé (au lieu de 150 s), via un 4e argument optionnel de `PingOrder` fourni par le Coop Patch (DarkLegacyAI Coop Patch v10-SNAPSHOT.20261206). Sans ce patch DLAI garde 150 s. Pings des joueurs humains inchangés (150 s). Un 2e ordre pendant une garde remplace la précédente.
 - **IA alliée trop prudente** : chaque ordre défendre/tenir parquait le groupe d'attaque de DLAI 150 s (63 ordres, 0 frappe sur la partie, posture tortue 4× contre rush 1×). Doctrine offensive dans le prompt (contre-attaque après une défense réussie, frappe des cibles exposées, tortue seulement face à une supériorité nette), alerte = défendre seulement si un ACU ou un Centre est en danger élevé/critique, et l'état « groupe déjà en garde encore N s » est exposé au LLM.
