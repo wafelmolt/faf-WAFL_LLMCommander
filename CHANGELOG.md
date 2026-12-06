@@ -6,6 +6,8 @@ celui du mod (`version` dans `mod_info.lua`, suffixe `vN` de l'uid) ; le pont su
 Les archives non validées en partie s'appellent `-SNAPSHOT.aaaammjj+SHA`.
 
 ## [À venir]
+
+- Événement `supply_energy` (SupplyNetwork DLAI Compat) : ajouté à l'historique de l'IA concernée quand l'énergie manque pour son réseau de ravitaillement.
 Feuille de route validée le 03/12/2026 (toujours en v14 tant que la version n'est pas figée) :
 - **Recherche vectorielle** pour la base de connaissances, si le plein texte ne suffit pas en partie
   (modèle proposé par Wafèlmolt : lightonai/modernbert-embed-large, français et poids à vérifier).
