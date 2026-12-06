@@ -284,14 +284,19 @@ local function TeamIntel(i, brain, markBlobs)
     LastNear[i] = nhist
     local lv = {}
     if LeverState then lv = LeverState(i) end
+    -- blobs d'abord : Danger() s'appuie sur le vecteur de chaque blob
+    local okb, blobs, found = pcall(Blobs, i, now)
+    if not okb then Json.Emit('err', { where = 'blobs', msg = tostring(blobs) }); blobs = nil end
     local okp, poi = pcall(Poi, i)
     if not okp then Json.Emit('err', { where = 'poi', msg = tostring(poi) }); poi = nil end
+    if okb and okp and poi and found then
+        local okj, err = pcall(ProjectBlobs, found, poi.team)
+        if not okj then Json.Emit('err', { where = 'blob_proj', msg = tostring(err) }) end
+    end
     local okf, forces = pcall(Forces, i)
     if not okf then Json.Emit('err', { where = 'forces', msg = tostring(forces) }); forces = nil end
     local feats = PendingFeats[i]
     PendingFeats[i] = nil
-    local okb, blobs, found = pcall(Blobs, i, now)
-    if not okb then Json.Emit('err', { where = 'blobs', msg = tostring(blobs) }); blobs = nil end
     if okb and markBlobs then
         local okm, err = pcall(MarkBlobs, i, found)
         if not okm then Json.Emit('err', { where = 'blob_marks', msg = tostring(err) }) end
@@ -375,10 +380,22 @@ local function Threats(i, now)
     return out
 end
 
+local BLOB_MOVING = 1.5       -- vitesse (unites/s) au-dessus de laquelle le blob est en marche
+--- Vecteur d'un blob : position le long de sa route et distance de passage minimale (CPA) au point
+--- (x, z). nil si le blob est immobile ou pas encore suivi sur deux releves (vitesse non fiable).
+local function BlobAim(b, x, z)
+    local sp = b.speed
+    if not sp or sp < BLOB_MOVING or (b.age or 1) < 2 then return nil end
+    local ux, uz = b.vx / sp, b.vz / sp
+    local rx, rz = x - b.x, z - b.z
+    return rx * ux + rz * uz, math.abs(rx * uz - rz * ux)
+end
+
 --- Indice de danger d'un point : ennemis a portee de tir, et ceux qui peuvent l'etre en moins de 60 s.
 --- Danger = ennemis a portee de tir, ou vus en ce moment qui se rapprochent et peuvent y etre en
 --- moins de 60 s. Risque = ennemis qui pourraient y etre en moins de 60 s mais ne s'en rapprochent
 --- pas (immobiles, qui s'eloignent, ou plus vus depuis le releve). Seul le danger fait le niveau.
+--- Unite d'un blob suivi : le vecteur du blob (cap, distance de passage minimale) remplace le test par unite.
 local CLOSING = 3            -- se rapproche : distance en baisse d'au moins 3 depuis le releve precedent
 local function Danger(threats, x, z, now)
     local d = { n = 0, m = 0, an = 0, am = 0, eta = nil, rn = 0, rm = 0, k = {} }
@@ -396,7 +413,22 @@ local function Danger(threats, x, z, now)
             d.k[f.kind] = (d.k[f.kind] or 0) + 1
         elseif f.kind ~= 'struct' and f.prof.v > 0 then
             local eta = (dist - r) / f.prof.v
-            if eta <= DANGER_ETA then
+            local along, cpa
+            if f.blob and f.seen == now then along, cpa = BlobAim(f.blob, x, z) end
+            if along then
+                -- unite d'un blob suivi : le vecteur du blob decide (cap, distance de passage, arrivee)
+                local b = f.blob
+                local beta = (along - r - b.rad) / b.speed
+                if beta < 0 then beta = 0 end
+                if along > 0 and cpa <= r + b.rad + 20 and beta <= DANGER_ETA then
+                    d.an = d.an + 1
+                    d.am = d.am + f.prof.m
+                    if not d.eta or beta < d.eta then d.eta = Round(beta) end
+                elseif eta <= DANGER_ETA then
+                    d.rn = d.rn + 1
+                    d.rm = d.rm + f.prof.m
+                end
+            elseif eta <= DANGER_ETA then
                 local closing = false
                 if f.seen == now and f.ppos and f.pseen and now - f.pseen <= 120 then
                     local px, pz = f.ppos[1] - x, f.ppos[3] - z
@@ -433,7 +465,6 @@ local BLOB_MASS = 15000       -- ...ou cette masse (quelques experimentaux)
 local BLOB_MATCH = 160        -- un blob du releve suivant a moins de 160 : le meme
 local BLOB_MARKS = 4          -- blobs marques au plus (les plus lourds)
 local BLOB_MARK_MOVE = 40     -- le marqueur suit le centroide des qu'il s'eloigne de 40
-local BLOB_MOVING = 1.5       -- vitesse (unites/s) au-dessus de laquelle le blob est en marche
 local BlobTrack = {}          -- army -> { blobs du releve precedent }
 local BlobSeq = {}            -- army -> dernier numero de blob
 
@@ -444,6 +475,7 @@ function Blobs(i, now)
         if f.kind and f.kind ~= 'struct' and f.pos and now - f.seen <= RECENT then table.insert(ids, id) end
     end
     table.sort(ids)
+    for _, f in pairs(book) do f.blob = nil end    -- rattache de nouveau plus bas
     local cells, keys = {}, {}
     for _, id in ipairs(ids) do
         local f = book[id]
@@ -458,7 +490,7 @@ function Blobs(i, now)
     for _, key in ipairs(keys) do
         if not done[key] then
             -- composante connexe (8 voisins), en largeur
-            local b = { n = 0, m = 0, sx = 0, sz = 0, land = 0, air = 0, naval = 0, exp = 0, eng = 0, armies = {} }
+            local b = { n = 0, m = 0, sx = 0, sz = 0, sxx = 0, szz = 0, members = {}, land = 0, air = 0, naval = 0, exp = 0, eng = 0, armies = {} }
             local queue, head = { key }, 1
             done[key] = true
             while queue[head] do
@@ -470,6 +502,9 @@ function Blobs(i, now)
                     b.m = b.m + (f.prof.m or 0)
                     b.sx = b.sx + f.pos[1]
                     b.sz = b.sz + f.pos[3]
+                    b.sxx = b.sxx + f.pos[1] * f.pos[1]
+                    b.szz = b.szz + f.pos[3] * f.pos[3]
+                    table.insert(b.members, f)
                     b[f.kind] = (b[f.kind] or 0) + 1
                     b.armies[f.army] = true
                 end
@@ -482,7 +517,11 @@ function Blobs(i, now)
             end
             if b.n >= BLOB_MIN or b.m >= BLOB_MASS then
                 b.x, b.z = b.sx / b.n, b.sz / b.n
-                b.sx, b.sz = nil, nil
+                -- rayon du rassemblement (ecart-type de position), au moins une demi-case
+                local var = (b.sxx / b.n - b.x * b.x) + (b.szz / b.n - b.z * b.z)
+                b.rad = math.max(BLOB_CELL / 2, math.sqrt(math.max(0, var)))
+                for _, mf in ipairs(b.members) do mf.blob = b end
+                b.sx, b.sz, b.sxx, b.szz, b.members = nil, nil, nil, nil, nil
                 table.insert(found, b)
             end
         end
@@ -503,6 +542,7 @@ function Blobs(i, now)
             local p = prev[best]
             used[best] = true
             b.id, b.mark, b.mx, b.mz = p.id, p.mark, p.mx, p.mz
+            b.age = (p.age or 1) + 1
             dt = (now - p.t) / 10
             if dt > 0 then
                 b.vx = (tonumber(p.vx) or 0) * 0.5 + ((b.x - p.x) / dt) * 0.5
@@ -511,6 +551,7 @@ function Blobs(i, now)
         else
             BlobSeq[i] = (BlobSeq[i] or 0) + 1
             b.id = BlobSeq[i]
+            b.age = 1
         end
         b.t = now
     end
@@ -525,6 +566,7 @@ function Blobs(i, now)
         local vx, vz = tonumber(b.vx) or 0, tonumber(b.vz) or 0
         b.vx, b.vz = vx, vz
         local speed = math.sqrt(vx * vx + vz * vz)
+        b.speed = speed
         local e = { id = b.id, x = Round(b.x), z = Round(b.z), zone = ZoneOf(b.x, b.z), n = b.n, m = Round(b.m),
             land = b.land, air = b.air, naval = b.naval, exp = b.exp }
         if speed >= BLOB_MOVING then
@@ -540,6 +582,76 @@ function Blobs(i, now)
         b.out = e
     end
     return out, found
+end
+
+local PROJ_PRIO = { acu = 1, centre = 2, sml = 3, sacu = 4, exp = 5, base = 6, poste = 7 }
+local PROJ_MERGE = 60      -- cibles a moins de 60 : un seul objectif (ex. l'ACU dans sa base)
+local PROJ_OTHER = 0.05    -- poids de « ailleurs / autre cible » dans la repartition
+local PROJ_MIN = 0.05      -- probabilite minimale (5 %) pour figurer dans la sortie
+local PROJ_TOP = 3
+
+--- Projections simultanees : pour chaque blob en marche, la probabilite qu'il vise chacun des
+--- objectifs de l'equipe (ACU, Centre, bases, postes...), d'apres son cap. Poids gaussien sur la
+--- distance de passage (incertitude = rayon du blob + 12 % de la distance, x1,5 si suivi < 3 releves),
+--- affaibli avec le temps d'arrivee ; un blob qui s'eloigne d'un objectif ne le vise pas.
+function ProjectBlobs(found, team)
+    local targets = {}
+    for _, e in ipairs(team or {}) do
+        if PROJ_PRIO[e.k] then
+            local tg
+            for _, c in ipairs(targets) do
+                local dx, dz = c.x - e.x, c.z - e.z
+                if dx * dx + dz * dz <= PROJ_MERGE * PROJ_MERGE then tg = c; break end
+            end
+            if not tg then
+                tg = { x = e.x, z = e.z, zone = e.zone, o = e.o, kinds = {}, prio = 99 }
+                table.insert(targets, tg)
+            end
+            if not tg.kinds[e.k] then
+                tg.kinds[e.k] = true
+                if PROJ_PRIO[e.k] < tg.prio then tg.prio = PROJ_PRIO[e.k]; tg.o = e.o end
+            end
+        end
+    end
+    for _, tg in ipairs(targets) do
+        local names = {}
+        for k in pairs(tg.kinds) do table.insert(names, k) end
+        table.sort(names, function(a, b) return PROJ_PRIO[a] < PROJ_PRIO[b] end)
+        local label = ''
+        for n, k in ipairs(names) do label = label .. (n > 1 and '+' or '') .. k end
+        tg.label = label
+    end
+    for _, b in ipairs(found) do
+        if b.out then
+            local list, total = {}, PROJ_OTHER
+            for _, tg in ipairs(targets) do
+                local along, cpa = BlobAim(b, tg.x, tg.z)
+                if along and along > 0 then
+                    local sig = (b.rad + 0.12 * along) * ((b.age or 1) < 3 and 1.5 or 1)
+                    local eta = along / b.speed
+                    local w = math.exp(-0.5 * (cpa / sig) * (cpa / sig)) * math.exp(-eta / 240)
+                    total = total + w
+                    table.insert(list, { w = w, tg = tg, eta = eta, cpa = cpa })
+                end
+            end
+            if table.getn(list) > 0 then
+                table.sort(list, function(a, c) return a.w > c.w end)
+                local proj = {}
+                for n = 1, math.min(table.getn(list), PROJ_TOP) do
+                    local it = list[n]
+                    local p = it.w / total
+                    if p >= PROJ_MIN then
+                        table.insert(proj, { t = it.tg.label, o = it.tg.o, zone = it.tg.zone, x = it.tg.x, z = it.tg.z,
+                            p = Round(p * 100), eta = Round(it.eta), cpa = Round(it.cpa) })
+                    end
+                end
+                if table.getn(proj) > 0 then
+                    b.out.proj = proj
+                    b.out.proj_other = Round(PROJ_OTHER / total * 100)
+                end
+            end
+        end
+    end
 end
 
 --- Marqueurs des blobs de l'equipe (une seule IA par equipe les pose).
