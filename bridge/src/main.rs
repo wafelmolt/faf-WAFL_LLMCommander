@@ -1576,6 +1576,7 @@ le marqueur suit leur centre) :\n",
             }
             s.push_str(&line);
             s.push('\n');
+            s.push_str(&describe_projection(b));
         }
         s
     }
@@ -2938,6 +2939,35 @@ ou déjà sur place. Choisis où intervenir et dis en une phrase ce que tu prot�
     s
 }
 
+/// Projection du cap d'un blob sur les objectifs de l'équipe : probabilités simultanées (somme ≈ 100 %
+/// avec « ailleurs »), temps d'arrivée à vitesse constante, distance de passage minimale.
+fn describe_projection(b: &Value) -> String {
+    let Some(proj) = b["proj"].as_array().filter(|p| !p.is_empty()) else {
+        return String::new();
+    };
+    let parts: Vec<String> = proj
+        .iter()
+        .map(|p| {
+            format!(
+                "{} % {} de J{} (zone {}, {}, {}) arrivée ~{} s, passe à {}",
+                ival(p, "p"),
+                p["t"].as_str().unwrap_or("?"),
+                ival(p, "o"),
+                p["zone"].as_str().unwrap_or("?"),
+                ival(p, "x"),
+                ival(p, "z"),
+                ival(p, "eta"),
+                ival(p, "cpa")
+            )
+        })
+        .collect();
+    format!(
+        "  cap probable (estimation d'après sa trajectoire, pas une certitude) : {} ; ailleurs {} %\n",
+        parts.join(" ; "),
+        ival(b, "proj_other")
+    )
+}
+
 fn ival(a: &Value, k: &str) -> i64 {
     a[k].as_i64().unwrap_or(0)
 }
@@ -2973,6 +3003,14 @@ fn redact_state(v: &mut Value, hidden: &HashSet<i64>) {
             }
             if let Some(team) = t["poi"]["team"].as_array_mut() {
                 team.retain(|e| !out(e, "o"));
+            }
+            // projections de cap : jamais d'objectif appartenant à un joueur qui a refusé
+            if let Some(bl) = t["blobs"].as_array_mut() {
+                for b in bl.iter_mut() {
+                    if let Some(pr) = b["proj"].as_array_mut() {
+                        pr.retain(|p| !out(p, "o"));
+                    }
+                }
             }
             if let Some(en) = t["poi"]["enemy"].as_array_mut() {
                 for e in en.iter_mut() {
@@ -3397,6 +3435,21 @@ mod tests {
         assert!(!s.contains("\"B\""));
         assert!(!s.contains(":3"), "{s}");
         assert_eq!(v["intel"][0]["poi"]["team"].as_array().unwrap().len(), 1);
+    }
+    #[test]
+    fn projection_text_and_redaction() {
+        let mut v = serde_json::json!({
+            "armies": [{"i": 1, "allies": [3]}, {"i": 3, "allies": [1]}],
+            "intel": [{"army": 1, "blobs": [{"id": 4, "proj_other": 10, "proj": [
+                {"t": "acu+base", "o": 1, "zone": "NE", "x": 100, "z": 200, "p": 60, "eta": 25, "cpa": 30},
+                {"t": "base", "o": 3, "zone": "SE", "x": 400, "z": 500, "p": 30, "eta": 80, "cpa": 90}]}]}]
+        });
+        let txt = crate::describe_projection(&v["intel"][0]["blobs"][0]);
+        assert!(txt.contains("60 % acu+base de J1"), "{txt}");
+        assert!(txt.contains("ailleurs 10 %"), "{txt}");
+        let hidden = [3].into_iter().collect();
+        redact_state(&mut v, &hidden);
+        assert_eq!(v["intel"][0]["blobs"][0]["proj"].as_array().unwrap().len(), 1);
     }
     #[test]
     fn gift_promises() {
