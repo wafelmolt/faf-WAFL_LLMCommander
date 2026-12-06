@@ -124,6 +124,8 @@ local function UpdateKnown(i, brain, visibleUnits, now, prevTick)
             f = { unit = u, army = u:GetArmy(), kind = Kind(u), m = m, e = e }
             book[id] = f
         end
+        -- position du releve precedent : sert a savoir si l'unite se rapproche d'un point
+        if f.pos and f.seen and f.seen < now then f.ppos, f.pseen = f.pos, f.seen end
         f.seen = now
         f.pos = u:GetPosition()
     end
@@ -374,22 +376,40 @@ local function Threats(i, now)
 end
 
 --- Indice de danger d'un point : ennemis a portee de tir, et ceux qui peuvent l'etre en moins de 60 s.
-local function Danger(threats, x, z)
-    local d = { n = 0, m = 0, an = 0, am = 0, eta = nil, k = {} }
+--- Danger = ennemis a portee de tir, ou vus en ce moment qui se rapprochent et peuvent y etre en
+--- moins de 60 s. Risque = ennemis qui pourraient y etre en moins de 60 s mais ne s'en rapprochent
+--- pas (immobiles, qui s'eloignent, ou plus vus depuis le releve). Seul le danger fait le niveau.
+local CLOSING = 3            -- se rapproche : distance en baisse d'au moins 3 depuis le releve precedent
+local function Danger(threats, x, z, now)
+    local d = { n = 0, m = 0, an = 0, am = 0, eta = nil, rn = 0, rm = 0, k = {} }
     for _, f in ipairs(threats) do
         local dx, dz = f.pos[1] - x, f.pos[3] - z
         local dist = math.sqrt(dx * dx + dz * dz)
         local r = f.prof.r + 3
-        if dist <= r then
+        if dist <= r and f.kind ~= 'struct' and f.seen ~= now then
+            -- derniere position connue a portee, mais plus vu : un risque, pas un fait
+            d.rn = d.rn + 1
+            d.rm = d.rm + f.prof.m
+        elseif dist <= r then
             d.n = d.n + 1
             d.m = d.m + f.prof.m
             d.k[f.kind] = (d.k[f.kind] or 0) + 1
         elseif f.kind ~= 'struct' and f.prof.v > 0 then
             local eta = (dist - r) / f.prof.v
             if eta <= DANGER_ETA then
-                d.an = d.an + 1
-                d.am = d.am + f.prof.m
-                if not d.eta or eta < d.eta then d.eta = Round(eta) end
+                local closing = false
+                if f.seen == now and f.ppos and f.pseen and now - f.pseen <= 120 then
+                    local px, pz = f.ppos[1] - x, f.ppos[3] - z
+                    closing = math.sqrt(px * px + pz * pz) - dist >= CLOSING
+                end
+                if closing then
+                    d.an = d.an + 1
+                    d.am = d.am + f.prof.m
+                    if not d.eta or eta < d.eta then d.eta = Round(eta) end
+                else
+                    d.rn = d.rn + 1
+                    d.rm = d.rm + f.prof.m
+                end
             end
         end
     end
@@ -397,6 +417,7 @@ local function Danger(threats, x, z)
     d.lvl = (d.n + d.an == 0) and 0 or score < 600 and 1 or score < 3000 and 2 or score < 12000 and 3 or 4
     d.m = Round(d.m)
     d.am = Round(d.am)
+    d.rm = Round(d.rm)
     return d
 end
 
@@ -548,7 +569,7 @@ end
 
 --- Fiche d'un point cle de l'equipe.
 local function PoiEntry(k, army, x, z, threats, extra)
-    local e = { k = k, o = army, x = Round(x), z = Round(z), zone = ZoneOf(x, z), danger = Danger(threats, x, z) }
+    local e = { k = k, o = army, x = Round(x), z = Round(z), zone = ZoneOf(x, z), danger = Danger(threats, x, z, GetGameTick()) }
     for key, v in pairs(extra or {}) do e[key] = v end
     return e
 end
@@ -991,6 +1012,7 @@ local ORDER_REFILL = 20
 local GIVE_COOLDOWN = 45      -- s entre deux dons d'une IA au meme joueur (par ressource)
 local MAX_MINUTES = 10        -- duree max d'une orientation de production ou d'une posture
 
+local HoldUntil = {}          -- army -> secondes de jeu jusqu'auxquelles son groupe d'attaque est en garde
 local Orders = {}             -- army -> { n = ordres disponibles, t = secondes de jeu du dernier calcul }
 
 --- Ordres disponibles maintenant (reserve rechargee) et secondes avant le prochain.
@@ -1154,6 +1176,8 @@ Actions.order = function(a)
     if not ok then return Lever(a, false, tostring(sent)) end
     if not sent then return Lever(a, false, 'aucune force disponible') end
     Orders[i].n = Orders[i].n - 1
+    -- defendre / tenir : DLAI garde le groupe d'attaque sur place 150 s (dlaiattack PingOrder)
+    if kind ~= 'strike' then HoldUntil[i] = GetGameTimeSeconds() + 150 end
     local signal = { strike = 'attack', hold = 'move', defend = 'alert' }
     SpawnPing(i, signal[kind], x, z)
     return Lever(a, true)
@@ -1322,6 +1346,8 @@ function LeverState(i)
     local st = {}
     local n, wait = OrderTokens(i)
     st.orders = n
+    local hold = (HoldUntil[i] or 0) - GetGameTimeSeconds()
+    if hold > 0 then st.hold_s = math.ceil(hold) end
     if n <= 0 then st.order_cd = wait end
     local f = Focus[i]
     if f and f.untilTick > now then st.focus = f.name; st.focus_s = math.ceil((f.untilTick - now) / 10) end
