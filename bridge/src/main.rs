@@ -960,6 +960,20 @@ impl Bridge {
 
     fn on_event(&mut self, v: Value) {
         let kind = v["kind"].as_str().unwrap_or("");
+        if kind == "supply_energy" {
+            // le réseau de ravitaillement de cette IA manque d'énergie : simple note, pas de chat
+            let army = v["army"].as_i64().unwrap_or(-1);
+            let text = format!(
+                "(alerte réseau de ravitaillement de {} : énergie insuffisante, surplus {} E/s, stock {} %, {} relais ; les relais coupés laissent les unités sans ravitaillement : produire de l'énergie avant d'étendre le réseau)",
+                self.nick(army),
+                v["surplus"].as_i64().unwrap_or(0),
+                v["stored"].as_i64().unwrap_or(0),
+                v["relays"].as_i64().unwrap_or(0)
+            );
+            println!("[ravitaillement] {text}");
+            self.note(text);
+            return;
+        }
         if kind != "mex_release" && kind != "mex_gift" {
             return;
         }
