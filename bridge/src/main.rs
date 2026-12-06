@@ -30,6 +30,10 @@ const ACK_TIMEOUT: Duration = Duration::from_secs(5);
 const HISTORY: usize = 12;
 /// Phrases dites au plus par réponse du LLM : le chat doit rester lisible.
 const MAX_SENTENCES: usize = 2;
+/// après un refus « aucune force disponible », l'outil ordre est retiré pendant ce délai
+const NO_FORCE_PAUSE: Duration = Duration::from_secs(60);
+/// une phrase trop proche d'une phrase dite par la même IA dans ce délai est coupée
+const REPEAT_WINDOW: Duration = Duration::from_secs(180);
 /// un appel au LLM au plus par IA dans ce délai pour les alertes automatiques (les autres sont regroupées)
 const ALERT_LLM_GAP: Duration = Duration::from_secs(60);
 /// une alerte regroupée trop ancienne est oubliée (sa menace a déjà changé)
@@ -472,6 +476,10 @@ struct Bridge {
     /// extracteurs annoncés : par emplacement, et par (IA, joueur) avec le nombre regroupé
     mex_spot: HashMap<(i64, i64), Instant>,
     mex_pair: HashMap<(i64, i64), (Option<Instant>, u32)>,
+    /// dernier refus « aucune force disponible » par IA : l'outil ordre est retiré un moment
+    no_force: HashMap<i64, Instant>,
+    /// phrases dites récemment par chaque IA (anti-répétition)
+    recent_said: VecDeque<(Instant, i64, String)>,
     /// alertes automatiques : dernier appel au LLM par IA, et alertes en attente de regroupement
     alert_llm_at: HashMap<i64, Instant>,
     alert_backlog: HashMap<i64, Vec<(Instant, String)>>,
@@ -889,6 +897,9 @@ impl Bridge {
             self.note(format!("(levier de {nick} appliqué : {what})"));
         } else {
             eprintln!("[levier] ✗ {nick} : {what} refusé par le jeu : {why}");
+            if why.contains("aucune force") {
+                self.no_force.insert(army, Instant::now());
+            }
             self.note(format!(
                 "(levier de {nick} refusé par le jeu : {what}, {why})"
             ));
@@ -1363,6 +1374,21 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
             (None, Some(n)) => parts.push(format!("{n} ordre(s) de combat disponible(s)")),
             (None, None) => parts.push("ordre de combat possible maintenant".to_string()),
         }
+        if let Some(h) = lv["hold_s"].as_i64() {
+            parts.push(format!(
+                "ton groupe d'attaque est déjà en garde encore {h} s (dernier ordre défendre/tenir) : n'en redonne pas"
+            ));
+        }
+        if self
+            .no_force
+            .get(&me)
+            .is_some_and(|t| t.elapsed() < NO_FORCE_PAUSE)
+        {
+            parts.push(
+                "aucune force libre pour un ordre (refus récent du jeu, outil ordre retiré)"
+                    .to_string(),
+            );
+        }
         if let Some(f) = lv["focus"].as_str() {
             parts.push(format!(
                 "production orientée « {f} » encore {} s",
@@ -1651,10 +1677,17 @@ le marqueur suit leur centre) :\n",
             let an = d["an"].as_i64().unwrap_or(0);
             if an > 0 {
                 line.push_str(&format!(
-                    "{} {an} ennemi(s) peuvent arriver à portée en moins de 60 s (≈{} de masse, le premier dans ~{} s)",
+                    "{} {an} ennemi(s) vus qui se rapprochent, à portée en moins de 60 s (≈{} de masse, le premier dans ~{} s)",
                     if n > 0 { " ;" } else { " :" },
                     d["am"].as_i64().unwrap_or(0),
                     d["eta"].as_i64().unwrap_or(0)
+                ));
+            }
+            let rn = d["rn"].as_i64().unwrap_or(0);
+            if rn > 0 {
+                line.push_str(&format!(
+                    " ; risque seulement : {rn} ennemi(s) à moins de 60 s qui ne se rapprochent pas ou ne sont plus vus (≈{} de masse)",
+                    d["rm"].as_i64().unwrap_or(0)
                 ));
             }
             s.push_str(&line);
@@ -1675,7 +1708,8 @@ le marqueur suit leur centre) :\n",
         if !s.is_empty() {
             out.push_str(&format!(
                 "Points clés de notre équipe (position exacte x, z sur une carte de {} x {}, x vers l'est, z vers le sud ; \
-danger = ennemis connus à portée de tir, de nul à critique) :\n{s}",
+danger = ennemis vus à portée de tir ou qui s'en rapprochent, de nul à critique ; un RISQUE (ennemis proches \
+immobiles, qui s'éloignent ou plus vus) n'est pas un danger : ne le présente pas comme une attaque imminente) :\n{s}",
                 poi["w"].as_i64().unwrap_or(0),
                 poi["h"].as_i64().unwrap_or(0)
             ));
@@ -1863,7 +1897,11 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                     .intel
                     .iter()
                     .find(|t| t["army"] == army)
-                    .is_some_and(|t| t["levers"]["order_cd"].is_i64());
+                    .is_some_and(|t| t["levers"]["order_cd"].is_i64())
+                    || self
+                        .no_force
+                        .get(&army)
+                        .is_some_and(|t| t.elapsed() < NO_FORCE_PAUSE);
                 levers::tools(ask.scope)
                     .into_iter()
                     .filter(|t| !(no_order && t["name"] == "ordre"))
@@ -1961,8 +1999,12 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             self.review_text.entry(army).or_default().push(text);
         } else if !text.is_empty() && *self.said.get(&army).unwrap_or(&0) >= MAX_SENTENCES {
             println!("[llm] {nick} (coupé, réponse trop longue) : {text}");
+        } else if !text.is_empty() && scope_now != Scope::Request && self.repeats(army, &text) {
+            println!("[llm] {nick} (coupé, déjà dit récemment) : {text}");
         } else if !text.is_empty() {
             *self.said.entry(army).or_default() += 1;
+            self.recent_said
+                .push_back((Instant::now(), army, text.clone()));
             self.mark_zones(army, &text);
             println!("[llm] {nick} : {text}");
             self.spoke.insert(army);
@@ -1971,6 +2013,37 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         for tag in tags {
             self.apply_tag(army, &tag);
         }
+    }
+
+    /// Phrase trop proche (mots de 4 lettres et plus en commun ≥ 60 %) d'une phrase dite par la
+    /// même IA dans les REPEAT_WINDOW dernières secondes.
+    fn repeats(&mut self, army: i64, text: &str) -> bool {
+        while self
+            .recent_said
+            .front()
+            .is_some_and(|(t, _, _)| t.elapsed() > REPEAT_WINDOW)
+        {
+            self.recent_said.pop_front();
+        }
+        let words = |s: &str| -> HashSet<String> {
+            s.to_lowercase()
+                .split(|c: char| !c.is_alphanumeric())
+                .filter(|w| w.chars().count() >= 4)
+                .map(str::to_string)
+                .collect()
+        };
+        let a = words(text);
+        if a.len() < 3 {
+            return false;
+        }
+        self.recent_said
+            .iter()
+            .filter(|(_, ai, _)| *ai == army)
+            .any(|(_, _, prev)| {
+                let b = words(prev);
+                let common = a.intersection(&b).count() as f64;
+                common / (a.len().min(b.len()).max(1) as f64) >= 0.6
+            })
     }
 
     /// Levier demandé par le modèle (balise écrite ou appel d'outil converti) : vérifié puis envoyé.
@@ -3121,6 +3194,8 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         spoke: HashSet::new(),
         thought: HashMap::new(),
         alert_llm_at: HashMap::new(),
+        no_force: HashMap::new(),
+        recent_said: VecDeque::new(),
         alert_backlog: HashMap::new(),
         mex_spot: HashMap::new(),
         mex_pair: HashMap::new(),

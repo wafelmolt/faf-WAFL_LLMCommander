@@ -15,6 +15,13 @@ Feuille de route validée le 03/12/2026 (toujours en v14 tant que la version n'e
 
 ## [v14] — 02-03/12/2026 — Points clés, veille des menaces, hauts faits, base de connaissances, collecte des données
 Archives v14-SNAPSHOT successives, même version du mod tant qu'elle n'est pas validée en partie.
+### Corrigé (retours game_28215468, 06/12)
+- **IA alliée trop prudente** : chaque ordre défendre/tenir parquait le groupe d'attaque de DLAI 150 s (63 ordres, 0 frappe sur la partie, posture tortue 4× contre rush 1×). Doctrine offensive dans le prompt (contre-attaque après une défense réussie, frappe des cibles exposées, tortue seulement face à une supériorité nette), alerte = défendre seulement si un ACU ou un Centre est en danger élevé/critique, et l'état « groupe déjà en garde encore N s » est exposé au LLM.
+- **Danger ≠ risque** : un ennemi n'est un danger que s'il est vu maintenant ET se rapproche (≥ 3 unités de distance gagnées entre deux relevés), ou déjà à portée de tir. Les ennemis qui pourraient seulement arriver en 60 s (non vus, immobiles, qui s'éloignent) sont un **risque**, listé à part et à ne pas présenter comme une attaque imminente.
+- **Réflexion libre** (~400 jetons de sortie par appel) : le LLM répond seulement par appels d'outils.
+- **Ordre « aucune force disponible »** : l'outil ordre est retiré 60 s après ce refus.
+- **Conseils répétés** : une phrase automatique proche (≥ 60 % de mots en commun) d'une phrase dite dans les 3 dernières minutes est coupée.
+
 ### Ajouté
 - **Blobs ennemis** : le sim repère les gros rassemblements d'unités mobiles ennemies (≥ 20 unités ou ≥ 15 000 de masse, cases de 40 reliées), les suit d'un relevé à l'autre (centroïde, vitesse, zone visée dans 30 s) et une IA par équipe les marque sur la carte (4 plus lourds, marqueur rouge silencieux qui suit le centroïde dès qu'il bouge de 40). Le prompt les liste (« EN MARCHE vers zone S » ou « immobile, se masse »).
 - **Points clés** transmis au LLM : ACU (et ACU détruits), SACU, expérimentaux, défenses antimissiles,
