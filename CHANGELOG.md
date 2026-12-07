@@ -5,6 +5,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Dep
 Les archives non validées en partie s'appellent `-SNAPSHOT.aaaammjj+SHA`.
 
 ## [À venir]
+- Retrait de la mention « prototype » : nom du mod `[WAFL] LLM Commander`, description, commentaire de `mod_info.lua`, `bridge/Cargo.toml` et README. uid et version inchangés.
 
 ## [0.1.0-preview] — 07/12/2026 — première pré-version (ex-v14)
 Le mod passe de la numérotation vN à la version sémantique : `version = 0.1` dans `mod_info.lua`, uid `…7f2e9d3cv0-1-0`, fichier `VERSION` = `0.1.0-preview`, étiquette `v0.1.0-preview`, Release en pré-version (décision de Wafèlmolt, 07/12). Contient tout ce qui suit et l'historique v14 ci-dessous.

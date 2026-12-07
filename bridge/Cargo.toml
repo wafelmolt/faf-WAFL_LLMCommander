@@ -3,7 +3,7 @@ name = "wafl-llm-bridge"
 version = "0.1.0"
 edition = "2021"
 authors = ["Wafèlmolt"]
-description = "Pont entre Forged Alliance Forever et un LLM (prototype WAFL)"
+description = "Pont entre Forged Alliance Forever et un LLM (WAFL)"
 
 [dependencies]
 rusqlite = { version = "0.43.0", features = ["bundled"] }
