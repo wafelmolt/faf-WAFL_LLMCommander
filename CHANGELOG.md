@@ -7,6 +7,7 @@ Les archives non validées en partie s'appellent `-SNAPSHOT.aaaammjj+SHA`.
 
 ## [À venir]
 
+- **Coordination des IA alliées** (partie game_28234580) : chaque IA voit la posture et la production en cours des autres IA alliées pilotées ; hystérésis de 10 min : une IA ne change pas de posture dans les 10 min après la précédente (refus du pont, annoncé dans « Tes leviers »).
 - Événement `supply_energy` (SupplyNetwork DLAI Compat) : ajouté à l'historique de l'IA concernée quand l'énergie manque pour son réseau de ravitaillement.
 Feuille de route validée le 03/12/2026 (toujours en v14 tant que la version n'est pas figée) :
 - **Recherche vectorielle** pour la base de connaissances, si le plein texte ne suffit pas en partie
