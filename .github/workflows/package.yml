@@ -1,6 +1,6 @@
 # [WAFL] LLM Commander - compile, teste et empaquette le mod et le pont.
-# Archive : WAFL_LLMCommander_vN-SNAPSHOT.aaaammjj+SHA (branches, PR)
-#           WAFL_LLMCommander_vN (tag vN : version validée, publiée en Release)
+# Archive : WAFL_LLMCommander_<VERSION>-SNAPSHOT.aaaammjj+SHA (branches, PR)
+#           WAFL_LLMCommander_<VERSION> (tag v<VERSION> : publiée en Release, pré-version si suffixe -preview ; VERSION = fichier VERSION)
 name: package
 
 # Une PR lance une seule CI (plus de doublon push + pull_request sur la même branche) ;
@@ -86,7 +86,7 @@ jobs:
       - name: Nom de l'archive
         id: name
         run: |
-          N=$(sed -n 's/^version = \([0-9]*\).*/\1/p' mod/WAFL_LLMCommander/mod_info.lua)
+          N=$(tr -d '[:space:]' < VERSION)
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             SUFFIX=""
           else
@@ -94,7 +94,7 @@ jobs:
             if [ "${{ github.event_name }}" = "pull_request" ]; then SHA=$(git rev-parse --short "${{ github.event.pull_request.head.sha }}"); fi
             SUFFIX="-SNAPSHOT.$(date -u +%Y%m%d)+$SHA"
           fi
-          echo "pkg=WAFL_LLMCommander_v$N$SUFFIX" >> "$GITHUB_OUTPUT"
+          echo "pkg=WAFL_LLMCommander_$N$SUFFIX" >> "$GITHUB_OUTPUT"
           echo "suffix=$SUFFIX" >> "$GITHUB_OUTPUT"
 
       - name: Assemblage
@@ -124,5 +124,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "dist/${{ steps.name.outputs.pkg }}.zip" \
-            --title "${{ steps.name.outputs.pkg }}" --notes "Version validée en partie. Auteur : Wafèlmolt."
+          PRE=""; case "$GITHUB_REF_NAME" in *-*) PRE="--prerelease";; esac
+          gh release create "$GITHUB_REF_NAME" $PRE "dist/${{ steps.name.outputs.pkg }}.zip" \
+            --title "${{ steps.name.outputs.pkg }}" --notes "Auteur : Wafèlmolt. Voir CHANGELOG.md."
