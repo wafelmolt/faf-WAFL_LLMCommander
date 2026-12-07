@@ -7,7 +7,7 @@ Les archives non validées en partie s'appellent `-SNAPSHOT.aaaammjj+SHA`.
 
 ## [À venir]
 
-- **Coordination des IA alliées** (partie game_28234580) : chaque IA voit la posture et la production en cours des autres IA alliées pilotées ; hystérésis de 10 min : une IA ne change pas de posture dans les 10 min après la précédente (refus du pont, annoncé dans « Tes leviers »).
+- **Coordination des IA alliées** (partie game_28234580) : chaque IA voit la posture et la production en cours des autres IA alliées pilotées ; hystérésis de 10 min : une IA ne change pas de posture dans les 10 min après la précédente (refus du pont, annoncé dans « Tes leviers »). Le levier `eco` compte aussi : il force la posture TECH côté jeu (constaté game_28234777, 12 changements dont 5 par eco hors hystérésis).
 - Correctif `tools/audit.py` : plantage `'list' object has no attribute 'get'` quand le Lua encode une entrée `near` vide en liste `[null, …]` (partie 28234580). Les entrées non-dict sont ignorées.
 - Événement `supply_energy` (SupplyNetwork DLAI Compat) : ajouté à l'historique de l'IA concernée quand l'énergie manque pour son réseau de ravitaillement.
 Feuille de route validée le 03/12/2026 (toujours en v14 tant que la version n'est pas figée) :
