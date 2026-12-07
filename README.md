@@ -226,7 +226,7 @@ Les messages des IA alliées sont lus à voix haute, hors ligne, par [Piper](htt
 ## Installation
 1. Copier `WAFL_LLMCommander` dans le dossier `mods/` (et supprimer l'ancien `WAFL_LLMBridge` s'il existe) (AzKite aussi : c'est un mod sim,
    à activer au lobby). Il charge après tous les mods WAFL. Il n'est pas dans
-   `wafl_order.py` : c'est un prototype, et l'y ajouter obligerait à republier les autres.
+   `wafl_order.py` : l'y ajouter obligerait à republier les autres.
 2. Lancer le pont **chez un seul joueur** :
    - test sans LLM : `./wafl-llm-bridge-linux` (mode écho) ;
    - avec un LLM, deux familles d'API (`--provider`) :
