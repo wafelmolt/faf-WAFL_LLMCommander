@@ -36,3 +36,12 @@ function WAFL_SetPhase(aiBrain, sPhase, iSeconds)
     LOG('[WAFL LLM] ' .. (aiBrain.Nickname or 'AI') .. ' : phase ' .. sPhase .. ' imposee pour ' .. iSeconds .. ' s')
     return true
 end
+
+-- Phase adaptative courante de DLAI (diagnostic natif ou imposee) et depuis combien de secondes.
+-- Lue par LLM Commander pour que le modele sache si la posture vient de DLAI ou de lui.
+function WAFL_GetPhase(aiBrain)
+    if not aiBrain or not aiBrain.DLAICfg then return nil end
+    local st = tAdaptState[aiBrain:GetArmyIndex()]
+    if not st or not st.phase then return nil end
+    return st.phase, st.lastSwitch and (GetGameTimeSeconds() - st.lastSwitch) or nil
+end

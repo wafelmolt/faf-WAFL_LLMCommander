@@ -224,6 +224,67 @@ pub fn parse(
                 label: format!("posture {} ({m} min)", w[1]),
             })
         }
+        "acu" => {
+            let mode = match w.get(1).copied() {
+                Some("avancer") | Some("avance") | Some("push") => "push",
+                Some("normal") | Some("normale") | Some("reculer") => "normal",
+                _ => return Err("acu inconnu (avancer, normal)".into()),
+            };
+            let m = minutes(w.get(2));
+            Ok(Tag {
+                action: Action::Lever {
+                    army,
+                    kind: "acu",
+                    fields: vec![("mode", mode.into()), ("minutes", m.clone())],
+                },
+                label: if mode == "push" {
+                    format!("ACU autorisé à avancer ({m} min)")
+                } else {
+                    "ACU normal".to_string()
+                },
+            })
+        }
+        "eco" | "économie" | "economie" => {
+            let mode = match w.get(1).copied() {
+                Some("normal") | Some("normale") | Some("fin") => "normal",
+                _ => "on",
+            };
+            let m = minutes(w.get(2));
+            Ok(Tag {
+                action: Action::Lever {
+                    army,
+                    kind: "eco",
+                    fields: vec![("mode", mode.into()), ("minutes", m.clone())],
+                },
+                label: if mode == "on" {
+                    format!("priorité économie ({m} min)")
+                } else {
+                    "économie normale".to_string()
+                },
+            })
+        }
+        "rechercher" | "recherche" => {
+            let kind = match w.get(1).copied() {
+                Some("pv_acu") | Some("acu") => "pv_acu",
+                Some("pv_terre") | Some("terre") => "pv_terre",
+                Some("pv_air") | Some("air") => "pv_air",
+                Some("pv_marine") | Some("marine") | Some("mer") => "pv_marine",
+                Some("pv_base") | Some("base") => "pv_base",
+                _ => {
+                    return Err(
+                        "recherche inconnue (pv_acu, pv_terre, pv_air, pv_marine, pv_base)".into(),
+                    )
+                }
+            };
+            Ok(Tag {
+                action: Action::Lever {
+                    army,
+                    kind: "research",
+                    fields: vec![("kind", kind.into())],
+                },
+                label: format!("recherche {kind}"),
+            })
+        }
         _ => Err(format!("levier inconnu : {verb}")),
     }
 }
@@ -260,6 +321,7 @@ sans PSEUDO, le don va au joueur qui te parle). [[donner recherche N PSEUDO]] : 
 Un don par joueur et par ressource toutes les 45 s.\n\
 - [[production terre|air|mer|tech|rush|defense|normale MINUTES]] : oriente tes usines (10 min au plus).\n\
 - [[posture rush|tech|tortue|contre MINUTES]] : ton attitude générale (10 min au plus).\n\
+- [[rechercher pv_acu|pv_terre|pv_air|pv_marine|pv_base]] : un niveau de recherche de points de vie (une demande toutes les 90 s).\n\
 Une balise est exécutée tout de suite : ne l'écris que pour une action que tu fais maintenant, \
 jamais pour une proposition (« si tu veux… ») ni une condition. Un ordre ou un accord \
 du joueur (« vas-y », « défends ma base ») suffit : exécute-le sans redemander ; annonce ce que tu fais en une phrase. Sans demande d'action, \
@@ -355,6 +417,57 @@ pub fn tools(scope: Scope) -> Vec<Value> {
             "additionalProperties": false,
         }
     });
+    let acu = json!({
+        "name": "acu",
+        "description": "Autorise ton ACU à avancer sur le front pendant quelques minutes : c'est ton relais mobile \
+    (ravitaillement) pour tes unités militaires, au début comme en fin de partie ; l'avancer à portée de tes groupes les \
+    garde en condition optimale de combat, et il peut prendre des points d'extracteurs. L'ACU reste ton unité de combat \
+    la plus puissante jusqu'à la fin : il ne fuit plus que sur menace très supérieure ou PV bas. En début de partie (avant 15 min) \
+    il est puissant mais fragile (PV de départ faibles, avant les améliorations de PV et la recherche de PV ; l'explosion d'un \
+    ACU ennemi dépasse ses PV de base). Le jeu mesure un risque continu (danger sur l'ACU, blob rapide ou ACU qui approche, PV, \
+    début de partie) et règle la marge de fuite en conséquence (3x la menace alliée sans risque, jusqu'à la prudence normale au \
+    risque maximal) : il n'y a pas de refus, l'engagement est gradué. « normal » rend la prudence habituelle.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "mode": { "type": "string", "enum": ["avancer", "normal"] },
+                "minutes": minutes,
+            },
+            "required": ["mode", "minutes"],
+            "additionalProperties": false,
+        }
+    });
+    let eco = json!({
+        "name": "eco",
+        "description": "Priorité à ton économie pendant quelques minutes (extracteurs, ingénieurs, technologie) : \
+    tes usines militaires passent après, et tes groupes ne partent plus en petits paquets sur un signal. \
+    À utiliser quand ton revenu de masse est très inférieur à celui des IA ennemies ou que tu stagnes en tech 1. \
+    « normal » annule.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "mode": { "type": "string", "enum": ["prioritaire", "normal"] },
+                "minutes": minutes,
+            },
+            "required": ["mode", "minutes"],
+            "additionalProperties": false,
+        }
+    });
+    let recherche = json!({
+        "name": "recherche",
+        "description": "Met en file d'attente UN niveau d'une recherche de points de vie de Research Mode pour toi : \
+    pv_acu (ton ACU : puissant mais fragile en début de partie), pv_terre, pv_air, pv_marine, pv_base. Elle se paie en points de \
+    recherche au fil de l'eau, comme tes autres recherches. Une demande toutes les 90 s ; à réserver aux moments où \
+    les PV comptent (ACU fragile au début, avant un front).",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "cible": { "type": "string", "enum": ["pv_acu", "pv_terre", "pv_air", "pv_marine", "pv_base"] },
+            },
+            "required": ["cible"],
+            "additionalProperties": false,
+        }
+    });
     let dire = json!({
         "name": "dire",
         "description": "Seul moyen de parler aux joueurs dans le chat. Une ou deux phrases courtes, utiles aux joueurs : \
@@ -375,9 +488,12 @@ pub fn tools(scope: Scope) -> Vec<Value> {
             don,
             production,
             posture,
+            acu,
+            eco,
+            recherche,
         ],
         Scope::Alert => vec![ordre(&["defendre"])],
-        Scope::Review | Scope::Signal => vec![production, posture],
+        Scope::Review | Scope::Signal => vec![production, posture, acu, eco, recherche],
         Scope::Feat => Vec::new(),
     };
     v.push(dire);
@@ -415,6 +531,17 @@ pub fn tool_to_tag(name: &str, args: &Value) -> Result<String, String> {
             s("posture").ok_or("posture manquante")?,
             n("minutes").unwrap_or(3)
         ),
+        "acu" => format!(
+            "acu {} {}",
+            s("mode").ok_or("mode manquant")?,
+            n("minutes").unwrap_or(5)
+        ),
+        "eco" => format!(
+            "eco {} {}",
+            if s("mode") == Some("normal") { "normal" } else { "prioritaire" },
+            n("minutes").unwrap_or(5)
+        ),
+        "recherche" => format!("rechercher {}", s("cible").ok_or("cible manquante")?),
         other => return Err(format!("outil inconnu : {other}")),
     };
     Ok(tag)
@@ -429,7 +556,7 @@ pas un conseil ou une alerte que tu as déjà donnés dans le chat récent : ils
 /// Consignes des leviers quand ils sont donnés en outils (le détail est dans leur description).
 pub fn help_tools(scope: Scope) -> &'static str {
     match scope {
-        Scope::Request => "Leviers : tu agis seulement en appelant les outils fournis (ordre, don, production, posture), \
+        Scope::Request => "Leviers : tu agis seulement en appelant les outils fournis (ordre, don, production, posture, recherche), \
 jamais en écrivant une balise. Un appel est exécuté tout de suite : ne le fais que pour une action que tu fais maintenant, \
 jamais pour une proposition ni une condition. Un ordre ou un accord du joueur \
 (« vas-y », « défends ma base ») suffit : exécute-le sans redemander ; annonce ce que tu fais en une phrase (outil dire), sans montant pour un don. Sans demande d'action, n'appelle aucun autre outil que dire. \
@@ -437,12 +564,22 @@ Aucun autre levier n'existe : pas d'éclaireur, de repli, de construction ni de 
 conseille plutôt aux joueurs de le faire.",
         Scope::Review => "POINT STRATÉGIQUE PÉRIODIQUE : personne ne t'a parlé. Décide si tu changes ta production \
 ou ta posture au vu de l'état (menaces, rapport de force par catégorie, ce qu'on sait de l'ennemi), avec les outils \
-production et posture. Si tu changes quelque chose, appelle l'outil et annonce le changement avec dire en UNE phrase \
+production, posture et recherche. Si tu changes quelque chose, appelle l'outil et annonce le changement avec dire en UNE phrase \
 courte (quoi et pourquoi, en une proposition). Si rien ne justifie un changement, n'appelle aucun outil : rien ne sera dit. \
+Regarde d'abord ton économie (revenu de masse, ingénieurs, tech) : si elle stagne ou si tu es très en retard sur les IA ennemies, \
+l'outil eco est le levier qui corrige la cause ; changer d'orientation de production ne produit rien quand la masse est à 0 %. \
+« phase DLAI » dans « Tes leviers » dit si ta posture vient de ton pilote ou de toi ; une tortue peut se renouveler si sa raison persiste. \
+Ton ACU est ton relais mobile et ton unité de combat la plus puissante, y compris en fin de partie : l'outil acu \
+l'avance à portée de tes groupes sur le front (pas besoin que la zone soit calme), mais en début de partie il est fragile \
+et très sensible aux risques (blobs rapides, ACU kamikazes) : le jeu règle seul sa marge de fuite selon le risque (visible \
+dans « Tes leviers »). Ses améliorations de PV (et la \
+recherche de PV) le renforcent à partir du milieu de partie ; ton pilote les prend en priorité tôt. \
+production air seulement si des avions ennemis menacent réellement tes bases. \
 Une orientation déjà en cours (voir « Tes leviers ») n'a pas à être renouvelée. Ne change pas d'avis sans fait nouveau \
 par rapport à tes décisions récentes (voir le chat). Si nos totaux terre/air égalent ou dépassent ce qu'on voit de \
 l'ennemi et qu'aucun ACU n'est menacé, préfère une posture rush ou contre pour mettre la pression ; tortue seulement \
-face à une supériorité ennemie nette. Aucun don ni aucune autre action n'est possible ici : n'en promets pas.",
+face à une supériorité ennemie nette. Les PV de ton ACU et de tes unités viennent aussi de la recherche (outil recherche : pv_acu \
+surtout tôt, quand l'ACU est fragile). Aucun don ni aucune autre action n'est possible ici : n'en promets pas.",
         Scope::Alert => "ALERTE AUTOMATIQUE : personne ne t'a parlé. Si la menace est sérieuse, préviens tes alliés avec \
 dire en UNE phrase courte qui commence par le fait (« 30 unités ennemies en SO vers ta base »), pas par « je préviens ». \
 N'envoie ton groupe (outil ordre, défendre) que si un ACU ou un Centre logistique est en danger élevé ou critique \
@@ -487,7 +624,22 @@ mod tests {
             .map(|t| t["name"].as_str().unwrap().to_string())
             .collect();
         assert_eq!(names, vec!["ordre", "dire"]);
-        assert_eq!(tools(Scope::Review).len(), 3);
+        assert_eq!(tools(Scope::Review).len(), 6);
+        assert_eq!(
+            tool_to_tag("acu", &json!({ "mode": "avancer", "minutes": 4 })).unwrap(),
+            "acu avancer 4"
+        );
+        assert!(parse("acu avancer 4", 2, None, Scope::Review, &p).is_ok());
+        assert!(parse("eco prioritaire 6", 2, None, Scope::Review, &p).is_ok());
+        assert!(parse("eco normal", 2, None, Scope::Signal, &p).is_ok());
+        assert!(parse("acu avancer 4", 2, None, Scope::Alert, &p).is_err());
+        assert_eq!(
+            tool_to_tag("recherche", &json!({ "cible": "pv_acu" })).unwrap(),
+            "rechercher pv_acu"
+        );
+        assert!(parse("rechercher pv_acu", 2, None, Scope::Review, &p).is_ok());
+        assert!(parse("rechercher pv_x", 2, None, Scope::Review, &p).is_err());
+        assert!(parse("rechercher pv_acu", 2, None, Scope::Alert, &p).is_err());
         assert_eq!(tools(Scope::Feat).len(), 1);
     }
 
