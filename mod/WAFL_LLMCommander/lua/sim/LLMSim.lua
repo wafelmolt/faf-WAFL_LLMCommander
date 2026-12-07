@@ -459,48 +459,87 @@ end
 -- suivi d'un releve a l'autre (centroide, vitesse) et marque sur la carte par une IA de
 -- l'equipe ; le marqueur suit son centroide.
 --------------------------------------------------------------------------------
-local BLOB_CELL = 40          -- taille d'une case de la grille (unites de carte)
-local BLOB_MIN = 20           -- unites mobiles au moins...
+local BLOB_CELL = 40          -- rayon minimal d'affichage d'un blob (unites de carte)
+local BLOB_EPS = 30           -- deux unites a moins de 30 sont voisines (densite point a point)
+local BLOB_MINPTS = 4         -- une unite est « dense » avec au moins 4 voisines (elle comprise)
+local BLOB_MIN = 20           -- seuil numeraire de base (voir BlobMinUnits)
+local BLOB_MIN_FLOOR, BLOB_MIN_CEIL = 12, 80
 local BLOB_MASS = 15000       -- ...ou cette masse (quelques experimentaux)
 local BLOB_MATCH = 160        -- un blob du releve suivant a moins de 160 : le meme
 local BLOB_MARKS = 4          -- blobs marques au plus (les plus lourds)
 local BLOB_MARK_MOVE = 40     -- le marqueur suit le centroide des qu'il s'eloigne de 40
 local BLOB_RECENT = 100       -- ticks (10 s) : seules les unites vues depuis moins longtemps comptent (sinon fantomes)
-local BLOB_DENSITY = 3        -- unites par case occupee au moins : une colonne etalee n'est pas un blob
 local BlobTrack = {}          -- army -> { blobs du releve precedent }
 local BlobSeq = {}            -- army -> dernier numero de blob
 
+--- Seuil numeraire d'un blob pour l'equipe de l'IA `i` (revue PR #39 de Wafelmolt) : il croit avec
+--- l'avancee economique de la partie (revenu de masse du plus riche des deux camps) et avec le rapport
+--- des capacites de production ennemie / alliee (un ennemi qui produit plus fait des groupes plus gros).
+--- 20 a 40 de revenu de masse par seconde ; borne entre BLOB_MIN_FLOOR et BLOB_MIN_CEIL.
+function BlobMinUnits(i)
+    local ally, foe = 0, 0
+    for j, other in ipairs(ArmyBrains) do
+        if not ArmyIsCivilian(j) and not other:IsDefeated() then
+            local inc = (other:GetEconomyIncome('MASS') or 0) * 10
+            if j == i or IsAlly(i, j) then ally = ally + inc else foe = foe + inc end
+        end
+    end
+    local top = math.max(ally, foe, 1)
+    local ratio = math.max(0.75, math.min(1.5, (foe + 1) / (ally + 1)))
+    local x = BLOB_MIN * math.sqrt(top / 40) * ratio
+    return math.max(BLOB_MIN_FLOOR, math.min(BLOB_MIN_CEIL, math.floor(x + 0.5)))
+end
+
 function Blobs(i, now)
     local book = Known[i] or {}
-    local ids = {}
+    local pts = {}
     for id, f in pairs(book) do
-        if f.kind and f.kind ~= 'struct' and f.pos and now - f.seen <= BLOB_RECENT then table.insert(ids, id) end
+        if f.kind and f.kind ~= 'struct' and f.pos and now - f.seen <= BLOB_RECENT then table.insert(pts, id) end
     end
-    table.sort(ids)
+    table.sort(pts)
     for _, f in pairs(book) do f.blob = nil end    -- rattache de nouveau plus bas
-    local cells, keys = {}, {}
-    for _, id in ipairs(ids) do
+    -- grille de pas BLOB_EPS pour chercher les voisines ; densite point a point (type DBSCAN) :
+    -- une colonne etalee se scinde quand sa densite chute et se recolle quand elle remonte
+    local grid = {}
+    for _, id in ipairs(pts) do
         local f = book[id]
-        local cx, cz = math.floor(f.pos[1] / BLOB_CELL), math.floor(f.pos[3] / BLOB_CELL)
-        local key = cx * 4096 + cz
-        local c = cells[key]
-        if not c then c = { cx = cx, cz = cz, list = {} }; cells[key] = c; table.insert(keys, key) end
-        table.insert(c.list, f)
+        local key = math.floor(f.pos[1] / BLOB_EPS) * 4096 + math.floor(f.pos[3] / BLOB_EPS)
+        f.gkey = key
+        local c = grid[key]
+        if not c then c = {}; grid[key] = c end
+        table.insert(c, f)
     end
-    table.sort(keys)
-    local done, found = {}, {}
-    for _, key in ipairs(keys) do
-        if not done[key] then
-            -- composante connexe (8 voisins), en largeur
-            local b = { n = 0, m = 0, sx = 0, sz = 0, sxx = 0, szz = 0, members = {}, land = 0, air = 0, naval = 0, exp = 0, eng = 0, armies = {} }
-            local queue, head = { key }, 1
-            local ncells = 0
-            done[key] = true
-            while queue[head] do
-                local c = cells[queue[head]]
-                head = head + 1
-                ncells = ncells + 1
-                for _, f in ipairs(c.list) do
+    local eps2 = BLOB_EPS * BLOB_EPS
+    local function Neighbours(f)
+        local out = {}
+        local cx, cz = math.floor(f.pos[1] / BLOB_EPS), math.floor(f.pos[3] / BLOB_EPS)
+        for dx = -1, 1 do
+            for dz = -1, 1 do
+                local c = grid[(cx + dx) * 4096 + (cz + dz)]
+                if c then
+                    for _, g in ipairs(c) do
+                        local ex, ez = g.pos[1] - f.pos[1], g.pos[3] - f.pos[3]
+                        if ex * ex + ez * ez <= eps2 then table.insert(out, g) end
+                    end
+                end
+            end
+        end
+        return out
+    end
+    local minUnits = BlobMinUnits(i)
+    local found, label = {}, {}
+    for _, id in ipairs(pts) do
+        local f0 = book[id]
+        if not label[f0] then
+            local nb = Neighbours(f0)
+            if table.getn(nb) >= BLOB_MINPTS then
+                local b = { n = 0, m = 0, sx = 0, sz = 0, sxx = 0, szz = 0, members = {}, land = 0, air = 0, naval = 0, exp = 0, eng = 0, armies = {} }
+                local queue, head = {}, 1
+                label[f0] = b
+                table.insert(queue, f0)
+                while queue[head] do
+                    local f = queue[head]
+                    head = head + 1
                     f.prof = f.prof or Profile(f.unit)
                     b.n = b.n + 1
                     b.m = b.m + (f.prof.m or 0)
@@ -511,22 +550,22 @@ function Blobs(i, now)
                     table.insert(b.members, f)
                     b[f.kind] = (b[f.kind] or 0) + 1
                     b.armies[f.army] = true
-                end
-                for dx = -1, 1 do
-                    for dz = -1, 1 do
-                        local k2 = (c.cx + dx) * 4096 + (c.cz + dz)
-                        if cells[k2] and not done[k2] then done[k2] = true; table.insert(queue, k2) end
+                    local fn = Neighbours(f)
+                    if table.getn(fn) >= BLOB_MINPTS then      -- seules les unites denses etendent le blob
+                        for _, g in ipairs(fn) do
+                            if not label[g] then label[g] = b; table.insert(queue, g) end
+                        end
                     end
                 end
-            end
-            if (b.n >= BLOB_MIN and b.n >= BLOB_DENSITY * ncells) or b.m >= BLOB_MASS then
-                b.x, b.z = b.sx / b.n, b.sz / b.n
-                -- rayon du rassemblement (ecart-type de position), au moins une demi-case
-                local var = (b.sxx / b.n - b.x * b.x) + (b.szz / b.n - b.z * b.z)
-                b.rad = math.max(BLOB_CELL / 2, math.sqrt(math.max(0, var)))
-                for _, mf in ipairs(b.members) do mf.blob = b end
-                b.sx, b.sz, b.sxx, b.szz, b.members = nil, nil, nil, nil, nil
-                table.insert(found, b)
+                if b.n >= minUnits or b.m >= BLOB_MASS then
+                    b.x, b.z = b.sx / b.n, b.sz / b.n
+                    -- rayon du rassemblement (ecart-type de position), au moins une demi-case
+                    local var = (b.sxx / b.n - b.x * b.x) + (b.szz / b.n - b.z * b.z)
+                    b.rad = math.max(BLOB_CELL / 2, math.sqrt(math.max(0, var)))
+                    for _, mf in ipairs(b.members) do mf.blob = b end
+                    b.sx, b.sz, b.sxx, b.szz, b.members = nil, nil, nil, nil, nil
+                    table.insert(found, b)
+                end
             end
         end
     end

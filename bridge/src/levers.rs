@@ -396,9 +396,10 @@ pub fn tools(scope: Scope) -> Vec<Value> {
     });
     let acu = json!({
         "name": "acu",
-        "description": "Autorise ton ACU à avancer sur le front pendant quelques minutes (soutenir un relais, \
-    prendre des points d'extracteurs) : il ne fuit plus que sur menace très supérieure ou PV bas. \
-    « normal » rend la prudence habituelle. À n'utiliser que si ton armée peut l'escorter ; sinon il reste en base.",
+        "description": "Autorise ton ACU à avancer sur le front pendant quelques minutes : c'est ton relais mobile \
+    (ravitaillement) pour tes unités militaires, au début comme en fin de partie ; l'avancer à portée de tes groupes les \
+    garde en condition optimale de combat, et il peut prendre des points d'extracteurs. L'ACU reste ton unité de combat \
+    la plus puissante jusqu'à la fin : il ne fuit plus que sur menace très supérieure ou PV bas. « normal » rend la prudence habituelle.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -524,7 +525,8 @@ courte (quoi et pourquoi, en une proposition). Si rien ne justifie un changement
 Regarde d'abord ton économie (revenu de masse, ingénieurs, tech) : si elle stagne ou si tu es très en retard sur les IA ennemies, \
 l'outil eco est le levier qui corrige la cause ; changer d'orientation de production ne produit rien quand la masse est à 0 %. \
 « phase DLAI » dans « Tes leviers » dit si ta posture vient de ton pilote ou de toi ; une tortue peut se renouveler si sa raison persiste. \
-Si ton armée peut l'escorter et que la zone est calme, l'outil acu laisse ton ACU avancer sur le front. \
+Ton ACU est ton relais mobile et ton unité de combat la plus puissante, y compris en fin de partie : l'outil acu \
+l'avance à portée de tes groupes sur le front (pas besoin que la zone soit calme). \
 production air seulement si des avions ennemis menacent réellement tes bases. \
 Une orientation déjà en cours (voir « Tes leviers ») n'a pas à être renouvelée. Ne change pas d'avis sans fait nouveau \
 par rapport à tes décisions récentes (voir le chat). Si nos totaux terre/air égalent ou dépassent ce qu'on voit de \
