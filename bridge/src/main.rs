@@ -71,6 +71,10 @@ struct Config {
     from_start: bool,
     limits: Limits,
     alerts: Alerts,
+    /// pilote aussi les IA sans allié humain (--ennemis)
+    enemies: bool,
+    /// appels LLM simultanés au plus pour les appels automatiques (--parallele)
+    parallel: usize,
 }
 
 /// Alertes automatiques : l'IA prévient (et peut défendre) quand une menace grossit près d'une base.
@@ -95,6 +99,8 @@ struct Ask {
     scope: Scope,
     /// message marqué urgent par le joueur (« ia !! … », « urgent ») : réponse immédiate
     urgent: bool,
+    /// consigne d'une IA alliée (canal interne du pont, pas le chat) : pas de message de secours
+    internal: bool,
 }
 
 /// Garde-fous de coût, valables pour toute la durée du pont (toutes parties confondues).
@@ -200,6 +206,11 @@ Garde-fous de coût (pour toute la durée du pont) :
   --all-chat             répondre à tous les messages des alliés humains
                          (sinon seulement à « ia ... », « !ia ... » ou au pseudo de l'IA)
   --from-start           relire le log en cours depuis le début
+  --ennemis              pilote aussi les IA sans allié humain (équipes ennemies) : points
+                         stratégiques, alertes et consignes entre IA, jamais d'ordre de chat ;
+                         chaque IA ne voit que le renseignement et le chat de son équipe.
+                         Équipes 100 % IA muettes, sauf option de lobby « mode debug » du mod
+  --parallele N          appels LLM automatiques simultanés au plus (défaut : 2)
   --no-alerts            pas d'alerte automatique des IA alliées (menace près d'une base)
   --no-feats             pas de réaction aux hauts faits (pics de destructions, cibles stratégiques)
   --alert-min N          unités ennemies près d'une base pour déclencher l'alerte (défaut : 8)
@@ -245,6 +256,8 @@ fn parse_args() -> Result<Config, String> {
             feats: true,
         },
         from_start: false,
+        enemies: false,
+        parallel: 2,
     };
     let mut kind = llm::Kind::OpenAi;
     let (mut base_url, mut model, mut key_env, mut effort) = (None, None, None, None);
@@ -343,6 +356,8 @@ fn parse_args() -> Result<Config, String> {
                 }
             }
             "--from-start" => c.from_start = true,
+            "--ennemis" => c.enemies = true,
+            "--parallele" => c.parallel = (num(&val()?, "--parallele")? as usize).max(1),
             "--no-alerts" => c.alerts.on = false,
             "--no-feats" => c.alerts.feats = false,
             "--review" => {
@@ -438,7 +453,13 @@ struct Bridge {
     intel: Vec<Value>,
     game_tick: i64,
     /// derniers messages du chat et notes du pont : (tick, auteur, texte)
-    history: VecDeque<(i64, Option<String>, String)>,
+    history: VecDeque<(i64, Option<String>, String, Vec<i64>)>,
+    /// option de lobby « mode debug » (annoncée par le sim)
+    debug: bool,
+    enemies_sent: bool,
+    /// serveur LLM saturé (429) : pas d'appel automatique avant cet instant
+    rate_until: Option<Instant>,
+    consigne_at: HashMap<i64, Instant>,
     next_seq: Option<u64>,
     in_flight: Option<InFlight>,
     pending: Vec<Action>,
@@ -531,7 +552,13 @@ impl Bridge {
     }
 
     fn push_history(&mut self, from: Option<String>, text: String) {
-        self.history.push_back((self.game_tick, from, text));
+        self.push_history_to(from, text, Vec::new());
+    }
+
+    /// Entrée d'historique visible seulement par les armées de `vis` (vide = tout le monde) :
+    /// le chat d'équipe d'un camp ne doit jamais éclairer les IA de l'autre.
+    fn push_history_to(&mut self, from: Option<String>, text: String, vis: Vec<i64>) {
+        self.history.push_back((self.game_tick, from, text, vis));
         while self.history.len() > HISTORY {
             self.history.pop_front();
         }
@@ -540,6 +567,31 @@ impl Bridge {
     /// Note du pont dans l'historique (levier appliqué ou refusé).
     fn note(&mut self, text: String) {
         self.push_history(None, text);
+    }
+
+    /// Armées de l'équipe de `i` (lui compris).
+    fn team_of(&self, i: i64) -> Vec<i64> {
+        let mut t: Vec<i64> = self
+            .army(|a| a["i"] == i)
+            .and_then(|a| a["allies"].as_array())
+            .map(|v| v.iter().filter_map(|x| x.as_i64()).collect())
+            .unwrap_or_default();
+        t.push(i);
+        t
+    }
+
+    /// L'équipe de `i` compte-t-elle un humain vivant ?
+    fn team_has_human(&self, i: i64) -> bool {
+        self.team_of(i).iter().any(|&j| {
+            self.army(|a| a["i"] == j && a["human"] == true && a["dead"] != true)
+                .is_some()
+        })
+    }
+
+    /// Une IA parle : visible des joueurs seulement si son équipe en compte un (ou en mode debug).
+    /// Sinon la phrase reste un échange interne de l'équipe (historique des alliés IA).
+    fn shown_to_players(&self, army: i64) -> bool {
+        self.team_has_human(army) || self.debug
     }
 
     /// Historique vu par l'IA `me` : heure de jeu, camp de l'auteur, et chiffres masqués
@@ -552,7 +604,8 @@ impl Bridge {
             .unwrap_or_default();
         self.history
             .iter()
-            .map(|(tick, from, text)| {
+            .filter(|(_, _, _, vis)| vis.is_empty() || vis.contains(&me))
+            .map(|(tick, from, text, _)| {
                 let t = tick / 10;
                 let when = format!("[{}:{:02}]", t / 60, t % 60);
                 let Some(from) = from else { return format!("{when} {text}") };
@@ -634,6 +687,17 @@ impl Bridge {
         self.spoken.push_back(text.clone());
         while self.spoken.len() > 40 {
             self.spoken.pop_front();
+        }
+        // la phrase entre dans l'historique tout de suite (le chat des équipes ennemies n'arrive
+        // jamais au log de l'hôte) ; visible de son équipe seulement, sauf chat « tous »
+        let shown = self.shown_to_players(army);
+        let public = self.debug && !self.team_has_human(army);
+        let vis = if public { Vec::new() } else { self.team_of(army) };
+        let nick = self.nick(army);
+        self.push_history_to(Some(nick), text.clone(), vis);
+        if !shown {
+            println!("[équipe IA] {} (muet, échange interne) : {text}", self.nick(army));
+            return;
         }
         self.queue(
             Action::Say {
@@ -721,6 +785,8 @@ impl Bridge {
         self.review_at.clear();
         self.posture_at.clear();
         self.history.clear();
+        self.enemies_sent = false;
+        self.consigne_at.clear();
         self.pending.clear();
         self.in_flight = None;
         self.next_seq = None;
@@ -797,6 +863,17 @@ impl Bridge {
                 let mut v = v;
                 self.redact(&mut v);
                 self.game_tick = v["tick"].as_i64().unwrap_or(0);
+                if let Some(d) = v["debug"].as_bool() {
+                    if d != self.debug {
+                        println!("[pont] mode debug du lobby : {}", if d { "actif (équipes 100 % IA parlent en chat « tous »)" } else { "inactif" });
+                    }
+                    self.debug = d;
+                }
+                if self.cfg.enemies && !self.enemies_sent && self.live && self.cfg.mode == Mode::Llm {
+                    self.enemies_sent = true;
+                    println!("[pont] --ennemis : les IA sans allié humain sont pilotées aussi");
+                    self.queue(Action::Enemies { on: true }, None);
+                }
                 if let Some(i) = v["intel"].as_array() {
                     self.intel = i.clone();
                     self.check_alerts();
@@ -1138,6 +1215,7 @@ impl Bridge {
                 requester: Some(army),
                 scope: Scope::Signal,
                 urgent: false,
+                internal: false,
             },
         );
     }
@@ -1199,7 +1277,18 @@ impl Bridge {
                 ""
             }
         );
-        self.push_history(Some(from.clone()), text.clone());
+        let logged = ai
+            && self.history.iter().rev().take(8).any(|(_, f, t, _)| {
+                f.as_deref() == Some(from.as_str()) && *t == text
+            });
+        if !logged {
+            // chat d'équipe : visible de l'équipe de l'auteur seulement
+            let vis = match (v["to"].as_str(), self.army(|a| a["nick"].as_str() == Some(from.as_str()))) {
+                (Some("allies"), Some(a)) => a["i"].as_i64().map(|i| self.team_of(i)).unwrap_or_default(),
+                _ => Vec::new(),
+            };
+            self.push_history_to(Some(from.clone()), text.clone(), vis);
+        }
         if ai && !engine {
             self.read_aloud(&from, &text);
         }
@@ -1278,6 +1367,7 @@ impl Bridge {
                         requester,
                         scope: Scope::Request,
                         urgent,
+                        internal: false,
                     },
                 )
             }
@@ -2092,6 +2182,13 @@ immobiles, qui s'éloignent ou plus vus) n'est pas un danger : ne le présente p
             }
             self.alert_llm_at.insert(army, now);
         }
+        if matches!(ask.scope, Scope::Signal | Scope::Feat)
+            && !self.busy.contains_key(&army)
+            && self.at_capacity()
+        {
+            println!("[llm] trop d'appels en cours : {} ignoré", self.nick(army));
+            return;
+        }
         if let Some(slot) = self.busy.get_mut(&army) {
             // l'IA réfléchit déjà : on garde seulement la dernière question (une alerte ne remplace pas un joueur)
             if ask.scope == Scope::Request || slot.is_none() {
@@ -2101,7 +2198,7 @@ immobiles, qui s'éloignent ou plus vus) n'est pas un danger : ne le présente p
         }
         if let Some(why) = self.over_limit() {
             println!("[llm] {why} : le LLM n'est plus consulté");
-            if ask.scope == Scope::Request {
+            if ask.scope == Scope::Request && !ask.internal {
                 self.say(
                     army,
                     "(j'ai épuisé mon budget de réflexion pour cette session)",
@@ -2139,6 +2236,11 @@ immobiles, qui s'éloignent ou plus vus) n'est pas un danger : ne le présente p
 et agis immédiatement avec tes leviers (un ordre en priorité), sans poser de question.",
                 ask.from, ask.question
             ),
+            Scope::Request if ask.internal => format!(
+                "CONSIGNE de ton allié IA {} (canal interne, pas un joueur) : {}\nExécute-la avec tes leviers si elle est \
+raisonnable au vu de TON état ; sinon ignore-la. Si tu parles (outil dire), une phrase pour ton allié, sans question.",
+                ask.from, ask.question
+            ),
             Scope::Request => format!("Message de {} : {}", ask.from, ask.question),
             Scope::Alert | Scope::Review | Scope::Signal | Scope::Feat => ask.question.clone(),
         };
@@ -2152,6 +2254,7 @@ et agis immédiatement avec tes leviers (un ordre en priorité), sans poser de q
 sans nuire à la clarté ni aux règles."))
             .unwrap_or_default();
         let ai_kind = self.ai_kind(army);
+        let ask_internal = ask.internal;
         let user_content = format!(
             "Tu es {nick}.{persona}\n{}\nDerniers messages du chat (heure de jeu ; les chiffres des messages d'IA sont masqués : \
 ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\n\n{extracts}{}{}\n\n{message}",
@@ -2184,6 +2287,9 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                     .into_iter()
                     .filter(|t| !(no_order && t["name"] == "ordre"))
                     .filter(|t| duo || t["name"] != "role")
+                    // pas de consigne en chaîne ; pas de don à un humain pour une consigne d'IA
+                    .filter(|t| !(ask_internal && (t["name"] == "consigne" || t["name"] == "don")))
+                    .filter(|t| duo || t["name"] != "consigne")
                     .filter(|t| levers::tool_allowed(&ai_kind, t["name"].as_str().unwrap_or("")))
                     .collect()
             } else {
@@ -2510,11 +2616,20 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             .then(|| format!("posture {cur} gardée encore {left} s, aucun changement avant"))
     }
 
+    /// Trop d'appels LLM en cours (ou serveur saturé) pour en lancer un automatique de plus.
+    fn at_capacity(&self) -> bool {
+        self.busy.len() >= self.cfg.parallel
+            || self.rate_until.is_some_and(|t| Instant::now() < t)
+    }
+
     /// Point stratégique autonome : une IA alliée libre revoit sa production et sa posture.
     fn check_review(&mut self) {
         let Some(every) = self.cfg.alerts.review else {
             return;
         };
+        if self.at_capacity() {
+            return;
+        }
         let ais: Vec<i64> = self
             .intel
             .iter()
@@ -2541,6 +2656,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                     requester: None,
                     scope: Scope::Review,
                     urgent: false,
+                    internal: false,
                 },
             );
             return; // un seul appel par relevé
@@ -2554,6 +2670,9 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         }
         if !self.cfg.alerts.on {
             self.check_review();
+            return;
+        }
+        if self.at_capacity() {
             return;
         }
         let mut todo = None;
@@ -2598,6 +2717,8 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             }
             return;
         };
+        // une alerte ne fait pas attendre le point stratégique des autres IA (plusieurs équipes)
+        let review_later = true;
         self.alert_at.insert((ai, base), Instant::now());
         // signal Alerte + marqueur sur la base menacée, sans attendre le LLM
         self.queue(
@@ -2628,8 +2749,11 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 requester: Some(base),
                 scope: Scope::Alert,
                 urgent: false,
+                internal: false,
             },
-        );
+        );        if review_later {
+            self.check_review();
+        }
     }
 
     /// Veille des menaces (sans LLM) : un point clé de l'équipe qui passe en danger (ACU dès
@@ -2745,6 +2869,7 @@ suis le tableau d'arbitrage."
                 requester: Some(o),
                 scope: Scope::Alert,
                 urgent: false,
+                internal: false,
             },
         );
         true
@@ -2871,6 +2996,66 @@ suis le tableau d'arbitrage."
                 requester,
                 scope: Scope::Feat,
                 urgent: false,
+                internal: false,
+            },
+        );
+    }
+
+    /// Consigne d'une IA à une allié IA : canal interne du pont. Le destinataire la reçoit comme un
+    /// message de joueur (mêmes leviers, sans don) ; elle n'apparaît dans le chat que si l'équipe
+    /// compte un humain ou en mode debug (voir `say`).
+    fn on_consigne(&mut self, army: i64, args: &Value) {
+        let nick = self.nick(army);
+        let refuse = |me: &mut Self, why: &str| {
+            println!("[consigne] {nick} : refusée ({why})");
+            me.note(format!("(consigne de {nick} refusée par le pont : {why})"));
+        };
+        let target = args["allie"].as_str().unwrap_or("").trim().to_lowercase();
+        let msg = args["message"].as_str().unwrap_or("").trim().to_string();
+        if msg.is_empty() {
+            return refuse(self, "message vide");
+        }
+        if self.current.get(&army).is_some_and(|a| a.internal) {
+            return refuse(self, "pas de consigne en réponse à une consigne");
+        }
+        let team = self.team_of(army);
+        let Some(to) = team.iter().copied().find(|&j| {
+            j != army
+                && self
+                    .army(|a| a["i"] == j && a["human"] == false && a["dead"] != true)
+                    .is_some()
+                && {
+                    let n = self.nick(j).to_lowercase();
+                    !target.is_empty() && (n == target || n.starts_with(&target) || target.starts_with(&n))
+                }
+        }) else {
+            return refuse(self, "allié IA inconnu");
+        };
+        if self.ai_kind(to) == "vanilla" {
+            return refuse(self, "cet allié n'a aucun levier");
+        }
+        if self
+            .consigne_at
+            .get(&army)
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(30))
+        {
+            return refuse(self, "une consigne toutes les 30 s");
+        }
+        self.consigne_at.insert(army, Instant::now());
+        let to_nick = self.nick(to);
+        println!("[consigne] {nick} → {to_nick} : {msg}");
+        // visible : chat d'équipe (humain présent ou debug), sinon seulement l'historique de l'équipe
+        self.spoke.insert(army);
+        self.say(army, format!("{to_nick}, {msg}"), None);
+        self.ask_llm(
+            to,
+            Ask {
+                from: nick,
+                question: msg,
+                requester: Some(army),
+                scope: Scope::Request,
+                urgent: false,
+                internal: true,
             },
         );
     }
@@ -2889,6 +3074,7 @@ suis le tableau d'arbitrage."
                     self.on_sentence(army, s);
                 }
             }
+            llm::Chunk::Tool { name, args } if name == "consigne" => self.on_consigne(army, &args),
             llm::Chunk::Tool { name, args } => match levers::tool_to_tag(&name, &args) {
                 Ok(tag) => {
                     println!("[llm] {} appelle l'outil {name} {args}", self.nick(army));
@@ -2902,6 +3088,10 @@ suis le tableau d'arbitrage."
             },
             llm::Chunk::Error(e) => eprintln!("[llm] erreur : {e}"),
             llm::Chunk::Retry { code, wait_ms } => {
+                if code == 429 {
+                    // serveur saturé : plus d'appel automatique le temps d'attendre (budget partagé)
+                    self.rate_until = Some(Instant::now() + Duration::from_millis(wait_ms.max(3000)));
+                }
                 println!("[llm] serveur occupé (HTTP {code}), nouvel essai dans {wait_ms} ms")
             }
             llm::Chunk::Done {
@@ -2982,7 +3172,7 @@ suis le tableau d'arbitrage."
                 let auto = self
                     .current
                     .remove(&army)
-                    .is_some_and(|a| a.scope != Scope::Request);
+                    .is_some_and(|a| a.scope != Scope::Request || a.internal);
                 if auto {
                     // une alerte ou un point stratégique sans réponse reste silencieux
                 } else if llm::is_refusal(&stop) {
@@ -3577,6 +3767,10 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         intel: Vec::new(),
         game_tick: 0,
         history: VecDeque::new(),
+        debug: false,
+        enemies_sent: false,
+        rate_until: None,
+        consigne_at: HashMap::new(),
         next_seq: None,
         in_flight: None,
         pending: Vec::new(),

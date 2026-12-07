@@ -526,6 +526,22 @@ pub fn tools(scope: Scope) -> Vec<Value> {
             "additionalProperties": false,
         }
     });
+    let consigne = json!({
+        "name": "consigne",
+        "description": "Donne une consigne à un allié IA, comme un joueur le ferait dans le chat (canal interne : \
+les joueurs ne la voient que si l'équipe compte un humain ou en mode debug). L'allié l'exécute avec ses propres leviers : \
+frapper une zone ou un blob, défendre ou tenir une base, production, posture. Une consigne précise (verbe, zone ou \
+numéro de blob) et justifiée par ce que TON équipe a vu. Une toutes les 30 s ; l'allié ne peut pas te répondre par une autre consigne.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "allie": { "type": "string", "description": "pseudo de l'allié IA" },
+                "message": { "type": "string", "maxLength": 200 },
+            },
+            "required": ["allie", "message"],
+            "additionalProperties": false,
+        }
+    });
     let mut v = match scope {
         Scope::Request => vec![
             ordre(&["defendre", "tenir", "frapper"]),
@@ -536,9 +552,10 @@ pub fn tools(scope: Scope) -> Vec<Value> {
             eco,
             recherche,
             role.clone(),
+            consigne.clone(),
         ],
-        Scope::Alert => vec![ordre(&["defendre", "frapper"])],
-        Scope::Review => vec![ordre(&["frapper"]), production, posture, acu, eco, recherche, role],
+        Scope::Alert => vec![ordre(&["defendre", "frapper"]), consigne.clone()],
+        Scope::Review => vec![ordre(&["frapper"]), production, posture, acu, eco, recherche, role, consigne],
         Scope::Signal => vec![production, posture, acu, eco, recherche, role],
         Scope::Feat => Vec::new(),
     };
@@ -713,8 +730,8 @@ mod tests {
             .iter()
             .map(|t| t["name"].as_str().unwrap().to_string())
             .collect();
-        assert_eq!(names, vec!["ordre", "dire"]);
-        assert_eq!(tools(Scope::Review).len(), 8);
+        assert_eq!(names, vec!["ordre", "consigne", "dire"]);
+        assert_eq!(tools(Scope::Review).len(), 9);
         assert_eq!(
             tool_to_tag("acu", &json!({ "mode": "avancer", "minutes": 4 })).unwrap(),
             "acu avancer 4"
