@@ -1465,6 +1465,52 @@ la première IA qui parle choisit avec l'outil role.\n"
         s
     }
 
+    /// Le modèle n'appelle pas l'outil de lui-même (partie 28234777 : 0 appel sur 20 points) :
+    /// au premier point stratégique de l'équipe, l'IA qui parle la première répartit d'office.
+    /// Attaque = celle qui a le plus d'unités de combat (terre + air + mer) ; égalité : celle qui parle.
+    fn auto_roles(&mut self, ai: i64) {
+        let team = self.ai_team(ai);
+        if team.len() < 2
+            || team
+                .iter()
+                .any(|i| self.roles.get(i).is_some_and(|(_, at, _)| at.elapsed() < ROLE_TTL))
+        {
+            return;
+        }
+        let power = |i: i64| {
+            self.army(|a| a["i"] == i)
+                .map_or(0, |a| ival(a, "land") + ival(a, "air") + ival(a, "naval"))
+        };
+        let best = team
+            .iter()
+            .copied()
+            .max_by_key(|i| (power(*i), *i == ai))
+            .unwrap_or(ai);
+        let now = Instant::now();
+        for i in team {
+            let r = if i == best { Role::Attaque } else { Role::Soutien };
+            self.roles.insert(i, (r, now, ai));
+            println!("[rôles] {} → {} (répartition d'office par {})", self.nick(i), r.label(), self.nick(ai));
+        }
+    }
+
+    /// Posture contraire au rôle fixé (soutien en rush, attaquant en tortue) : refusée.
+    fn role_conflict(&self, army: i64, tag: &str) -> Option<String> {
+        let (role, at, _) = self.roles.get(&army)?;
+        if at.elapsed() >= ROLE_TTL {
+            return None;
+        }
+        let w: Vec<&str> = tag.split_whitespace().collect();
+        if w.first() != Some(&"posture") {
+            return None;
+        }
+        match (role, w.get(1).copied()) {
+            (Role::Soutien, Some("rush")) => Some("ton rôle est soutien : pas de rush".into()),
+            (Role::Attaque, Some("tortue")) => Some("ton rôle est attaque : pas de tortue".into()),
+            _ => None,
+        }
+    }
+
     /// Outil `role` : l'IA qui parle en premier répartit les rôles ; les autres IA alliées prennent l'inverse.
     fn apply_role(&mut self, army: i64, arg: &str) {
         let nick = self.nick(army);
@@ -2239,6 +2285,11 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             return;
         }
         let nick = self.nick(army);
+        if let Some(why) = self.role_conflict(army, &tag.to_lowercase()) {
+            println!("[levier] {nick} → {tag} : refusé ({why})");
+            self.note(format!("(levier de {nick} refusé par le pont : {why})"));
+            return;
+        }
         let (requester, scope) = self
             .current
             .get(&army)
@@ -2431,6 +2482,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 continue;
             }
             self.review_at.insert(ai, Instant::now());
+            self.auto_roles(ai);
             println!("[stratégie] point périodique de {}", self.nick(ai));
             let question = "Fais ton point stratégique.".to_string();
             self.ask_llm(
