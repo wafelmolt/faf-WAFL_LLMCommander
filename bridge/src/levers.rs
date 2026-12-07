@@ -224,6 +224,45 @@ pub fn parse(
                 label: format!("posture {} ({m} min)", w[1]),
             })
         }
+        "acu" => {
+            let mode = match w.get(1).copied() {
+                Some("avancer") | Some("avance") | Some("push") => "push",
+                Some("normal") | Some("normale") | Some("reculer") => "normal",
+                _ => return Err("acu inconnu (avancer, normal)".into()),
+            };
+            let m = minutes(w.get(2));
+            Ok(Tag {
+                action: Action::Lever {
+                    army,
+                    kind: "acu",
+                    fields: vec![("mode", mode.into()), ("minutes", m.clone())],
+                },
+                label: if mode == "push" {
+                    format!("ACU autorisé à avancer ({m} min)")
+                } else {
+                    "ACU normal".to_string()
+                },
+            })
+        }
+        "eco" | "économie" | "economie" => {
+            let mode = match w.get(1).copied() {
+                Some("normal") | Some("normale") | Some("fin") => "normal",
+                _ => "on",
+            };
+            let m = minutes(w.get(2));
+            Ok(Tag {
+                action: Action::Lever {
+                    army,
+                    kind: "eco",
+                    fields: vec![("mode", mode.into()), ("minutes", m.clone())],
+                },
+                label: if mode == "on" {
+                    format!("priorité économie ({m} min)")
+                } else {
+                    "économie normale".to_string()
+                },
+            })
+        }
         _ => Err(format!("levier inconnu : {verb}")),
     }
 }
@@ -355,6 +394,37 @@ pub fn tools(scope: Scope) -> Vec<Value> {
             "additionalProperties": false,
         }
     });
+    let acu = json!({
+        "name": "acu",
+        "description": "Autorise ton ACU à avancer sur le front pendant quelques minutes (soutenir un relais, \
+    prendre des points d'extracteurs) : il ne fuit plus que sur menace très supérieure ou PV bas. \
+    « normal » rend la prudence habituelle. À n'utiliser que si ton armée peut l'escorter ; sinon il reste en base.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "mode": { "type": "string", "enum": ["avancer", "normal"] },
+                "minutes": minutes,
+            },
+            "required": ["mode", "minutes"],
+            "additionalProperties": false,
+        }
+    });
+    let eco = json!({
+        "name": "eco",
+        "description": "Priorité à ton économie pendant quelques minutes (extracteurs, ingénieurs, technologie) : \
+    tes usines militaires passent après, et tes groupes ne partent plus en petits paquets sur un signal. \
+    À utiliser quand ton revenu de masse est très inférieur à celui des IA ennemies ou que tu stagnes en tech 1. \
+    « normal » annule.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "mode": { "type": "string", "enum": ["prioritaire", "normal"] },
+                "minutes": minutes,
+            },
+            "required": ["mode", "minutes"],
+            "additionalProperties": false,
+        }
+    });
     let dire = json!({
         "name": "dire",
         "description": "Seul moyen de parler aux joueurs dans le chat. Une ou deux phrases courtes, utiles aux joueurs : \
@@ -375,9 +445,11 @@ pub fn tools(scope: Scope) -> Vec<Value> {
             don,
             production,
             posture,
+            acu,
+            eco,
         ],
         Scope::Alert => vec![ordre(&["defendre"])],
-        Scope::Review | Scope::Signal => vec![production, posture],
+        Scope::Review | Scope::Signal => vec![production, posture, acu, eco],
         Scope::Feat => Vec::new(),
     };
     v.push(dire);
@@ -415,6 +487,16 @@ pub fn tool_to_tag(name: &str, args: &Value) -> Result<String, String> {
             s("posture").ok_or("posture manquante")?,
             n("minutes").unwrap_or(3)
         ),
+        "acu" => format!(
+            "acu {} {}",
+            s("mode").ok_or("mode manquant")?,
+            n("minutes").unwrap_or(5)
+        ),
+        "eco" => format!(
+            "eco {} {}",
+            if s("mode") == Some("normal") { "normal" } else { "prioritaire" },
+            n("minutes").unwrap_or(5)
+        ),
         other => return Err(format!("outil inconnu : {other}")),
     };
     Ok(tag)
@@ -439,6 +521,11 @@ conseille plutôt aux joueurs de le faire.",
 ou ta posture au vu de l'état (menaces, rapport de force par catégorie, ce qu'on sait de l'ennemi), avec les outils \
 production et posture. Si tu changes quelque chose, appelle l'outil et annonce le changement avec dire en UNE phrase \
 courte (quoi et pourquoi, en une proposition). Si rien ne justifie un changement, n'appelle aucun outil : rien ne sera dit. \
+Regarde d'abord ton économie (revenu de masse, ingénieurs, tech) : si elle stagne ou si tu es très en retard sur les IA ennemies, \
+l'outil eco est le levier qui corrige la cause ; changer d'orientation de production ne produit rien quand la masse est à 0 %. \
+« phase DLAI » dans « Tes leviers » dit si ta posture vient de ton pilote ou de toi ; une tortue peut se renouveler si sa raison persiste. \
+Si ton armée peut l'escorter et que la zone est calme, l'outil acu laisse ton ACU avancer sur le front. \
+production air seulement si des avions ennemis menacent réellement tes bases. \
 Une orientation déjà en cours (voir « Tes leviers ») n'a pas à être renouvelée. Ne change pas d'avis sans fait nouveau \
 par rapport à tes décisions récentes (voir le chat). Si nos totaux terre/air égalent ou dépassent ce qu'on voit de \
 l'ennemi et qu'aucun ACU n'est menacé, préfère une posture rush ou contre pour mettre la pression ; tortue seulement \
@@ -487,7 +574,15 @@ mod tests {
             .map(|t| t["name"].as_str().unwrap().to_string())
             .collect();
         assert_eq!(names, vec!["ordre", "dire"]);
-        assert_eq!(tools(Scope::Review).len(), 3);
+        assert_eq!(tools(Scope::Review).len(), 5);
+        assert_eq!(
+            tool_to_tag("acu", &json!({ "mode": "avancer", "minutes": 4 })).unwrap(),
+            "acu avancer 4"
+        );
+        assert!(parse("acu avancer 4", 2, None, Scope::Review, &p).is_ok());
+        assert!(parse("eco prioritaire 6", 2, None, Scope::Review, &p).is_ok());
+        assert!(parse("eco normal", 2, None, Scope::Signal, &p).is_ok());
+        assert!(parse("acu avancer 4", 2, None, Scope::Alert, &p).is_err());
         assert_eq!(tools(Scope::Feat).len(), 1);
     }
 

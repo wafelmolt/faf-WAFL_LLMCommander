@@ -182,7 +182,7 @@ MODS["/lua/simping.lua"] = {
 MODS["/mods/darklegacyai/lua/ai/dlaiattack.lua"] = { PingOrder = function(b, pos, kind)
   _event(string.format("DLAI %s : %s vers (%.0f, %.0f)", b.Nickname, kind, pos[1], pos[3])); return true end }
 do
-  local src = "local tPhases = { TURTLE = { bDefenseCreep = true, fAttackRatio = 0.8 }, RUSH = { fAttackRatio = 0.35 } }\\n"
+  local src = "local tPhases = { TURTLE = { bDefenseCreep = true, fAttackRatio = 0.8 }, RUSH = { fAttackRatio = 0.35 }, TECH = { fAttackRatio = 0.5 } }\\n"
     .. "local tPhasesEasy = tPhases\\nlocal tAdaptState = { [2] = { phase = 'RUSH', nextAt = 0 } }\\n"
     .. _read("/mods/WAFL_LLMCommander/hook/mods/DarkLegacyAI/lua/AI/DLAIBrain.lua")
   local m = setmetatable({}, {__index = _G})
