@@ -5,6 +5,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Dep
 Les archives non validées en partie s'appellent `-SNAPSHOT.aaaammjj+SHA`.
 
 ## [À venir]
+- **Levier `eclaireur ZONE`** (outil, demande d'un joueur et point stratégique ; refusé en alerte, sur signal, et pour une IA vanilla) : envoie une unité d'éclairage libre (catégorie SCOUT, air d'abord, la plus proche de la zone) au centre de la zone par un simple ordre de déplacement du sim (aucun appel à M28/DLAI, qui peut ensuite reprendre l'unité). Garde-fous : un envoi par zone toutes les 90 s, un ordre toutes les 8 s par IA, l'unité n'est pas renvoyée avant son arrivée estimée, signal « déplacement » posé sur la carte. Le sim compte les éclaireurs libres (`levers.scouts`) : à 0, le pont retire l'outil et l'indique dans « Tes leviers ». Partie game_28237069 : renseignement terre 18 %, « ia fouille côté NE » sans effet. Consignes : on n'écrit plus « pas d'éclaireur ». `tools/audit.py` ne signale plus l'éclaireur comme levier manquant. À mesurer en jeu : M28 peut annuler l'ordre en réaffectant l'unité.
 - Retrait de la mention « prototype » : nom du mod `[WAFL] LLM Commander`, description, commentaire de `mod_info.lua`, `bridge/Cargo.toml` et README. uid et version inchangés.
 
 ## [0.1.0-preview] — 07/12/2026 — première pré-version (ex-v14)
@@ -23,7 +24,7 @@ Feuille de route validée le 03/12/2026 (à partir de la 0.1.0-preview) :
   (modèle proposé par Wafèlmolt : lightonai/modernbert-embed-large, français et poids à vérifier).
 - **DuckDB** pour stocker les états de partie (tendances, audit), plus tard.
 - **v1.0 stable** : étiquette et Release après une partie réelle réussie.
-- En suspens : synthèse vocale (services payants à évaluer), leviers éclaireur et repli.
+- En suspens : synthèse vocale (services payants à évaluer), levier repli.
 
 ## [v14, historique intégré à 0.1.0-preview] — 02-03/12/2026 — Points clés, veille des menaces, hauts faits, base de connaissances, collecte des données
 Archives v14-SNAPSHOT successives, même version du mod tant qu'elle n'est pas validée en partie.

@@ -152,6 +152,23 @@ pub fn parse(
         return Err("un don ne se fait que sur demande d'un joueur".into());
     }
     match verb {
+        "eclaireur" | "éclaireur" | "explorer" => {
+            if scope == Scope::Signal {
+                return Err("un éclaireur ne se décide pas sur un signal de joueur".into());
+            }
+            let zone = w.get(1).ok_or("zone manquante")?.to_uppercase();
+            if !ZONES.contains(&zone.as_str()) {
+                return Err(format!("zone inconnue : {zone}"));
+            }
+            Ok(Tag {
+                action: Action::Lever {
+                    army,
+                    kind: "scout",
+                    fields: vec![("zone", zone.clone())],
+                },
+                label: format!("éclaireur vers la zone {zone}"),
+            })
+        }
         "donner" => {
             let res = match w.get(1).copied() {
                 Some("masse") => "mass",
@@ -344,6 +361,7 @@ par exemple [[defendre SO]]. Balises possibles :\n\
 - [[donner masse N PSEUDO]] ou [[donner energie N PSEUDO]] : don à un joueur humain allié (N et PSEUDO facultatifs ; \
 sans PSEUDO, le don va au joueur qui te parle). [[donner recherche N PSEUDO]] : points de recherche (Research Mode). \
 Un don par joueur et par ressource toutes les 45 s.\n\
+- [[eclaireur ZONE]] : envoie une unité d'éclairage (si tu en as) voir ce qui se passe dans la zone.\n\
 - [[production terre|air|mer|tech|rush|defense|normale MINUTES]] : oriente tes usines (10 min au plus).\n\
 - [[posture rush|tech|tortue|contre MINUTES]] : ton attitude générale (10 min au plus).\n\
 - [[rechercher pv_acu|pv_terre|pv_air|pv_marine|pv_base]] : un niveau de recherche de points de vie (une demande toutes les 90 s).\n\
@@ -351,7 +369,7 @@ Une balise est exécutée tout de suite : ne l'écris que pour une action que tu
 jamais pour une proposition (« si tu veux… ») ni une condition. Un ordre ou un accord \
 du joueur (« vas-y », « défends ma base ») suffit : exécute-le sans redemander ; annonce ce que tu fais en une phrase. Sans demande d'action, \
 ne mets aucune balise. Pour un don, n'annonce aucun montant : le jeu affiche lui-même ce qui part vraiment \
-(tu gardes au moins la moitié de ton stock). Aucun autre levier n'existe : pas d'éclaireur, de repli, \
+(tu gardes au moins la moitié de ton stock). Aucun autre levier n'existe : pas de repli, \
 de construction ni de micro ; ne dis jamais que tu le fais, conseille plutôt aux joueurs de le faire.",
         Scope::Review => "POINT STRATÉGIQUE PÉRIODIQUE : personne ne t'a parlé. Décide si tu changes ta production \
 ou ta posture au vu de l'état (menaces, rapport de force par catégorie, ce qu'on sait de l'ennemi) :\n\
@@ -406,6 +424,20 @@ pub fn tools(scope: Scope) -> Vec<Value> {
             }
         })
     };
+    let eclaireur = json!({
+        "name": "eclaireur",
+        "description": "Envoie une de tes unités d'éclairage (avion ou véhicule éclaireur, si tu en as une libre : voir « Tes leviers ») \
+    vers le centre d'une zone pour y voir ce qui s'y passe. À utiliser pour une zone mal connue (renseignement faible, \
+    joueur qui demande de fouiller une zone), pas pour une zone déjà vue. Une seule unité, un envoi par zone toutes les 90 s.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "zone": { "type": "string", "enum": ZONES },
+            },
+            "required": ["zone"],
+            "additionalProperties": false,
+        }
+    });
     let don = json!({
         "name": "don",
         "description": "Donne de la masse, de l'énergie ou des points de recherche à un joueur humain allié. \
@@ -529,6 +561,7 @@ pub fn tools(scope: Scope) -> Vec<Value> {
     let mut v = match scope {
         Scope::Request => vec![
             ordre(&["defendre", "tenir", "frapper"]),
+            eclaireur,
             don,
             production,
             posture,
@@ -538,7 +571,7 @@ pub fn tools(scope: Scope) -> Vec<Value> {
             role.clone(),
         ],
         Scope::Alert => vec![ordre(&["defendre", "frapper"])],
-        Scope::Review => vec![ordre(&["frapper"]), production, posture, acu, eco, recherche, role],
+        Scope::Review => vec![ordre(&["frapper"]), eclaireur, production, posture, acu, eco, recherche, role],
         Scope::Signal => vec![production, posture, acu, eco, recherche, role],
         Scope::Feat => Vec::new(),
     };
@@ -578,6 +611,7 @@ pub fn tool_to_tag(name: &str, args: &Value) -> Result<String, String> {
             (None, Some(z)) => format!("{} {z}", s("action").ok_or("action manquante")?),
             (None, None) => return Err("zone ou blob manquant".into()),
         },
+        "eclaireur" => format!("eclaireur {}", s("zone").ok_or("zone manquante")?),
         "don" => {
             let mut t = format!("donner {}", s("ressource").ok_or("ressource manquante")?);
             if let Some(m) = n("montant") {
@@ -626,10 +660,10 @@ pas un conseil ou une alerte que tu as déjà donnés dans le chat récent : ils
 pub fn help_tools(scope: Scope) -> &'static str {
     match scope {
         Scope::Request => "Leviers : tu agis seulement en appelant les outils fournis (ordre, don, production, posture, recherche), \
-jamais en écrivant une balise. Un appel est exécuté tout de suite : ne le fais que pour une action que tu fais maintenant, \
+jamais en écrivant une balise. Pour voir une zone mal connue (renseignement faible), l'outil eclaireur y envoie une unité d'éclairage. Un appel est exécuté tout de suite : ne le fais que pour une action que tu fais maintenant, \
 jamais pour une proposition ni une condition. Un ordre ou un accord du joueur \
 (« vas-y », « défends ma base ») suffit : exécute-le sans redemander ; annonce ce que tu fais en une phrase (outil dire), sans montant pour un don. Sans demande d'action, n'appelle aucun autre outil que dire. \
-Pour frapper un groupe ennemi vu, donne le numéro de son blob. Aucun autre levier n'existe : pas d'éclaireur, de repli, de construction ni de micro ; ne dis jamais que tu le fais, \
+Pour frapper un groupe ennemi vu, donne le numéro de son blob. Aucun autre levier n'existe : pas de repli, de construction ni de micro ; ne dis jamais que tu le fais, \
 conseille plutôt aux joueurs de le faire.",
         Scope::Review => "POINT STRATÉGIQUE PÉRIODIQUE : personne ne t'a parlé. Décide si tu changes ta production \
 ou ta posture au vu de l'état (menaces, rapport de force par catégorie, ce qu'on sait de l'ennemi), avec les outils \
@@ -679,7 +713,7 @@ mod tests {
     fn pilot_filters_tools() {
         assert!(tool_allowed("m28", "acu"));
         assert!(!tool_allowed("dlai", "eco") && tool_allowed("dlai", "ordre"));
-        for t in ["ordre", "production", "posture", "acu", "eco", "role"] {
+        for t in ["ordre", "eclaireur", "production", "posture", "acu", "eco", "role"] {
             assert!(!tool_allowed("vanilla", t), "{t}");
         }
         for t in ["recherche", "don", "dire"] {
@@ -708,13 +742,14 @@ mod tests {
             "production air 4"
         );
         assert!(tool_to_tag("eclaireur", &json!({})).is_err());
+        assert_eq!(tool_to_tag("eclaireur", &json!({ "zone": "NE" })).unwrap(), "eclaireur NE");
         assert!(tool_to_tag("ordre", &json!({ "action": "frapper" })).is_err());
         let names: Vec<String> = tools(Scope::Alert)
             .iter()
             .map(|t| t["name"].as_str().unwrap().to_string())
             .collect();
         assert_eq!(names, vec!["ordre", "dire"]);
-        assert_eq!(tools(Scope::Review).len(), 8);
+        assert_eq!(tools(Scope::Review).len(), 9);
         assert_eq!(
             tool_to_tag("acu", &json!({ "mode": "avancer", "minutes": 4 })).unwrap(),
             "acu avancer 4"
@@ -764,6 +799,10 @@ mod tests {
         let t = parse("défendre so", 2, Some(1), Scope::Alert, &p).unwrap();
         assert!(matches!(t.action, Action::Lever { kind: "order", .. }));
         assert!(parse("frapper C", 2, Some(1), Scope::Alert, &p).is_ok());
+        assert_eq!(parse("eclaireur ne", 2, None, Scope::Review, &p).unwrap().label, "éclaireur vers la zone NE");
+        assert!(parse("eclaireur XX", 2, None, Scope::Request, &p).is_err());
+        assert!(parse("eclaireur NE", 2, None, Scope::Alert, &p).is_err());
+        assert!(parse("eclaireur NE", 2, None, Scope::Signal, &p).is_err());
         assert!(parse("production air 3", 2, Some(1), Scope::Alert, &p).is_err());
         let t = parse("production air 30", 2, Some(1), Scope::Request, &p).unwrap();
         assert_eq!(t.label, "production air (10 min)");
