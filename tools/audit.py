@@ -302,7 +302,11 @@ class Audit:
         threats, open_ep = [], {}
         for tick, _, intel in g.states:
             for t in intel:
+                if not isinstance(t, dict):
+                    continue
                 for nb in t.get('near', []):
+                    if not isinstance(nb, dict):
+                        continue  # entrée vide encodée en liste [null, ...] par le Lua
                     key = (t.get('army'), nb.get('army'))
                     n = nb.get('n', 0)
                     if n >= THREAT_MIN:
