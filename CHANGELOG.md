@@ -5,6 +5,12 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Dep
 Les archives non validées en partie s'appellent `-SNAPSHOT.aaaammjj+SHA`.
 
 ## [À venir]
+- **Pilotage des IA ennemies** (demande de Wafèlmolt, 07/12) :
+  - Option `--ennemis` du pont (défaut : désactivée) : pilote aussi les IA sans allié humain. Le pont envoie l'action `enemies` au sim (identique chez tous). Autonomie seulement : points stratégiques, alertes, hauts faits, jamais d'ordre de chat. Auparavant, seules les IA ayant un allié humain étaient pilotées (équipes hybrides comprises, sans pouvoir recevoir de chat de leur humain, puisque le pont ne lit que le chat de l'hôte).
+  - Isolation entre équipes : chaque entrée d'historique du chat porte sa visibilité (chat d'équipe = équipe de l'auteur) ; les phrases des IA entrent dans l'historique dès qu'elles sont dites (le chat des équipes ennemies n'arrive pas au log de l'hôte). Le renseignement était déjà limité à l'équipe de l'IA.
+  - Nouvel outil `consigne` (Request/Alert/Review) : une IA donne une consigne à un allié IA (frapper, défendre, tenir, production, posture). Canal interne du pont : l'allié la reçoit comme un message de joueur, avec ses leviers (sans don) ; pas de consigne en chaîne ; une toutes les 30 s par IA.
+  - Option de lobby `WAFL_LLM_Debug` (section « AI Options », `lua/AI/LobbyOptions/lobbyoptions.lua`, lue par le sim) : équipes 100 % IA muettes par défaut ; en debug elles parlent en chat « tous » et les consignes s'affichent. Équipes avec humain : inchangé (chat d'équipe). Le sim annonce l'option dans l'état (`debug`).
+  - Coût et saturation : `--parallele N` (défaut 2) limite les appels automatiques simultanés ; un 429 suspend les appels automatiques le temps d'attendre ; le budget (`--budget`, `--max-requests`) reste commun à toutes les IA. Un point stratégique n'attend plus qu'aucune alerte ne parte (plusieurs IA pilotées).
 - **Routage des demandes entre IA alliées** (retour du 07/12 : la première IA alliée recevait tout) : `ai_for` choisit l'IA dont le pseudo est cité dans le message ; sinon alternance entre les IA alliées vivantes du joueur (compteur par joueur). Les signaux (pings) suivent la même règle. Le critère « IA la plus proche » n'est pas retenu : l'état envoyé ne porte pas de position d'armée, seulement la zone de départ.
 - Retrait de la mention « prototype » : nom du mod `[WAFL] LLM Commander`, description, commentaire de `mod_info.lua`, `bridge/Cargo.toml` et README. uid et version inchangés.
 

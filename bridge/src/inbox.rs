@@ -23,6 +23,8 @@ pub enum Action {
         kind: &'static str,
         fields: Vec<(&'static str, String)>,
     },
+    /// Pilotage des IA ennemies (--ennemis) : le sim le retient, identique chez tous.
+    Enemies { on: bool },
     /// Demande d'un résumé d'état immédiat (prévu pour l'étape 2).
     #[allow(dead_code)]
     State,
@@ -72,6 +74,9 @@ pub fn render(seq: u64, actions: &[Action]) -> String {
                 }
                 s.push_str(" },\n");
             }
+            Action::Enemies { on } => s.push_str(&format!(
+                "    {{ type = \"enemies\", on = {on} }},\n"
+            )),
             Action::State => s.push_str("    { type = \"state\" },\n"),
         }
     }
@@ -132,5 +137,10 @@ mod tests {
     fn escapes() {
         assert_eq!(lua_str("a\"b\\c\nd"), "\"a\\\"b\\\\c\\nd\"");
         assert_eq!(lua_str("é\u{1}"), "\"é\\001\"");
+    }
+
+    #[test]
+    fn enemies_action() {
+        assert!(render(1, &[Action::Enemies { on: true }]).contains("{ type = \"enemies\", on = true }"));
     }
 }
