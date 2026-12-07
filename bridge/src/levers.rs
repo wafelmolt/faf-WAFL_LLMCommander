@@ -334,7 +334,11 @@ ou ta posture au vu de l'état (menaces, rapport de force par catégorie, ce qu'
 - [[posture rush|tech|tortue|contre MINUTES]] (10 min au plus)\n\
 Si tu changes quelque chose, annonce-le en UNE phrase courte avec ta raison, puis la balise. \
 Si rien ne justifie un changement, réponds seulement « RAS », sans balise ni commentaire : \
-rien ne sera dit dans le chat. Une orientation déjà en cours (voir « Tes leviers ») n'a pas à être renouvelée. \
+rien ne sera dit dans le chat. RÔLES : si l'état montre une section « RÔLES DES IA ALLIÉES » non répartie, choisis le tien avec l'outil role \
+(attaque : frappes régulières, car le combat rapporte des points de recherche et les IA ennemies en profitent ; soutien : \
+tenir et faire l'éco) ; l'allié IA prend l'inverse. Si les rôles sont répartis, respecte le tien : attaque → posture rush \
+ou contre et production militaire ; soutien → tortue ou tech et éco. \
+Une orientation déjà en cours (voir « Tes leviers ») n'a pas à être renouvelée. \
 Ne change pas d'avis sans fait nouveau par rapport à tes décisions récentes (voir le chat). \
 Aucun don ni aucune autre action n'est possible ici : n'en promets pas.",
         Scope::Signal => "SIGNAL D'UN JOUEUR : ton pilote DLAI exécute déjà ce signal avec tes unités, \
@@ -468,6 +472,19 @@ pub fn tools(scope: Scope) -> Vec<Value> {
             "additionalProperties": false,
         }
     });
+    let role = json!({
+        "name": "role",
+        "description": "Répartit les rôles entre toi et ton allié IA : le premier à parler décide, l'autre prend l'inverse. \
+« attaque » = tu fais des frappes régulières (le combat rapporte des points de recherche) ; « soutien » = tu tiens et tu fais l'éco.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "role": { "type": "string", "enum": ["attaque", "soutien"] },
+            },
+            "required": ["role"],
+            "additionalProperties": false,
+        }
+    });
     let dire = json!({
         "name": "dire",
         "description": "Seul moyen de parler aux joueurs dans le chat. Une ou deux phrases courtes, utiles aux joueurs : \
@@ -491,9 +508,10 @@ pub fn tools(scope: Scope) -> Vec<Value> {
             acu,
             eco,
             recherche,
+            role.clone(),
         ],
         Scope::Alert => vec![ordre(&["defendre"])],
-        Scope::Review | Scope::Signal => vec![production, posture, acu, eco, recherche],
+        Scope::Review | Scope::Signal => vec![production, posture, acu, eco, recherche, role],
         Scope::Feat => Vec::new(),
     };
     v.push(dire);
@@ -542,6 +560,7 @@ pub fn tool_to_tag(name: &str, args: &Value) -> Result<String, String> {
             n("minutes").unwrap_or(5)
         ),
         "recherche" => format!("rechercher {}", s("cible").ok_or("cible manquante")?),
+        "role" => format!("role {}", s("role").ok_or("rôle manquant")?),
         other => return Err(format!("outil inconnu : {other}")),
     };
     Ok(tag)
@@ -624,7 +643,7 @@ mod tests {
             .map(|t| t["name"].as_str().unwrap().to_string())
             .collect();
         assert_eq!(names, vec!["ordre", "dire"]);
-        assert_eq!(tools(Scope::Review).len(), 6);
+        assert_eq!(tools(Scope::Review).len(), 7);
         assert_eq!(
             tool_to_tag("acu", &json!({ "mode": "avancer", "minutes": 4 })).unwrap(),
             "acu avancer 4"
@@ -640,6 +659,7 @@ mod tests {
         assert!(parse("rechercher pv_acu", 2, None, Scope::Review, &p).is_ok());
         assert!(parse("rechercher pv_x", 2, None, Scope::Review, &p).is_err());
         assert!(parse("rechercher pv_acu", 2, None, Scope::Alert, &p).is_err());
+        assert_eq!(tool_to_tag("role", &json!({ "role": "attaque" })).unwrap(), "role attaque");
         assert_eq!(tools(Scope::Feat).len(), 1);
     }
 
