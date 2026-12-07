@@ -1,11 +1,13 @@
 # Changelog — [WAFL] LLM Commander
 
 Toutes les évolutions du mod `WAFL_LLMCommander` et du pont `wafl-llm-bridge`.
-Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le numéro de version est
-celui du mod (`version` dans `mod_info.lua`, suffixe `vN` de l'uid) ; le pont suit le même numéro.
+Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Depuis la 0.1.0-preview, la version est celle du fichier `VERSION` (semver) ; avant, vN (`version` de `mod_info.lua`, suffixe `vN` de l'uid).
 Les archives non validées en partie s'appellent `-SNAPSHOT.aaaammjj+SHA`.
 
 ## [À venir]
+
+## [0.1.0-preview] — 07/12/2026 — première pré-version (ex-v14)
+Le mod passe de la numérotation vN à la version sémantique : `version = 0.1` dans `mod_info.lua`, uid `…7f2e9d3cv0-1-0`, fichier `VERSION` = `0.1.0-preview`, étiquette `v0.1.0-preview`, Release en pré-version (décision de Wafèlmolt, 07/12). Contient tout ce qui suit et l'historique v14 ci-dessous.
 
 - **Détection du type de pilote de chaque IA** (audits 28235007 et 28235146 : leviers refusés en boucle, et réponse fausse « prudence normale » à « replie l'acu » alors que le levier `acu` était refusé) : au démarrage le sim détecte `m28` (`brain.M28AI`), `dlai` (`DLAIBrain.WAFL_SetPhase` et `DLAIAttack.PingOrder` présents, sans M28) ou `vanilla`, et l'envoie dans l'état des leviers (`ai_kind`, tracé dans le log). Le pont ne donne au LLM que les outils utilisables : `dlai` perd `production`, `acu`, `eco` ; `vanilla` ne garde que `recherche`, `don`, `dire`. Le prompt n'évoque plus « pilote DLAI » pour une IA vanilla : une consigne dit qu'elle ne peut rien faire d'autre et doit le dire franchement. État d'un mod plus ancien sans `ai_kind` : traité comme `m28`.
 - **Frapper les groupes ennemis vus** (game_28234580 : 0 `frapper`, 9 `defend` refusés sur 14) : l'outil `ordre` accepte `frapper` avec un numéro de blob (`frapper blob N`, `frapper bN`) ou une zone, au point stratégique et en alerte automatique (plus seulement sur demande d'un joueur). Une frappe décidée seule exige des ennemis mobiles vus : blob suivi (position du dernier relevé, de l'équipe) ou zone avec centroïde ; sinon refus explicite. `defendre`/`tenir` restent refusés au point stratégique, `tenir` en alerte. Consignes : le combat rapporte des points de recherche, ne pas rester passif face à un groupe vu si la force n'est pas nettement inférieure ; l'alerte préfère frapper un groupe vu et réserve `defendre` aux zones sans ennemi visible.
@@ -15,14 +17,14 @@ Les archives non validées en partie s'appellent `-SNAPSHOT.aaaammjj+SHA`.
 - **Coordination des IA alliées** (partie game_28234580) : chaque IA voit la posture et la production en cours des autres IA alliées pilotées ; hystérésis de 10 min : une IA ne change pas de posture dans les 10 min après la précédente (refus du pont, annoncé dans « Tes leviers »). Le levier `eco` compte aussi : il force la posture TECH côté jeu (constaté game_28234777, 12 changements dont 5 par eco hors hystérésis).
 - **Répartition des rôles entre IA alliées** : nouvel outil `role` (attaque | soutien). La première IA qui parle répartit, l'autre prend l'inverse (verrou 10 min, validité 20 min) ; l'état envoyé au LLM contient la section « RÔLES DES IA ALLIÉES » ; le point stratégique pousse l'attaquant à des frappes régulières (le combat rapporte des points de recherche). Partie 28234777 (build 48ceb99) : 0 appel de `role` sur 20 points stratégiques, postures toujours jumelles ; le pont répartit donc d'office au premier point (attaque = plus d'unités de combat) et refuse un rush au soutien / une tortue à l'attaquant. Mesure partie 28234580 : gains de RP ≥ 48 k côté ennemi (3 IA) contre ≥ 10 k côté allié (2 IA + joueur), masse détruite 209 k contre 88 k.
 - Événement `supply_energy` (SupplyNetwork DLAI Compat) : ajouté à l'historique de l'IA concernée quand l'énergie manque pour son réseau de ravitaillement.
-Feuille de route validée le 03/12/2026 (toujours en v14 tant que la version n'est pas figée) :
+Feuille de route validée le 03/12/2026 (à partir de la 0.1.0-preview) :
 - **Recherche vectorielle** pour la base de connaissances, si le plein texte ne suffit pas en partie
   (modèle proposé par Wafèlmolt : lightonai/modernbert-embed-large, français et poids à vérifier).
 - **DuckDB** pour stocker les états de partie (tendances, audit), plus tard.
 - **v1.0 stable** : étiquette et Release après une partie réelle réussie.
 - En suspens : synthèse vocale (services payants à évaluer), leviers éclaireur et repli.
 
-## [v14] — 02-03/12/2026 — Points clés, veille des menaces, hauts faits, base de connaissances, collecte des données
+## [v14, historique intégré à 0.1.0-preview] — 02-03/12/2026 — Points clés, veille des menaces, hauts faits, base de connaissances, collecte des données
 Archives v14-SNAPSHOT successives, même version du mod tant qu'elle n'est pas validée en partie.
 ### Corrigé et ajouté (retours game_28232936, 07/12 : « IA alliée faible et passive »)
 Diagnostic : `FinDePartie/28232936/DIAGNOSTIC.md` (économie de l'IA pilotée écrasée par DLAI, tortue choisie par DLAI puis reconduite, ACU jamais à plus de 107 de sa base, blobs fantômes).
