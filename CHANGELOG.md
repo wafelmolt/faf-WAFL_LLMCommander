@@ -5,6 +5,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Dep
 Les archives non validées en partie s'appellent `-SNAPSHOT.aaaammjj+SHA`.
 
 ## [À venir]
+- `tools/audit.py` / schéma `tools/audit-1.1.xsd` (remplace 1.0, ajouts facultatifs, même espace de noms) : pour chaque ordre, pertes en masse de chaque camp dans les 3 min après et avant (`pertesNous`, `pertesAdversaire`, `…Avant` ; pertes d'un camp = masse tuée par l'autre, compteur `kmass`) ; élément `creux` = plus de 8 min sans ordre appliqué (constat `creux_ordres`) ; attribut `faible` et constat `frappe_zone_faible` pour une frappe vers une zone où au plus 1 ennemi mobile est vu. Testé sur game_28237069.
 - Retrait de la mention « prototype » : nom du mod `[WAFL] LLM Commander`, description, commentaire de `mod_info.lua`, `bridge/Cargo.toml` et README. uid et version inchangés.
 
 ## [0.1.0-preview] — 07/12/2026 — première pré-version (ex-v14)

@@ -1,6 +1,6 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version="1.1" encoding="UTF-8"?>
 <!--
-  Schéma du rapport d'audit de [WAFL] LLM Commander (tools/audit.py), version 1.0.
+  Schéma du rapport d'audit de [WAFL] LLM Commander (tools/audit.py), version 1.1 (1.0 + pertes par ordre, creux d'ordres, frappes sur zone faible).
   Espace de noms : urn:wafl:llmcommander:audit:1 (le chiffre majeur change seulement si un
   ancien lecteur ne peut plus lire le rapport ; un ajout facultatif passe en 1.x).
   Temps « t », « debut », « fin » : ticks de simulation (10 par seconde de jeu).
@@ -10,7 +10,7 @@
            xmlns="urn:wafl:llmcommander:audit:1"
            targetNamespace="urn:wafl:llmcommander:audit:1"
            elementFormDefault="qualified"
-           version="1.0">
+           version="1.1">
 
   <xs:simpleType name="Gravite">
     <xs:restriction base="xs:string">
@@ -194,6 +194,23 @@
                   <xs:attribute name="ennemisAvant" type="EntierOuVide" use="required"/>
                   <xs:attribute name="ennemis60s" type="EntierOuVide" use="required"/>
                   <xs:attribute name="ennemis120s" type="EntierOuVide" use="required"/>
+                  <!-- 1.1 : pertes en masse de chaque camp dans les 3 min après (et avant) l'ordre ;
+                       faible = frappe vers une zone où au plus 1 ennemi mobile est vu -->
+                  <xs:attribute name="faible" type="xs:boolean" use="optional"/>
+                  <xs:attribute name="pertesNous" type="xs:integer" use="optional"/>
+                  <xs:attribute name="pertesAdversaire" type="xs:integer" use="optional"/>
+                  <xs:attribute name="pertesNousAvant" type="xs:integer" use="optional"/>
+                  <xs:attribute name="pertesAdversaireAvant" type="xs:integer" use="optional"/>
+                </xs:complexType>
+              </xs:element>
+              <xs:element name="creux" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:attribute name="ia" type="xs:integer" use="required"/>
+                  <xs:attribute name="debut" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="fin" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="duree" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="pertesNous" type="xs:integer" use="optional"/>
+                  <xs:attribute name="pertesAdversaire" type="xs:integer" use="optional"/>
                 </xs:complexType>
               </xs:element>
               <xs:element name="menace" minOccurs="0" maxOccurs="unbounded">
