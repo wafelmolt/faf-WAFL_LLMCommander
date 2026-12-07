@@ -8,6 +8,7 @@ Les archives non validées en partie s'appellent `-SNAPSHOT.aaaammjj+SHA`.
 ## [À venir]
 
 - **Frapper les groupes ennemis vus** (game_28234580 : 0 `frapper`, 9 `defend` refusés sur 14) : l'outil `ordre` accepte `frapper` avec un numéro de blob (`frapper blob N`, `frapper bN`) ou une zone, au point stratégique et en alerte automatique (plus seulement sur demande d'un joueur). Une frappe décidée seule exige des ennemis mobiles vus : blob suivi (position du dernier relevé, de l'équipe) ou zone avec centroïde ; sinon refus explicite. `defendre`/`tenir` restent refusés au point stratégique, `tenir` en alerte. Consignes : le combat rapporte des points de recherche, ne pas rester passif face à un groupe vu si la force n'est pas nettement inférieure ; l'alerte préfère frapper un groupe vu et réserve `defendre` aux zones sans ennemi visible.
+- Correctif `tools/audit.py` : plantage `'list' object has no attribute 'get'` quand le Lua encode une entrée `near` vide en liste `[null, …]` (partie 28234580). Les entrées non-dict sont ignorées.
 - Événement `supply_energy` (SupplyNetwork DLAI Compat) : ajouté à l'historique de l'IA concernée quand l'énergie manque pour son réseau de ravitaillement.
 Feuille de route validée le 03/12/2026 (toujours en v14 tant que la version n'est pas figée) :
 - **Recherche vectorielle** pour la base de connaissances, si le plein texte ne suffit pas en partie
