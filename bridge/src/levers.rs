@@ -80,9 +80,9 @@ pub fn parse(
         _ => None,
     };
     if let Some(kind) = combat {
-        if scope == Scope::Review {
+        if scope == Scope::Review && kind != "strike" {
             return Err(
-                "au point stratégique, seules la production et la posture sont permises".into(),
+                "au point stratégique, seuls frapper, la production et la posture sont permis".into(),
             );
         }
         if scope == Scope::Signal {
@@ -90,10 +90,30 @@ pub fn parse(
                 "ton pilote exécute déjà le signal du joueur : pas d'ordre en double".into(),
             );
         }
-        if scope == Scope::Alert && kind == "strike" {
-            return Err("en alerte automatique, l'IA peut seulement défendre ou tenir".into());
+        if scope == Scope::Alert && kind == "hold" {
+            return Err("en alerte automatique, l'IA peut seulement défendre ou frapper".into());
         }
         let target = w.get(1).ok_or("zone manquante")?;
+        if *target == "blob" || (target.starts_with('b') && target[1..].parse::<u32>().is_ok() && target.len() > 1) {
+            // cible = un groupe ennemi vu (blob), suivi par son numéro
+            if kind != "strike" {
+                return Err("seul frapper vise un blob ; défendre/tenir visent une zone ou une base".into());
+            }
+            let id = if *target == "blob" {
+                w.get(2).and_then(|n| n.parse::<u32>().ok())
+            } else {
+                target[1..].parse::<u32>().ok()
+            }
+            .ok_or("numéro de blob manquant")?;
+            let mut fields = vec![("kind", kind.into()), ("blob", id.to_string())];
+            if scope == Scope::Review || scope == Scope::Alert {
+                fields.push(("seen", "1".into()));
+            }
+            return Ok(Tag {
+                action: Action::Lever { army, kind: "order", fields },
+                label: format!("{verb} le blob {id}"),
+            });
+        }
         if *target == "base" {
             let base = requester.ok_or("base de qui ? (pas de demandeur)")?;
             return Ok(Tag {
@@ -109,11 +129,16 @@ pub fn parse(
         if !ZONES.contains(&zone.as_str()) {
             return Err(format!("zone inconnue : {zone}"));
         }
+        let mut fields = vec![("kind", kind.into()), ("zone", zone.clone())];
+        if scope == Scope::Review || scope == Scope::Alert {
+            // frappe décidée seule : exige des ennemis mobiles vus dans la zone
+            fields.push(("seen", "1".into()));
+        }
         return Ok(Tag {
             action: Action::Lever {
                 army,
                 kind: "order",
-                fields: vec![("kind", kind.into()), ("zone", zone.clone())],
+                fields,
             },
             label: format!("{verb} zone {zone}"),
         });
@@ -300,15 +325,17 @@ pub fn tools(scope: Scope) -> Vec<Value> {
         json!({
             "name": "ordre",
             "description": "Envoie ton groupe d'attaque (DarkLegacyAI) défendre, tenir ou frapper une zone. \
-        zone « base » = la base du joueur concerné. 3 ordres d'affilée au plus (pour corriger \
+        zone « base » = la base du joueur concerné. Pour frapper un groupe ennemi vu, donne plutôt son numéro de blob \
+        (liste « Blobs ennemis ») : le groupe marche vers lui. 3 ordres d'affilée au plus (pour corriger \
         ou combiner), puis un toutes les 20 s.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "action": { "type": "string", "enum": actions },
                     "zone": { "type": "string", "enum": zones },
+                    "blob": { "type": "integer", "minimum": 1, "description": "numéro d'un blob ennemi (frapper seulement) ; remplace la zone" },
                 },
-                "required": ["action", "zone"],
+                "required": ["action"],
                 "additionalProperties": false,
             }
         })
@@ -376,8 +403,9 @@ pub fn tools(scope: Scope) -> Vec<Value> {
             production,
             posture,
         ],
-        Scope::Alert => vec![ordre(&["defendre"])],
-        Scope::Review | Scope::Signal => vec![production, posture],
+        Scope::Alert => vec![ordre(&["defendre", "frapper"])],
+        Scope::Review => vec![ordre(&["frapper"]), production, posture],
+        Scope::Signal => vec![production, posture],
         Scope::Feat => Vec::new(),
     };
     v.push(dire);
@@ -389,11 +417,11 @@ pub fn tool_to_tag(name: &str, args: &Value) -> Result<String, String> {
     let s = |k: &str| args[k].as_str().map(str::trim).filter(|v| !v.is_empty());
     let n = |k: &str| args[k].as_u64();
     let tag = match name {
-        "ordre" => format!(
-            "{} {}",
-            s("action").ok_or("action manquante")?,
-            s("zone").ok_or("zone manquante")?
-        ),
+        "ordre" => match (n("blob"), s("zone")) {
+            (Some(b), _) => format!("{} blob {b}", s("action").ok_or("action manquante")?),
+            (None, Some(z)) => format!("{} {z}", s("action").ok_or("action manquante")?),
+            (None, None) => return Err("zone ou blob manquant".into()),
+        },
         "don" => {
             let mut t = format!("donner {}", s("ressource").ok_or("ressource manquante")?);
             if let Some(m) = n("montant") {
@@ -433,7 +461,7 @@ pub fn help_tools(scope: Scope) -> &'static str {
 jamais en écrivant une balise. Un appel est exécuté tout de suite : ne le fais que pour une action que tu fais maintenant, \
 jamais pour une proposition ni une condition. Un ordre ou un accord du joueur \
 (« vas-y », « défends ma base ») suffit : exécute-le sans redemander ; annonce ce que tu fais en une phrase (outil dire), sans montant pour un don. Sans demande d'action, n'appelle aucun autre outil que dire. \
-Aucun autre levier n'existe : pas d'éclaireur, de repli, de construction ni de micro ; ne dis jamais que tu le fais, \
+Pour frapper un groupe ennemi vu, donne le numéro de son blob. Aucun autre levier n'existe : pas d'éclaireur, de repli, de construction ni de micro ; ne dis jamais que tu le fais, \
 conseille plutôt aux joueurs de le faire.",
         Scope::Review => "POINT STRATÉGIQUE PÉRIODIQUE : personne ne t'a parlé. Décide si tu changes ta production \
 ou ta posture au vu de l'état (menaces, rapport de force par catégorie, ce qu'on sait de l'ennemi), avec les outils \
@@ -442,12 +470,19 @@ courte (quoi et pourquoi, en une proposition). Si rien ne justifie un changement
 Une orientation déjà en cours (voir « Tes leviers ») n'a pas à être renouvelée. Ne change pas d'avis sans fait nouveau \
 par rapport à tes décisions récentes (voir le chat). Si nos totaux terre/air égalent ou dépassent ce qu'on voit de \
 l'ennemi et qu'aucun ACU n'est menacé, préfère une posture rush ou contre pour mettre la pression ; tortue seulement \
-face à une supériorité ennemie nette. Aucun don ni aucune autre action n'est possible ici : n'en promets pas.",
+face à une supériorité ennemie nette. LE COMBAT RAPPORTE DES POINTS DE RECHERCHE : les IA ennemies en gagnent en frappant \
+sans cesse, une IA passive prend du retard. Si un groupe ennemi est vu (« Blobs ennemis » ou une zone avec des unités \
+mobiles) et que ta force ne lui est pas nettement inférieure, frappe-le avec l'outil ordre (frapper, avec son numéro de blob \
+ou sa zone) plutôt que d'attendre : cible de préférence un groupe isolé, léger, ou qui s'approche de nos bases ; évite un blob \
+bien plus lourd que ta force. Un ordre à la fois (puis un toutes les 20 s), à annoncer en une phrase. Défendre et tenir \
+ne sont pas permis ici. Aucun don ni aucune autre action n'est possible ici : n'en promets pas.",
         Scope::Alert => "ALERTE AUTOMATIQUE : personne ne t'a parlé. Si la menace est sérieuse, préviens tes alliés avec \
 dire en UNE phrase courte qui commence par le fait (« 30 unités ennemies en SO vers ta base »), pas par « je préviens ». \
-N'envoie ton groupe (outil ordre, défendre) que si un ACU ou un Centre logistique est en danger élevé ou critique \
-et que ton groupe peut arriver à temps (zone « base » = la base menacée) ; sinon aucun ordre : ton pilote DLAI défend \
-seul, et un ordre immobilise ton groupe d'attaque 40 s une fois arrivé. Aucun autre levier n'est permis ici.",
+N'envoie ton groupe (outil ordre) que si un ACU ou un Centre logistique est en danger élevé ou critique \
+et que ton groupe peut arriver à temps. Si des ennemis sont VUS, préfère frapper leur blob (numéro) ou leur zone : \
+tu les engages et tu gagnes des points de recherche ; défendre (zone « base » = la base menacée) seulement quand le \
+danger est une zone sans ennemi visible, et un ordre défendre immobilise ton groupe 40 s une fois arrivé. Sinon aucun \
+ordre : ton pilote DLAI défend seul. Aucun autre levier n'est permis ici.",
         Scope::Signal => "SIGNAL D'UN JOUEUR : ton pilote DLAI exécute déjà ce signal avec tes unités, ne redonne pas \
 l'ordre. Réponds avec dire en UNE phrase courte à ce joueur : ce que tu sais de la zone d'après l'état (ennemis repérés, ou rien \
 de repéré), ou une réserve utile. Si le signal le justifie vraiment, tu peux ajuster ta production ou ta posture avec \
@@ -487,7 +522,12 @@ mod tests {
             .map(|t| t["name"].as_str().unwrap().to_string())
             .collect();
         assert_eq!(names, vec!["ordre", "dire"]);
-        assert_eq!(tools(Scope::Review).len(), 3);
+        assert_eq!(tools(Scope::Review).len(), 4);
+        assert_eq!(
+            tool_to_tag("ordre", &json!({ "action": "frapper", "blob": 4 })).unwrap(),
+            "frapper blob 4"
+        );
+        assert!(tool_to_tag("ordre", &json!({ "action": "frapper" })).is_err());
         assert_eq!(tools(Scope::Feat).len(), 1);
     }
 
@@ -515,7 +555,7 @@ mod tests {
         let p = vec![("Wafls".to_string(), 1), ("AzKite".to_string(), 3)];
         let t = parse("défendre so", 2, Some(1), Scope::Alert, &p).unwrap();
         assert!(matches!(t.action, Action::Lever { kind: "order", .. }));
-        assert!(parse("frapper C", 2, Some(1), Scope::Alert, &p).is_err());
+        assert!(parse("frapper C", 2, Some(1), Scope::Alert, &p).is_ok());
         assert!(parse("production air 3", 2, Some(1), Scope::Alert, &p).is_err());
         let t = parse("production air 30", 2, Some(1), Scope::Request, &p).unwrap();
         assert_eq!(t.label, "production air (10 min)");
@@ -544,6 +584,13 @@ mod tests {
         assert!(parse("posture tortue", 2, None, Scope::Request, &p).is_ok());
         assert!(parse("posture tortue 4", 2, None, Scope::Review, &p).is_ok());
         assert!(parse("defendre SO", 2, None, Scope::Review, &p).is_err());
+        // frapper : permis seul (point stratégique, alerte), sur zone ou blob, avec contrôle « vu » côté jeu
+        let t = parse("frapper blob 4", 2, None, Scope::Review, &p).unwrap();
+        assert_eq!(t.label, "frapper le blob 4");
+        assert!(parse("frapper b4", 2, None, Scope::Alert, &p).is_ok());
+        assert!(parse("frapper SO", 2, None, Scope::Review, &p).is_ok());
+        assert!(parse("defendre blob 4", 2, Some(1), Scope::Request, &p).is_err());
+        assert!(parse("tenir SO", 2, None, Scope::Alert, &p).is_err());
         assert!(parse("donner masse", 2, Some(1), Scope::Review, &p).is_err());
     }
 }

@@ -1255,6 +1255,24 @@ function MarkQuiet(i, x, z, name)
     return ok and id and id - 1 or nil
 end
 
+--- Blob de numero `id` au dernier releve : celui de l'armee `i`, sinon d'un allie (l'etat montre
+--- les blobs de l'equipe, releves par une seule IA).
+function FindBlob(i, id)
+    local function look(j)
+        for _, b in ipairs(BlobTrack[j] or {}) do
+            if b.id == id then return b end
+        end
+    end
+    local b = look(i)
+    if b then return b end
+    for j, br in ipairs(ArmyBrains) do
+        if j ~= i and IsAlly(i, j) then
+            b = look(j)
+            if b then return b end
+        end
+    end
+end
+
 local function ZonePoint(i, zn)
     local c = Centroid[i] and Centroid[i][zn]
     if c then return c[1], c[2] end
@@ -1275,11 +1293,22 @@ Actions.order = function(a)
     end
     local x, z
     local base = tonumber(a.base)
-    if base and ArmyBrains[base] and (base == i or IsAlly(i, base)) then
+    local blobId = tonumber(a.blob)
+    if blobId then
+        -- frapper un groupe ennemi vu : le blob (numero de l'etat) du releve le plus recent de l'equipe
+        if kind ~= 'strike' then return Lever(a, false, 'seul frapper vise un blob') end
+        local b = FindBlob(i, blobId)
+        if not b then return Lever(a, false, 'blob ' .. blobId .. ' introuvable (disparu ou plus vu)') end
+        x, z = b.x, b.z
+    elseif base and ArmyBrains[base] and (base == i or IsAlly(i, base)) then
         x, z = StartPos(ArmyBrains[base])
     elseif type(a.zone) == 'string' then
         local c = kind == 'strike' and Centroid[i] and Centroid[i][a.zone]
-        if c then x, z = c[1], c[2] else x, z = ZoneCenter(a.zone) end
+        if c then x, z = c[1], c[2]
+        elseif kind == 'strike' and a.seen == '1' then
+            -- frappe decidee seule par l'IA : pas d'attaque sur une zone ou rien n'est vu
+            return Lever(a, false, 'aucun ennemi mobile vu dans la zone ' .. a.zone .. ' : cite un blob ou une zone avec des ennemis')
+        else x, z = ZoneCenter(a.zone) end
     end
     if not x then return Lever(a, false, 'cible inconnue') end
     local Attack = TryImport(DLAI .. 'DLAIAttack.lua')
