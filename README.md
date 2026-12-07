@@ -271,7 +271,7 @@ python3 tools/audit.py ~/.faforever/logs/game_NNN.log --bridge ~/.local/state/wa
 python3 tools/audit.py ~/.faforever/logs/game_NNN.log --bridge ~/.local/state/wafl-llm/bridge.log --format text
 ```
 Le script croise le log du jeu et la partie du journal du pont qui le concerne :
-- **cohérence** : dons annoncés mais non partis, leviers inexistants (éclaireur, repli…), chiffres
+- **cohérence** : dons annoncés mais non partis, leviers inexistants (repli, construction…), chiffres
   cités introuvables dans l'état, demandes de joueurs sans réponse en 30 s ;
 - **tactique** : ennemis dans la zone d'un ordre avant, 60 s et 120 s après ; menaces près d'une base
   (≥ 8 ennemis) et réaction de l'IA (ordre, alerte ou aucune) ;
