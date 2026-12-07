@@ -32,6 +32,8 @@ const HISTORY: usize = 12;
 const MAX_SENTENCES: usize = 2;
 /// après un refus « aucune force disponible », l'outil ordre est retiré pendant ce délai
 const NO_FORCE_PAUSE: Duration = Duration::from_secs(60);
+/// Délai minimal entre deux postures différentes d'une même IA.
+const POSTURE_HYSTERESIS: Duration = Duration::from_secs(600);
 /// une phrase trop proche d'une phrase dite par la même IA dans ce délai est coupée
 const REPEAT_WINDOW: Duration = Duration::from_secs(180);
 /// un appel au LLM au plus par IA dans ce délai pour les alertes automatiques (les autres sont regroupées)
@@ -462,6 +464,8 @@ struct Bridge {
     poi_alert_at: HashMap<(i64, String), Instant>,
     /// dernier point stratégique autonome, par IA
     review_at: HashMap<i64, Instant>,
+    /// dernière posture acceptée par IA et quand : hystérésis de POSTURE_HYSTERESIS
+    posture_at: HashMap<i64, (String, Instant)>,
     /// partie jouée en direct chez nous (signal ui_hello ou poll de l'UI) : sinon replay ou
     /// observateur, et le pont ne fait rien (aucun appel au LLM)
     live: bool,
@@ -508,6 +512,8 @@ struct Bridge {
     focus: Option<i64>,
     /// le joueur qui fait tourner le pont a refusé : plus aucun appel au LLM
     host_refused: bool,
+    /// répartition des rôles entre IA alliées : armée → (rôle, depuis quand, armée qui a décidé)
+    roles: HashMap<i64, (Role, Instant, i64)>,
 }
 
 impl Bridge {
@@ -682,12 +688,14 @@ impl Bridge {
         }
         self.poi_alert_at.clear();
         self.review_at.clear();
+        self.posture_at.clear();
         self.history.clear();
         self.pending.clear();
         self.in_flight = None;
         self.next_seq = None;
         self.busy.clear();
         self.spoke.clear();
+        self.roles.clear();
         match self.inbox.clean() {
             Ok(n) if n > 0 => println!("[pont] inbox vidée ({n} ancien(s) lot(s))"),
             Ok(_) => {}
@@ -1367,10 +1375,190 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
             s.push_str(&self.describe_arbitrage(me, &allies));
         }
         s.push_str(&self.describe_levers(me));
+        s.push_str(&self.describe_ally_ais(me, &allies));
+        s.push_str(&self.describe_roles(me));
         s
     }
 
+    /// Posture et orientation en cours des autres IA alliées pilotées : s'accorder, pas se doubler.
+    fn describe_ally_ais(&self, me: i64, allies: &[i64]) -> String {
+        let mut lines = Vec::new();
+        for t in &self.intel {
+            let Some(a) = t["army"].as_i64() else {
+                continue;
+            };
+            if a == me || !allies.contains(&a) {
+                continue;
+            }
+            let lv = &t["levers"];
+            let mut p = Vec::new();
+            match lv["phase"].as_str() {
+                Some(ph) => p.push(format!("posture {ph} encore {} s", ival(lv, "phase_s"))),
+                None => p.push("posture par défaut".to_string()),
+            }
+            if let Some(f) = lv["focus"].as_str() {
+                p.push(format!("production « {f} » encore {} s", ival(lv, "focus_s")));
+            }
+            lines.push(format!("- {} : {}\n", self.nick(a), p.join(", ")));
+        }
+        if lines.is_empty() {
+            return String::new();
+        }
+        format!(
+            "Autres IA alliées pilotées (posture et production en cours) : évite de basculer en même temps \
+qu'elles, complète-les plutôt que de les copier :\n{}",
+            lines.concat()
+        )
+    }
+
+    /// IA alliées pilotées (suivies par le pont) de la même équipe que `me`, `me` compris.
+    fn ai_team(&self, me: i64) -> Vec<i64> {
+        let allies: Vec<i64> = self
+            .army(|a| a["i"] == me)
+            .and_then(|a| a["allies"].as_array())
+            .map(|v| v.iter().filter_map(|x| x.as_i64()).collect())
+            .unwrap_or_default();
+        let mut team: Vec<i64> = self
+            .intel
+            .iter()
+            .filter_map(|t| t["army"].as_i64())
+            .filter(|i| *i == me || allies.contains(i))
+            .collect();
+        team.sort_unstable();
+        team.dedup();
+        team
+    }
+
+    /// Répartition des rôles entre IA alliées (vide s'il n'y a qu'une IA dans l'équipe).
+    fn describe_roles(&self, me: i64) -> String {
+        let team = self.ai_team(me);
+        if team.len() < 2 {
+            return String::new();
+        }
+        let live: Vec<(i64, Role, u64, i64)> = team
+            .iter()
+            .filter_map(|i| {
+                self.roles
+                    .get(i)
+                    .filter(|(_, at, _)| at.elapsed() < ROLE_TTL)
+                    .map(|(r, at, by)| (*i, *r, at.elapsed().as_secs() / 60, *by))
+            })
+            .collect();
+        if live.is_empty() {
+            return "RÔLES DES IA ALLIÉES : pas encore répartis. Vous décidez comme si vous étiez seules : \
+la première IA qui parle choisit avec l'outil role.\n"
+                .to_string();
+        }
+        let mut s = String::from("RÔLES DES IA ALLIÉES (répartition en cours) :\n");
+        for (i, r, min, by) in live {
+            let who = if i == me { "toi".to_string() } else { self.nick(i) };
+            s.push_str(&format!(
+                "- {who} : {} (fixé il y a {min} min par {})\n",
+                r.label(),
+                if by == me { "toi".to_string() } else { self.nick(by) }
+            ));
+        }
+        s.push_str(
+            "Respecte ton rôle ; ton allié IA tient le sien. Ne change de rôle que sur un fait nouveau grave \
+(ACU menacé, écart de force net) et après 10 min au moins.\n",
+        );
+        s
+    }
+
+    /// Le modèle n'appelle pas l'outil de lui-même (partie 28234777 : 0 appel sur 20 points) :
+    /// au premier point stratégique de l'équipe, l'IA qui parle la première répartit d'office.
+    /// Attaque = celle qui a le plus d'unités de combat (terre + air + mer) ; égalité : celle qui parle.
+    fn auto_roles(&mut self, ai: i64) {
+        let team = self.ai_team(ai);
+        if team.len() < 2
+            || team
+                .iter()
+                .any(|i| self.roles.get(i).is_some_and(|(_, at, _)| at.elapsed() < ROLE_TTL))
+        {
+            return;
+        }
+        let power = |i: i64| {
+            self.army(|a| a["i"] == i)
+                .map_or(0, |a| ival(a, "land") + ival(a, "air") + ival(a, "naval"))
+        };
+        let best = team
+            .iter()
+            .copied()
+            .max_by_key(|i| (power(*i), *i == ai))
+            .unwrap_or(ai);
+        let now = Instant::now();
+        for i in team {
+            let r = if i == best { Role::Attaque } else { Role::Soutien };
+            self.roles.insert(i, (r, now, ai));
+            println!("[rôles] {} → {} (répartition d'office par {})", self.nick(i), r.label(), self.nick(ai));
+        }
+    }
+
+    /// Posture contraire au rôle fixé (soutien en rush, attaquant en tortue) : refusée.
+    fn role_conflict(&self, army: i64, tag: &str) -> Option<String> {
+        let (role, at, _) = self.roles.get(&army)?;
+        if at.elapsed() >= ROLE_TTL {
+            return None;
+        }
+        let w: Vec<&str> = tag.split_whitespace().collect();
+        if w.first() != Some(&"posture") {
+            return None;
+        }
+        match (role, w.get(1).copied()) {
+            (Role::Soutien, Some("rush")) => Some("ton rôle est soutien : pas de rush".into()),
+            (Role::Attaque, Some("tortue")) => Some("ton rôle est attaque : pas de tortue".into()),
+            _ => None,
+        }
+    }
+
+    /// Outil `role` : l'IA qui parle en premier répartit les rôles ; les autres IA alliées prennent l'inverse.
+    fn apply_role(&mut self, army: i64, arg: &str) {
+        let nick = self.nick(army);
+        let Some(role) = Role::parse(arg) else {
+            self.note(format!("(levier de {nick} refusé par le pont : rôle inconnu, attaque ou soutien)"));
+            return;
+        };
+        let team = self.ai_team(army);
+        if team.len() < 2 {
+            self.note(format!("(levier de {nick} refusé par le pont : pas d'IA alliée à qui répartir)"));
+            return;
+        }
+        if let Some((_, at, by)) = team
+            .iter()
+            .filter(|i| **i != army)
+            .filter_map(|i| self.roles.get(i))
+            .find(|(_, at, by)| *by != army && at.elapsed() < ROLE_LOCK)
+        {
+            let by = *by;
+            let min = at.elapsed().as_secs() / 60;
+            println!("[rôles] {nick} : refusé, répartition de {} il y a {min} min", self.nick(by));
+            self.note(format!(
+                "(levier de {nick} refusé par le pont : les rôles ont déjà été répartis par {} il y a {min} min)",
+                self.nick(by)
+            ));
+            return;
+        }
+        let now = Instant::now();
+        for i in team {
+            let r = if i == army { role } else { role.other() };
+            self.roles.insert(i, (r, now, army));
+            println!("[rôles] {} → {}", self.nick(i), r.label());
+        }
+        self.acted.insert(army);
+    }
+
     /// Ce que l'IA a en cours et peut faire tout de suite (délais des leviers).
+    /// Type du pilote de l'IA (« m28 », « dlai », « vanilla »), détecté par le mod ; « m28 » tant qu'inconnu
+    /// (états d'une version plus ancienne du mod).
+    fn ai_kind(&self, army: i64) -> String {
+        self.intel
+            .iter()
+            .find(|t| t["army"] == army)
+            .and_then(|t| t["levers"]["ai_kind"].as_str())
+            .unwrap_or("m28")
+            .to_string()
+    }
+
     fn describe_levers(&self, me: i64) -> String {
         let Some(lv) = self
             .intel
@@ -1409,8 +1597,38 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
                 ival(lv, "focus_s")
             ));
         }
+        if lv["research_cd"].as_i64().is_some() {
+            parts.push(format!(
+                "recherche de PV déjà demandée, la suivante dans {} s",
+                ival(lv, "research_cd")
+            ));
+        }
         if let Some(p) = lv["phase"].as_str() {
             parts.push(format!("posture {p} encore {} s", ival(lv, "phase_s")));
+        }
+        if let Some(d) = lv["dlai_phase"].as_str() {
+            let age = lv["dlai_phase_age_s"].as_i64();
+            let by = if lv["phase"].as_str().is_some() {
+                "imposée par toi"
+            } else {
+                "choisie par le diagnostic de ton pilote DLAI"
+            };
+            parts.push(match age {
+                Some(a) => format!("phase DLAI {d} depuis {a} s, {by}"),
+                None => format!("phase DLAI {d}, {by}"),
+            });
+        }
+        if lv["acu_push_s"].as_i64().is_some() {
+            parts.push(format!(
+                "ACU autorisé à avancer encore {} s",
+                ival(lv, "acu_push_s")
+            ));
+        }
+        if lv["eco_s"].as_i64().is_some() {
+            parts.push(format!(
+                "priorité économie encore {} s",
+                ival(lv, "eco_s")
+            ));
         }
         if let Some(m) = lv.get("give_max").filter(|m| m.is_object()) {
             let mut p = format!(
@@ -1436,6 +1654,14 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
                 "don de {res} à {to} impossible avant {} s (ne le promets pas)",
                 ival(g, "s")
             ));
+        }
+        let left = self.posture_lock_s(me);
+        if left > 0 {
+            if let Some((p, _)) = self.posture_at.get(&me) {
+                parts.push(format!(
+                    "tu ne peux pas changer de posture ({p}) avant {left} s : garde le cap, n'appelle pas l'outil posture"
+                ));
+            }
         }
         format!("Tes leviers : {}.\n", parts.join(" ; "))
     }
@@ -1894,11 +2120,16 @@ et agis immédiatement avec tes leviers (un ordre en priorité), sans poser de q
             .map(|(name, tone)| format!(" Ton pilote M28 t'a donné le personnage de {name} : parle avec son ton ({tone}), \
 sans nuire à la clarté ni aux règles."))
             .unwrap_or_default();
+        let ai_kind = self.ai_kind(army);
         let user_content = format!(
             "Tu es {nick}.{persona}\n{}\nDerniers messages du chat (heure de jeu ; les chiffres des messages d'IA sont masqués : \
-ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\n\n{extracts}{}\n\n{message}",
+ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\n\n{extracts}{}{}\n\n{message}",
             self.describe_state(army, ask.scope),
             history,
+            match levers::pilot_note(&ai_kind) {
+                "" => String::new(),
+                n => format!("\n\n{n}"),
+            },
             if self.cfg.tools {
                 format!("{}\n{}", levers::DIRE_RULE, levers::help_tools(ask.scope))
             } else {
@@ -1917,9 +2148,12 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                         .no_force
                         .get(&army)
                         .is_some_and(|t| t.elapsed() < NO_FORCE_PAUSE);
+                let duo = self.ai_team(army).len() >= 2;
                 levers::tools(ask.scope)
                     .into_iter()
                     .filter(|t| !(no_order && t["name"] == "ordre"))
+                    .filter(|t| duo || t["name"] != "role")
+                    .filter(|t| levers::tool_allowed(&ai_kind, t["name"].as_str().unwrap_or("")))
                     .collect()
             } else {
                 Vec::new()
@@ -2063,7 +2297,16 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
 
     /// Levier demandé par le modèle (balise écrite ou appel d'outil converti) : vérifié puis envoyé.
     fn apply_tag(&mut self, army: i64, tag: &str) {
+        if let Some(arg) = tag.strip_prefix("role ") {
+            self.apply_role(army, arg.trim());
+            return;
+        }
         let nick = self.nick(army);
+        if let Some(why) = self.role_conflict(army, &tag.to_lowercase()) {
+            println!("[levier] {nick} → {tag} : refusé ({why})");
+            self.note(format!("(levier de {nick} refusé par le pont : {why})"));
+            return;
+        }
         let (requester, scope) = self
             .current
             .get(&army)
@@ -2087,6 +2330,17 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 if let Some(why) = self.already_active(army, &t.action) {
                     println!("[levier] {nick} → {} : ignoré ({why})", t.label);
                     return;
+                }
+                if let Some(why) = self.posture_locked(army, &t.action) {
+                    println!("[levier] {nick} → {} : refusé ({why})", t.label);
+                    self.note(format!("(posture de {nick} refusée par le pont : {why})"));
+                    return;
+                }
+                if let Some(v) = Self::posture_of(&t.action) {
+                    // même posture renouvelée : le délai de 10 min court depuis le vrai changement
+                    if self.posture_lock_s(army) == 0 || self.posture_at.get(&army).map(|p| &p.0) != Some(&v) {
+                        self.posture_at.insert(army, (v, Instant::now()));
+                    }
                 }
                 println!("[levier] {nick} → {}", t.label);
                 self.acted.insert(army);
@@ -2196,6 +2450,35 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         (cur == Some(wanted) && left > 60).then(|| format!("déjà en cours, encore {left} s"))
     }
 
+    /// Secondes restantes avant qu'une IA puisse changer de posture (0 = libre).
+    fn posture_lock_s(&self, army: i64) -> u64 {
+        self.posture_at.get(&army).map_or(0, |(_, t)| {
+            POSTURE_HYSTERESIS.saturating_sub(t.elapsed()).as_secs()
+        })
+    }
+
+    /// Posture que l'action imposerait : un levier posture, ou « eco » (le jeu force alors TECH).
+    fn posture_of(action: &Action) -> Option<String> {
+        let Action::Lever { kind, fields, .. } = action else {
+            return None;
+        };
+        let get = |k: &str| fields.iter().find(|(f, _)| *f == k).map(|(_, v)| v.clone());
+        match *kind {
+            "posture" => get("phase"),
+            "eco" if get("mode").as_deref() != Some("normal") => Some("TECH".into()),
+            _ => None,
+        }
+    }
+
+    /// Hystérésis : pas de posture différente dans les 10 min après la précédente.
+    fn posture_locked(&self, army: i64, action: &Action) -> Option<String> {
+        let wanted = Self::posture_of(action)?;
+        let (cur, _) = self.posture_at.get(&army)?;
+        let left = self.posture_lock_s(army);
+        (left > 0 && *cur != wanted)
+            .then(|| format!("posture {cur} gardée encore {left} s, aucun changement avant"))
+    }
+
     /// Point stratégique autonome : une IA alliée libre revoit sa production et sa posture.
     fn check_review(&mut self) {
         let Some(every) = self.cfg.alerts.review else {
@@ -2216,6 +2499,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 continue;
             }
             self.review_at.insert(ai, Instant::now());
+            self.auto_roles(ai);
             println!("[stratégie] point périodique de {}", self.nick(ai));
             let question = "Fais ton point stratégique.".to_string();
             self.ask_llm(
@@ -2698,6 +2982,40 @@ const FEAT_SUSTAIN: u32 = 2;
 const FEAT_SILENCE: Duration = Duration::from_secs(180);
 const FEAT_SILENCE_ACU: Duration = Duration::from_secs(30);
 const FEAT_KEEP: Duration = Duration::from_secs(20);
+
+/// Rôle d'une IA alliée dans l'équipe : une attaque et fait des frappes régulières, l'autre tient et fait l'éco.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Role {
+    Attaque,
+    Soutien,
+}
+
+/// Un rôle fixé reste valable ce temps, puis l'IA qui parle la première peut le renouveler.
+const ROLE_TTL: Duration = Duration::from_secs(20 * 60);
+/// Pendant ce temps, une autre IA ne peut pas défaire la répartition de la première.
+const ROLE_LOCK: Duration = Duration::from_secs(10 * 60);
+
+impl Role {
+    fn parse(s: &str) -> Option<Role> {
+        match s.to_lowercase().as_str() {
+            "attaque" | "attaquant" => Some(Role::Attaque),
+            "soutien" | "tenir" | "eco" | "éco" => Some(Role::Soutien),
+            _ => None,
+        }
+    }
+    fn other(self) -> Role {
+        match self {
+            Role::Attaque => Role::Soutien,
+            Role::Soutien => Role::Attaque,
+        }
+    }
+    fn label(self) -> &'static str {
+        match self {
+            Role::Attaque => "ATTAQUE (frappes régulières sur l'ennemi : posture rush ou contre, production militaire)",
+            Role::Soutien => "SOUTIEN (tient les bases et fait l'éco : posture tortue ou tech, production éco/défense)",
+        }
+    }
+}
 
 /// Suivi des destructions d'une armée : masse ennemie détruite (cumul du moteur) au fil des
 /// états, habitude (moyenne glissante du taux sur 30 s) et anti-spam.
@@ -3239,6 +3557,7 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         current: HashMap::new(),
         alert_at: HashMap::new(),
         review_at: HashMap::new(),
+        posture_at: HashMap::new(),
         review_text: HashMap::new(),
         live: false,
         acted: HashSet::new(),
@@ -3279,6 +3598,7 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         poi_alert_at: HashMap::new(),
         hidden: HashSet::new(),
         humans: HashMap::new(),
+        roles: HashMap::new(),
         focus: None,
         host_refused: false,
         tts: None,

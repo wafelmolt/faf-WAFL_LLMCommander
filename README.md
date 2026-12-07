@@ -38,7 +38,7 @@ cette version, elle ne commande pas encore ses unités.
   des bâtiments repérés. Le pont ne donne jamais au modèle l'économie ni les effectifs réels de l'ennemi
   (ils restent dans le log pour l'analyse).
 
-## Points clés et danger (v14)
+## Points clés et danger (0.1.0-preview)
 À chaque résumé (5 s), le mod calcule pour l'équipe de chaque IA alliée : ACU, SACU, expérimentaux,
 défenses antimissiles, lance-missiles, Centre logistique, relais menacés, bases et postes avancés, avec leur
 position exacte, leur santé et un indice de danger (nul, faible, moyen, élevé, critique) : ennemis connus à
@@ -47,7 +47,7 @@ blueprint). Les cibles ennemies (bases, lance-missiles, artillerie stratégique,
 en mémoire sous le brouillard à leur dernière position vue. Calcul en lecture seule : aucun effet sur la
 partie, pas de risque de désynchronisation.
 
-## Urgence, veille des menaces et arbitrage (v14)
+## Urgence, veille des menaces et arbitrage (0.1.0-preview)
 
 - **Urgence** : « ia !! défends ma base », « … !! », « urgent » ou « urgence » passe outre le délai entre
   deux questions ; l'IA répond en une phrase et agit tout de suite.
@@ -60,7 +60,7 @@ partie, pas de risque de désynchronisation.
   proche, ACU en tête puis Centre logistique. Ravitaillement lu dans Supply Network (`SNReserve`) quand
   il est actif.
 
-## Hauts faits (v14)
+## Hauts faits (0.1.0-preview)
 
 Le pont suit, pour chaque armée de l'équipe, la masse ennemie détruite (statistique du moteur
 `Enemies_MassValue_Destroyed`). Un pic sur 30 s (au moins 2 000, et trois fois l'habitude de l'armée sur
@@ -69,7 +69,7 @@ ou se réjouit sobrement si c'est elle. Une cible stratégique ennemie vue détr
 lance-missile, défense antimissile, artillerie stratégique) déclenche aussi une réaction. Une seule
 réaction par pic, puis 3 min de silence pour l'IA (30 s après un ACU). `--no-feats` désactive tout.
 
-## Base de connaissances (v14)
+## Base de connaissances (0.1.0-preview)
 
 Une petite base SQLite (FTS5, en mémoire) dans le pont :
 - `bridge/kb/glossaire.md` : abréviations FAF et de nos mods (ACU, SMD, mex, snipe, RP…) ;
@@ -83,7 +83,7 @@ compilés dans le pont (modifier, puis recompiler). Pour chaque message d'un jou
 termes du message dans les titres et mots-clés, et ajoute au prompt au plus 2 entrées du glossaire ou des
 règles et 3 fiches d'unités. Le journal du pont les liste (`[base] … extrait(s)`).
 
-## Collecte des données (v14)
+## Collecte des données (0.1.0-preview)
 
 Au début de chaque partie, une fenêtre demande à chaque joueur s'il accepte que son pseudo, ses messages
 et l'état de son armée partent vers l'IA générative (LLM) dont l'hôte a la responsabilité. Le choix passe

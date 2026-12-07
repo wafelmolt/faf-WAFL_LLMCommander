@@ -80,9 +80,9 @@ pub fn parse(
         _ => None,
     };
     if let Some(kind) = combat {
-        if scope == Scope::Review {
+        if scope == Scope::Review && kind != "strike" {
             return Err(
-                "au point stratégique, seules la production et la posture sont permises".into(),
+                "au point stratégique, seuls frapper, la production et la posture sont permis".into(),
             );
         }
         if scope == Scope::Signal {
@@ -90,10 +90,30 @@ pub fn parse(
                 "ton pilote exécute déjà le signal du joueur : pas d'ordre en double".into(),
             );
         }
-        if scope == Scope::Alert && kind == "strike" {
-            return Err("en alerte automatique, l'IA peut seulement défendre ou tenir".into());
+        if scope == Scope::Alert && kind == "hold" {
+            return Err("en alerte automatique, l'IA peut seulement défendre ou frapper".into());
         }
         let target = w.get(1).ok_or("zone manquante")?;
+        if *target == "blob" || (target.starts_with('b') && target[1..].parse::<u32>().is_ok() && target.len() > 1) {
+            // cible = un groupe ennemi vu (blob), suivi par son numéro
+            if kind != "strike" {
+                return Err("seul frapper vise un blob ; défendre/tenir visent une zone ou une base".into());
+            }
+            let id = if *target == "blob" {
+                w.get(2).and_then(|n| n.parse::<u32>().ok())
+            } else {
+                target[1..].parse::<u32>().ok()
+            }
+            .ok_or("numéro de blob manquant")?;
+            let mut fields = vec![("kind", kind.into()), ("blob", id.to_string())];
+            if scope == Scope::Review || scope == Scope::Alert {
+                fields.push(("seen", "1".into()));
+            }
+            return Ok(Tag {
+                action: Action::Lever { army, kind: "order", fields },
+                label: format!("{verb} le blob {id}"),
+            });
+        }
         if *target == "base" {
             let base = requester.ok_or("base de qui ? (pas de demandeur)")?;
             return Ok(Tag {
@@ -109,11 +129,16 @@ pub fn parse(
         if !ZONES.contains(&zone.as_str()) {
             return Err(format!("zone inconnue : {zone}"));
         }
+        let mut fields = vec![("kind", kind.into()), ("zone", zone.clone())];
+        if scope == Scope::Review || scope == Scope::Alert {
+            // frappe décidée seule : exige des ennemis mobiles vus dans la zone
+            fields.push(("seen", "1".into()));
+        }
         return Ok(Tag {
             action: Action::Lever {
                 army,
                 kind: "order",
-                fields: vec![("kind", kind.into()), ("zone", zone.clone())],
+                fields,
             },
             label: format!("{verb} zone {zone}"),
         });
@@ -224,6 +249,67 @@ pub fn parse(
                 label: format!("posture {} ({m} min)", w[1]),
             })
         }
+        "acu" => {
+            let mode = match w.get(1).copied() {
+                Some("avancer") | Some("avance") | Some("push") => "push",
+                Some("normal") | Some("normale") | Some("reculer") => "normal",
+                _ => return Err("acu inconnu (avancer, normal)".into()),
+            };
+            let m = minutes(w.get(2));
+            Ok(Tag {
+                action: Action::Lever {
+                    army,
+                    kind: "acu",
+                    fields: vec![("mode", mode.into()), ("minutes", m.clone())],
+                },
+                label: if mode == "push" {
+                    format!("ACU autorisé à avancer ({m} min)")
+                } else {
+                    "ACU normal".to_string()
+                },
+            })
+        }
+        "eco" | "économie" | "economie" => {
+            let mode = match w.get(1).copied() {
+                Some("normal") | Some("normale") | Some("fin") => "normal",
+                _ => "on",
+            };
+            let m = minutes(w.get(2));
+            Ok(Tag {
+                action: Action::Lever {
+                    army,
+                    kind: "eco",
+                    fields: vec![("mode", mode.into()), ("minutes", m.clone())],
+                },
+                label: if mode == "on" {
+                    format!("priorité économie ({m} min)")
+                } else {
+                    "économie normale".to_string()
+                },
+            })
+        }
+        "rechercher" | "recherche" => {
+            let kind = match w.get(1).copied() {
+                Some("pv_acu") | Some("acu") => "pv_acu",
+                Some("pv_terre") | Some("terre") => "pv_terre",
+                Some("pv_air") | Some("air") => "pv_air",
+                Some("pv_marine") | Some("marine") | Some("mer") => "pv_marine",
+                Some("pv_base") | Some("base") => "pv_base",
+                _ => {
+                    return Err(
+                        "recherche inconnue (pv_acu, pv_terre, pv_air, pv_marine, pv_base)".into(),
+                    )
+                }
+            };
+            Ok(Tag {
+                action: Action::Lever {
+                    army,
+                    kind: "research",
+                    fields: vec![("kind", kind.into())],
+                },
+                label: format!("recherche {kind}"),
+            })
+        }
         _ => Err(format!("levier inconnu : {verb}")),
     }
 }
@@ -260,6 +346,7 @@ sans PSEUDO, le don va au joueur qui te parle). [[donner recherche N PSEUDO]] : 
 Un don par joueur et par ressource toutes les 45 s.\n\
 - [[production terre|air|mer|tech|rush|defense|normale MINUTES]] : oriente tes usines (10 min au plus).\n\
 - [[posture rush|tech|tortue|contre MINUTES]] : ton attitude générale (10 min au plus).\n\
+- [[rechercher pv_acu|pv_terre|pv_air|pv_marine|pv_base]] : un niveau de recherche de points de vie (une demande toutes les 90 s).\n\
 Une balise est exécutée tout de suite : ne l'écris que pour une action que tu fais maintenant, \
 jamais pour une proposition (« si tu veux… ») ni une condition. Un ordre ou un accord \
 du joueur (« vas-y », « défends ma base ») suffit : exécute-le sans redemander ; annonce ce que tu fais en une phrase. Sans demande d'action, \
@@ -272,7 +359,11 @@ ou ta posture au vu de l'état (menaces, rapport de force par catégorie, ce qu'
 - [[posture rush|tech|tortue|contre MINUTES]] (10 min au plus)\n\
 Si tu changes quelque chose, annonce-le en UNE phrase courte avec ta raison, puis la balise. \
 Si rien ne justifie un changement, réponds seulement « RAS », sans balise ni commentaire : \
-rien ne sera dit dans le chat. Une orientation déjà en cours (voir « Tes leviers ») n'a pas à être renouvelée. \
+rien ne sera dit dans le chat. RÔLES : si l'état montre une section « RÔLES DES IA ALLIÉES » non répartie, choisis le tien avec l'outil role \
+(attaque : frappes régulières, car le combat rapporte des points de recherche et les IA ennemies en profitent ; soutien : \
+tenir et faire l'éco) ; l'allié IA prend l'inverse. Si les rôles sont répartis, respecte le tien : attaque → posture rush \
+ou contre et production militaire ; soutien → tortue ou tech et éco. \
+Une orientation déjà en cours (voir « Tes leviers ») n'a pas à être renouvelée. \
 Ne change pas d'avis sans fait nouveau par rapport à tes décisions récentes (voir le chat). \
 Aucun don ni aucune autre action n'est possible ici : n'en promets pas.",
         Scope::Signal => "SIGNAL D'UN JOUEUR : ton pilote DLAI exécute déjà ce signal avec tes unités, \
@@ -300,15 +391,17 @@ pub fn tools(scope: Scope) -> Vec<Value> {
         json!({
             "name": "ordre",
             "description": "Envoie ton groupe d'attaque (DarkLegacyAI) défendre, tenir ou frapper une zone. \
-        zone « base » = la base du joueur concerné. 3 ordres d'affilée au plus (pour corriger \
+        zone « base » = la base du joueur concerné. Pour frapper un groupe ennemi vu, donne plutôt son numéro de blob \
+        (liste « Blobs ennemis ») : le groupe marche vers lui. 3 ordres d'affilée au plus (pour corriger \
         ou combiner), puis un toutes les 20 s.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "action": { "type": "string", "enum": actions },
                     "zone": { "type": "string", "enum": zones },
+                    "blob": { "type": "integer", "minimum": 1, "description": "numéro d'un blob ennemi (frapper seulement) ; remplace la zone" },
                 },
-                "required": ["action", "zone"],
+                "required": ["action"],
                 "additionalProperties": false,
             }
         })
@@ -355,6 +448,70 @@ pub fn tools(scope: Scope) -> Vec<Value> {
             "additionalProperties": false,
         }
     });
+    let acu = json!({
+        "name": "acu",
+        "description": "Autorise ton ACU à avancer sur le front pendant quelques minutes : c'est ton relais mobile \
+    (ravitaillement) pour tes unités militaires, au début comme en fin de partie ; l'avancer à portée de tes groupes les \
+    garde en condition optimale de combat, et il peut prendre des points d'extracteurs. L'ACU reste ton unité de combat \
+    la plus puissante jusqu'à la fin : il ne fuit plus que sur menace très supérieure ou PV bas. En début de partie (avant 15 min) \
+    il est puissant mais fragile (PV de départ faibles, avant les améliorations de PV et la recherche de PV ; l'explosion d'un \
+    ACU ennemi dépasse ses PV de base). Le jeu mesure un risque continu (danger sur l'ACU, blob rapide ou ACU qui approche, PV, \
+    début de partie) et règle la marge de fuite en conséquence (3x la menace alliée sans risque, jusqu'à la prudence normale au \
+    risque maximal) : il n'y a pas de refus, l'engagement est gradué. « normal » rend la prudence habituelle.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "mode": { "type": "string", "enum": ["avancer", "normal"] },
+                "minutes": minutes,
+            },
+            "required": ["mode", "minutes"],
+            "additionalProperties": false,
+        }
+    });
+    let eco = json!({
+        "name": "eco",
+        "description": "Priorité à ton économie pendant quelques minutes (extracteurs, ingénieurs, technologie) : \
+    tes usines militaires passent après, et tes groupes ne partent plus en petits paquets sur un signal. \
+    À utiliser quand ton revenu de masse est très inférieur à celui des IA ennemies ou que tu stagnes en tech 1. \
+    « normal » annule.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "mode": { "type": "string", "enum": ["prioritaire", "normal"] },
+                "minutes": minutes,
+            },
+            "required": ["mode", "minutes"],
+            "additionalProperties": false,
+        }
+    });
+    let recherche = json!({
+        "name": "recherche",
+        "description": "Met en file d'attente UN niveau d'une recherche de points de vie de Research Mode pour toi : \
+    pv_acu (ton ACU : puissant mais fragile en début de partie), pv_terre, pv_air, pv_marine, pv_base. Elle se paie en points de \
+    recherche au fil de l'eau, comme tes autres recherches. Une demande toutes les 90 s ; à réserver aux moments où \
+    les PV comptent (ACU fragile au début, avant un front).",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "cible": { "type": "string", "enum": ["pv_acu", "pv_terre", "pv_air", "pv_marine", "pv_base"] },
+            },
+            "required": ["cible"],
+            "additionalProperties": false,
+        }
+    });
+    let role = json!({
+        "name": "role",
+        "description": "Répartit les rôles entre toi et ton allié IA : le premier à parler décide, l'autre prend l'inverse. \
+« attaque » = tu fais des frappes régulières (le combat rapporte des points de recherche) ; « soutien » = tu tiens et tu fais l'éco.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "role": { "type": "string", "enum": ["attaque", "soutien"] },
+            },
+            "required": ["role"],
+            "additionalProperties": false,
+        }
+    });
     let dire = json!({
         "name": "dire",
         "description": "Seul moyen de parler aux joueurs dans le chat. Une ou deux phrases courtes, utiles aux joueurs : \
@@ -375,13 +532,40 @@ pub fn tools(scope: Scope) -> Vec<Value> {
             don,
             production,
             posture,
+            acu,
+            eco,
+            recherche,
+            role.clone(),
         ],
-        Scope::Alert => vec![ordre(&["defendre"])],
-        Scope::Review | Scope::Signal => vec![production, posture],
+        Scope::Alert => vec![ordre(&["defendre", "frapper"])],
+        Scope::Review => vec![ordre(&["frapper"]), production, posture, acu, eco, recherche, role],
+        Scope::Signal => vec![production, posture, acu, eco, recherche, role],
         Scope::Feat => Vec::new(),
     };
     v.push(dire);
     v
+}
+
+/// Le pilote de l'IA permet-il cet outil ? « m28 » : tout ; « dlai » (DLAI sans M28) : ordre et posture,
+/// mais ni production, acu ni eco (réservés à M28) ; « vanilla » : seulement recherche, don et dire.
+pub fn tool_allowed(ai_kind: &str, tool: &str) -> bool {
+    match ai_kind {
+        "vanilla" => matches!(tool, "recherche" | "don" | "dire"),
+        "dlai" => !matches!(tool, "production" | "acu" | "eco"),
+        _ => true,
+    }
+}
+
+/// Consigne ajoutée au message selon le pilote : rien pour M28 (cas par défaut).
+pub fn pilot_note(ai_kind: &str) -> &'static str {
+    match ai_kind {
+        "vanilla" => "Ton pilote est l'IA standard du jeu, pas DarkLegacyAI : tu n'as aucun levier de combat, de production, de posture, \
+d'ACU ni d'économie. Tu peux seulement demander une recherche, donner des ressources et parler. Si on te demande un autre \
+ordre (replier l'ACU, attaquer, changer de production), dis franchement que tu ne peux pas le faire et conseille au joueur de le faire lui-même.",
+        "dlai" => "Ton pilote est DarkLegacyAI (sans M28) : ni orientation de production, ni ACU, ni économie ne sont des leviers disponibles ; \
+ne promets pas ces actions.",
+        _ => "",
+    }
 }
 
 /// Appel d'outil → balise équivalente (vérifiée ensuite par `parse`, comme une balise écrite).
@@ -389,11 +573,11 @@ pub fn tool_to_tag(name: &str, args: &Value) -> Result<String, String> {
     let s = |k: &str| args[k].as_str().map(str::trim).filter(|v| !v.is_empty());
     let n = |k: &str| args[k].as_u64();
     let tag = match name {
-        "ordre" => format!(
-            "{} {}",
-            s("action").ok_or("action manquante")?,
-            s("zone").ok_or("zone manquante")?
-        ),
+        "ordre" => match (n("blob"), s("zone")) {
+            (Some(b), _) => format!("{} blob {b}", s("action").ok_or("action manquante")?),
+            (None, Some(z)) => format!("{} {z}", s("action").ok_or("action manquante")?),
+            (None, None) => return Err("zone ou blob manquant".into()),
+        },
         "don" => {
             let mut t = format!("donner {}", s("ressource").ok_or("ressource manquante")?);
             if let Some(m) = n("montant") {
@@ -415,6 +599,18 @@ pub fn tool_to_tag(name: &str, args: &Value) -> Result<String, String> {
             s("posture").ok_or("posture manquante")?,
             n("minutes").unwrap_or(3)
         ),
+        "acu" => format!(
+            "acu {} {}",
+            s("mode").ok_or("mode manquant")?,
+            n("minutes").unwrap_or(5)
+        ),
+        "eco" => format!(
+            "eco {} {}",
+            if s("mode") == Some("normal") { "normal" } else { "prioritaire" },
+            n("minutes").unwrap_or(5)
+        ),
+        "recherche" => format!("rechercher {}", s("cible").ok_or("cible manquante")?),
+        "role" => format!("role {}", s("role").ok_or("rôle manquant")?),
         other => return Err(format!("outil inconnu : {other}")),
     };
     Ok(tag)
@@ -429,25 +625,42 @@ pas un conseil ou une alerte que tu as déjà donnés dans le chat récent : ils
 /// Consignes des leviers quand ils sont donnés en outils (le détail est dans leur description).
 pub fn help_tools(scope: Scope) -> &'static str {
     match scope {
-        Scope::Request => "Leviers : tu agis seulement en appelant les outils fournis (ordre, don, production, posture), \
+        Scope::Request => "Leviers : tu agis seulement en appelant les outils fournis (ordre, don, production, posture, recherche), \
 jamais en écrivant une balise. Un appel est exécuté tout de suite : ne le fais que pour une action que tu fais maintenant, \
 jamais pour une proposition ni une condition. Un ordre ou un accord du joueur \
 (« vas-y », « défends ma base ») suffit : exécute-le sans redemander ; annonce ce que tu fais en une phrase (outil dire), sans montant pour un don. Sans demande d'action, n'appelle aucun autre outil que dire. \
-Aucun autre levier n'existe : pas d'éclaireur, de repli, de construction ni de micro ; ne dis jamais que tu le fais, \
+Pour frapper un groupe ennemi vu, donne le numéro de son blob. Aucun autre levier n'existe : pas d'éclaireur, de repli, de construction ni de micro ; ne dis jamais que tu le fais, \
 conseille plutôt aux joueurs de le faire.",
         Scope::Review => "POINT STRATÉGIQUE PÉRIODIQUE : personne ne t'a parlé. Décide si tu changes ta production \
 ou ta posture au vu de l'état (menaces, rapport de force par catégorie, ce qu'on sait de l'ennemi), avec les outils \
-production et posture. Si tu changes quelque chose, appelle l'outil et annonce le changement avec dire en UNE phrase \
+production, posture et recherche. Si tu changes quelque chose, appelle l'outil et annonce le changement avec dire en UNE phrase \
 courte (quoi et pourquoi, en une proposition). Si rien ne justifie un changement, n'appelle aucun outil : rien ne sera dit. \
+Regarde d'abord ton économie (revenu de masse, ingénieurs, tech) : si elle stagne ou si tu es très en retard sur les IA ennemies, \
+l'outil eco est le levier qui corrige la cause ; changer d'orientation de production ne produit rien quand la masse est à 0 %. \
+« phase DLAI » dans « Tes leviers » dit si ta posture vient de ton pilote ou de toi ; une tortue peut se renouveler si sa raison persiste. \
+Ton ACU est ton relais mobile et ton unité de combat la plus puissante, y compris en fin de partie : l'outil acu \
+l'avance à portée de tes groupes sur le front (pas besoin que la zone soit calme), mais en début de partie il est fragile \
+et très sensible aux risques (blobs rapides, ACU kamikazes) : le jeu règle seul sa marge de fuite selon le risque (visible \
+dans « Tes leviers »). Ses améliorations de PV (et la \
+recherche de PV) le renforcent à partir du milieu de partie ; ton pilote les prend en priorité tôt. \
+production air seulement si des avions ennemis menacent réellement tes bases. \
 Une orientation déjà en cours (voir « Tes leviers ») n'a pas à être renouvelée. Ne change pas d'avis sans fait nouveau \
 par rapport à tes décisions récentes (voir le chat). Si nos totaux terre/air égalent ou dépassent ce qu'on voit de \
 l'ennemi et qu'aucun ACU n'est menacé, préfère une posture rush ou contre pour mettre la pression ; tortue seulement \
-face à une supériorité ennemie nette. Aucun don ni aucune autre action n'est possible ici : n'en promets pas.",
+face à une supériorité ennemie nette. LE COMBAT RAPPORTE DES POINTS DE RECHERCHE : les IA ennemies en gagnent en frappant \
+sans cesse, une IA passive prend du retard. Si un groupe ennemi est vu (« Blobs ennemis » ou une zone avec des unités \
+mobiles) et que ta force ne lui est pas nettement inférieure, frappe-le avec l'outil ordre (frapper, avec son numéro de blob \
+ou sa zone) plutôt que d'attendre : cible de préférence un groupe isolé, léger, ou qui s'approche de nos bases ; évite un blob \
+bien plus lourd que ta force. Un ordre à la fois (puis un toutes les 20 s), à annoncer en une phrase. Défendre et tenir \
+ne sont pas permis ici. Les PV de ton ACU et de tes unités viennent aussi de la recherche (outil recherche : pv_acu \
+surtout tôt, quand l'ACU est fragile). Aucun don ni aucune autre action n'est possible ici : n'en promets pas.",
         Scope::Alert => "ALERTE AUTOMATIQUE : personne ne t'a parlé. Si la menace est sérieuse, préviens tes alliés avec \
 dire en UNE phrase courte qui commence par le fait (« 30 unités ennemies en SO vers ta base »), pas par « je préviens ». \
-N'envoie ton groupe (outil ordre, défendre) que si un ACU ou un Centre logistique est en danger élevé ou critique \
-et que ton groupe peut arriver à temps (zone « base » = la base menacée) ; sinon aucun ordre : ton pilote DLAI défend \
-seul, et un ordre immobilise ton groupe d'attaque 40 s une fois arrivé. Aucun autre levier n'est permis ici.",
+N'envoie ton groupe (outil ordre) que si un ACU ou un Centre logistique est en danger élevé ou critique \
+et que ton groupe peut arriver à temps. Si des ennemis sont VUS, préfère frapper leur blob (numéro) ou leur zone : \
+tu les engages et tu gagnes des points de recherche ; défendre (zone « base » = la base menacée) seulement quand le \
+danger est une zone sans ennemi visible, et un ordre défendre immobilise ton groupe 40 s une fois arrivé. Sinon aucun \
+ordre : ton pilote DLAI défend seul. Aucun autre levier n'est permis ici.",
         Scope::Signal => "SIGNAL D'UN JOUEUR : ton pilote DLAI exécute déjà ce signal avec tes unités, ne redonne pas \
 l'ordre. Réponds avec dire en UNE phrase courte à ce joueur : ce que tu sais de la zone d'après l'état (ennemis repérés, ou rien \
 de repéré), ou une réserve utile. Si le signal le justifie vraiment, tu peux ajuster ta production ou ta posture avec \
@@ -461,6 +674,20 @@ Si c'est utile, ajoute en quelques mots comment exploiter l'avantage. Aucun levi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pilot_filters_tools() {
+        assert!(tool_allowed("m28", "acu"));
+        assert!(!tool_allowed("dlai", "eco") && tool_allowed("dlai", "ordre"));
+        for t in ["ordre", "production", "posture", "acu", "eco", "role"] {
+            assert!(!tool_allowed("vanilla", t), "{t}");
+        }
+        for t in ["recherche", "don", "dire"] {
+            assert!(tool_allowed("vanilla", t), "{t}");
+        }
+        assert!(pilot_note("vanilla").contains("replier l'ACU"));
+        assert!(pilot_note("m28").is_empty());
+    }
 
     #[test]
     fn tools_become_tags() {
@@ -487,7 +714,28 @@ mod tests {
             .map(|t| t["name"].as_str().unwrap().to_string())
             .collect();
         assert_eq!(names, vec!["ordre", "dire"]);
-        assert_eq!(tools(Scope::Review).len(), 3);
+        assert_eq!(tools(Scope::Review).len(), 8);
+        assert_eq!(
+            tool_to_tag("acu", &json!({ "mode": "avancer", "minutes": 4 })).unwrap(),
+            "acu avancer 4"
+        );
+        assert!(parse("acu avancer 4", 2, None, Scope::Review, &p).is_ok());
+        assert!(parse("eco prioritaire 6", 2, None, Scope::Review, &p).is_ok());
+        assert!(parse("eco normal", 2, None, Scope::Signal, &p).is_ok());
+        assert!(parse("acu avancer 4", 2, None, Scope::Alert, &p).is_err());
+        assert_eq!(
+            tool_to_tag("recherche", &json!({ "cible": "pv_acu" })).unwrap(),
+            "rechercher pv_acu"
+        );
+        assert!(parse("rechercher pv_acu", 2, None, Scope::Review, &p).is_ok());
+        assert!(parse("rechercher pv_x", 2, None, Scope::Review, &p).is_err());
+        assert!(parse("rechercher pv_acu", 2, None, Scope::Alert, &p).is_err());
+        assert_eq!(tool_to_tag("role", &json!({ "role": "attaque" })).unwrap(), "role attaque");
+        assert_eq!(
+            tool_to_tag("ordre", &json!({ "action": "frapper", "blob": 4 })).unwrap(),
+            "frapper blob 4"
+        );
+        assert!(tool_to_tag("ordre", &json!({ "action": "frapper" })).is_err());
         assert_eq!(tools(Scope::Feat).len(), 1);
     }
 
@@ -515,7 +763,7 @@ mod tests {
         let p = vec![("Wafls".to_string(), 1), ("AzKite".to_string(), 3)];
         let t = parse("défendre so", 2, Some(1), Scope::Alert, &p).unwrap();
         assert!(matches!(t.action, Action::Lever { kind: "order", .. }));
-        assert!(parse("frapper C", 2, Some(1), Scope::Alert, &p).is_err());
+        assert!(parse("frapper C", 2, Some(1), Scope::Alert, &p).is_ok());
         assert!(parse("production air 3", 2, Some(1), Scope::Alert, &p).is_err());
         let t = parse("production air 30", 2, Some(1), Scope::Request, &p).unwrap();
         assert_eq!(t.label, "production air (10 min)");
@@ -544,6 +792,13 @@ mod tests {
         assert!(parse("posture tortue", 2, None, Scope::Request, &p).is_ok());
         assert!(parse("posture tortue 4", 2, None, Scope::Review, &p).is_ok());
         assert!(parse("defendre SO", 2, None, Scope::Review, &p).is_err());
+        // frapper : permis seul (point stratégique, alerte), sur zone ou blob, avec contrôle « vu » côté jeu
+        let t = parse("frapper blob 4", 2, None, Scope::Review, &p).unwrap();
+        assert_eq!(t.label, "frapper le blob 4");
+        assert!(parse("frapper b4", 2, None, Scope::Alert, &p).is_ok());
+        assert!(parse("frapper SO", 2, None, Scope::Review, &p).is_ok());
+        assert!(parse("defendre blob 4", 2, Some(1), Scope::Request, &p).is_err());
+        assert!(parse("tenir SO", 2, None, Scope::Alert, &p).is_err());
         assert!(parse("donner masse", 2, Some(1), Scope::Review, &p).is_err());
     }
 }
