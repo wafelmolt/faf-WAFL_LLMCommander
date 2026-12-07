@@ -32,6 +32,8 @@ const HISTORY: usize = 12;
 const MAX_SENTENCES: usize = 2;
 /// après un refus « aucune force disponible », l'outil ordre est retiré pendant ce délai
 const NO_FORCE_PAUSE: Duration = Duration::from_secs(60);
+/// Délai minimal entre deux postures différentes d'une même IA.
+const POSTURE_HYSTERESIS: Duration = Duration::from_secs(600);
 /// une phrase trop proche d'une phrase dite par la même IA dans ce délai est coupée
 const REPEAT_WINDOW: Duration = Duration::from_secs(180);
 /// un appel au LLM au plus par IA dans ce délai pour les alertes automatiques (les autres sont regroupées)
@@ -462,6 +464,8 @@ struct Bridge {
     poi_alert_at: HashMap<(i64, String), Instant>,
     /// dernier point stratégique autonome, par IA
     review_at: HashMap<i64, Instant>,
+    /// dernière posture acceptée par IA et quand : hystérésis de POSTURE_HYSTERESIS
+    posture_at: HashMap<i64, (String, Instant)>,
     /// partie jouée en direct chez nous (signal ui_hello ou poll de l'UI) : sinon replay ou
     /// observateur, et le pont ne fait rien (aucun appel au LLM)
     live: bool,
@@ -682,6 +686,7 @@ impl Bridge {
         }
         self.poi_alert_at.clear();
         self.review_at.clear();
+        self.posture_at.clear();
         self.history.clear();
         self.pending.clear();
         self.in_flight = None;
@@ -1367,7 +1372,39 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
             s.push_str(&self.describe_arbitrage(me, &allies));
         }
         s.push_str(&self.describe_levers(me));
+        s.push_str(&self.describe_ally_ais(me, &allies));
         s
+    }
+
+    /// Posture et orientation en cours des autres IA alliées pilotées : s'accorder, pas se doubler.
+    fn describe_ally_ais(&self, me: i64, allies: &[i64]) -> String {
+        let mut lines = Vec::new();
+        for t in &self.intel {
+            let Some(a) = t["army"].as_i64() else {
+                continue;
+            };
+            if a == me || !allies.contains(&a) {
+                continue;
+            }
+            let lv = &t["levers"];
+            let mut p = Vec::new();
+            match lv["phase"].as_str() {
+                Some(ph) => p.push(format!("posture {ph} encore {} s", ival(lv, "phase_s"))),
+                None => p.push("posture par défaut".to_string()),
+            }
+            if let Some(f) = lv["focus"].as_str() {
+                p.push(format!("production « {f} » encore {} s", ival(lv, "focus_s")));
+            }
+            lines.push(format!("- {} : {}\n", self.nick(a), p.join(", ")));
+        }
+        if lines.is_empty() {
+            return String::new();
+        }
+        format!(
+            "Autres IA alliées pilotées (posture et production en cours) : évite de basculer en même temps \
+qu'elles, complète-les plutôt que de les copier :\n{}",
+            lines.concat()
+        )
     }
 
     /// Ce que l'IA a en cours et peut faire tout de suite (délais des leviers).
@@ -1436,6 +1473,14 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
                 "don de {res} à {to} impossible avant {} s (ne le promets pas)",
                 ival(g, "s")
             ));
+        }
+        let left = self.posture_lock_s(me);
+        if left > 0 {
+            if let Some((p, _)) = self.posture_at.get(&me) {
+                parts.push(format!(
+                    "tu ne peux pas changer de posture ({p}) avant {left} s : garde le cap, n'appelle pas l'outil posture"
+                ));
+            }
         }
         format!("Tes leviers : {}.\n", parts.join(" ; "))
     }
@@ -2088,6 +2133,16 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                     println!("[levier] {nick} → {} : ignoré ({why})", t.label);
                     return;
                 }
+                if let Some(why) = self.posture_locked(army, &t.action) {
+                    println!("[levier] {nick} → {} : refusé ({why})", t.label);
+                    self.note(format!("(posture de {nick} refusée par le pont : {why})"));
+                    return;
+                }
+                if let Action::Lever { kind: "posture", fields, .. } = &t.action {
+                    if let Some((_, v)) = fields.iter().find(|(f, _)| *f == "phase") {
+                        self.posture_at.insert(army, (v.clone(), Instant::now()));
+                    }
+                }
                 println!("[levier] {nick} → {}", t.label);
                 self.acted.insert(army);
                 if matches!(&t.action, Action::Lever { kind: "give", .. }) {
@@ -2194,6 +2249,25 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             return Some("aucune orientation à annuler".into());
         }
         (cur == Some(wanted) && left > 60).then(|| format!("déjà en cours, encore {left} s"))
+    }
+
+    /// Secondes restantes avant qu'une IA puisse changer de posture (0 = libre).
+    fn posture_lock_s(&self, army: i64) -> u64 {
+        self.posture_at.get(&army).map_or(0, |(_, t)| {
+            POSTURE_HYSTERESIS.saturating_sub(t.elapsed()).as_secs()
+        })
+    }
+
+    /// Hystérésis : pas de posture différente dans les 10 min après la précédente.
+    fn posture_locked(&self, army: i64, action: &Action) -> Option<String> {
+        let Action::Lever { kind: "posture", fields, .. } = action else {
+            return None;
+        };
+        let wanted = fields.iter().find(|(f, _)| *f == "phase").map(|(_, v)| v)?;
+        let (cur, _) = self.posture_at.get(&army)?;
+        let left = self.posture_lock_s(army);
+        (left > 0 && cur != wanted)
+            .then(|| format!("posture {cur} gardée encore {left} s, aucun changement avant"))
     }
 
     /// Point stratégique autonome : une IA alliée libre revoit sa production et sa posture.
@@ -3239,6 +3313,7 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         current: HashMap::new(),
         alert_at: HashMap::new(),
         review_at: HashMap::new(),
+        posture_at: HashMap::new(),
         review_text: HashMap::new(),
         live: false,
         acted: HashSet::new(),
