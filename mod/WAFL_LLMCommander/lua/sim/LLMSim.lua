@@ -474,18 +474,53 @@ local BlobSeq = {}            -- army -> dernier numero de blob
 
 --- Seuil numeraire d'un blob pour l'equipe de l'IA `i` (revue PR #39 de Wafelmolt) : il croit avec
 --- l'avancee economique de la partie (revenu de masse du plus riche des deux camps) et avec le rapport
---- des capacites de production ennemie / alliee (un ennemi qui produit plus fait des groupes plus gros).
+--- des capacites de production ennemie / alliee. Capacite de production = revenu de masse (poids 1/2)
+--- et usines terrestres/aeriennes/navales, chacune comptee 1 + 0,5 par stockage de masse adjacent
+--- (DarkLegacy booste fortement la vitesse de production de ces usines), 4 stockages au plus.
 --- 20 a 40 de revenu de masse par seconde ; borne entre BLOB_MIN_FLOOR et BLOB_MIN_CEIL.
+local FactoryPower = {}           -- army -> { t = tick, v = capacite des usines }
+local FACTORY_POWER_EVERY = 300   -- ticks (30 s) entre deux recomptages
+
+local function FactoryCapacity(j)
+    local c = FactoryPower[j]
+    local now = GetGameTick()
+    if c and now - c.t < FACTORY_POWER_EVERY then return c.v end
+    local v = 0
+    local brain = ArmyBrains[j]
+    local list = brain and brain:GetListOfUnits(categories.FACTORY * categories.STRUCTURE, false) or {}
+    for n, u in ipairs(list) do
+        if n > 40 then break end
+        if not u.Dead and u:GetFractionComplete() >= 1 then
+            local w = 1
+            local p = u:GetPosition()
+            local near = GetUnitsInRect(Rect(p[1] - 8, p[3] - 8, p[1] + 8, p[3] + 8)) or {}
+            local st = 0
+            for _, o in ipairs(near) do
+                if st < 4 and not o.Dead and o:GetAIBrain() == brain and o:GetFractionComplete() >= 1
+                    and EntityCategoryContains(categories.MASSSTORAGE * categories.STRUCTURE, o) then
+                    st = st + 1
+                end
+            end
+            v = v + 1 + 0.5 * st
+        end
+    end
+    FactoryPower[j] = { t = now, v = v }
+    return v
+end
+
 function BlobMinUnits(i)
-    local ally, foe = 0, 0
+    local ally, foe, allyF, foeF = 0, 0, 0, 0
     for j, other in ipairs(ArmyBrains) do
         if not ArmyIsCivilian(j) and not other:IsDefeated() then
             local inc = (other:GetEconomyIncome('MASS') or 0) * 10
-            if j == i or IsAlly(i, j) then ally = ally + inc else foe = foe + inc end
+            local fac = FactoryCapacity(j)
+            if j == i or IsAlly(i, j) then ally, allyF = ally + inc, allyF + fac else foe, foeF = foe + inc, foeF + fac end
         end
     end
     local top = math.max(ally, foe, 1)
-    local ratio = math.max(0.75, math.min(1.5, (foe + 1) / (ally + 1)))
+    -- capacite de production : moyenne du revenu et des usines (une usine ~ 5 de revenu de masse par seconde)
+    local pAlly, pFoe = 0.5 * ally + 0.5 * 5 * allyF, 0.5 * foe + 0.5 * 5 * foeF
+    local ratio = math.max(0.75, math.min(1.5, (pFoe + 1) / (pAlly + 1)))
     local x = BLOB_MIN * math.sqrt(top / 40) * ratio
     return math.max(BLOB_MIN_FLOOR, math.min(BLOB_MIN_CEIL, math.floor(x + 0.5)))
 end
@@ -1536,6 +1571,8 @@ Actions.posture = function(a)
     return Lever(a, true, minutes .. ' min')
 end
 
+local ACU_EARLY_S = 900        -- s : avant, l'ACU est fragile (PV de depart faibles, avant les ameliorations de PV)
+
 -- ACU : autorise (ou non) l'ACU de l'IA a avancer sur le front pendant quelques minutes.
 -- Le drapeau est lu par le Coop Patch (M28ACU.lua : fuite sur menace elargie, seuil d'upgrades baisse).
 -- game_28232936 : l'ACU de Damian n'est jamais alle a plus de 107 de sa base (immobile 9 min, PV 100 %).
@@ -1549,6 +1586,20 @@ Actions.acu = function(a)
         return Lever(a, true, 'normal')
     end
     if a.mode ~= 'push' then return Lever(a, false, 'mode inconnu') end
+    -- ACU fragile en debut de partie (PV de depart faibles, explosion d'un ACU kamikaze superieure a ses PV
+    -- max) : on n'avance pas un ACU deja menace, ni avant ACU_EARLY_S s si un risque (blob rapide, ACU) existe.
+    local okp, poi = pcall(Poi, i)
+    if okp and poi then
+        for _, e in ipairs(poi.team or {}) do
+            if e.k == 'acu' and e.o == i and e.danger then
+                local d = e.danger
+                if (d.lvl or 0) >= 1 then return Lever(a, false, 'ACU menacé (danger niveau ' .. d.lvl .. ') : il reste en retrait') end
+                if GetGameTimeSeconds() < ACU_EARLY_S and ((d.rn or 0) > 0 or (d.an or 0) > 0) then
+                    return Lever(a, false, 'début de partie : ACU encore fragile, un risque est signalé, il reste en retrait')
+                end
+            end
+        end
+    end
     local minutes = math.max(1, math.min(MAX_MINUTES, tonumber(a.minutes) or 5))
     local untilS = GetGameTimeSeconds() + minutes * 60
     brain.WAFL_ACUPushUntil = untilS
