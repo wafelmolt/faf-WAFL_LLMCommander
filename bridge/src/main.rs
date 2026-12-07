@@ -2268,9 +2268,10 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                     self.note(format!("(posture de {nick} refusée par le pont : {why})"));
                     return;
                 }
-                if let Action::Lever { kind: "posture", fields, .. } = &t.action {
-                    if let Some((_, v)) = fields.iter().find(|(f, _)| *f == "phase") {
-                        self.posture_at.insert(army, (v.clone(), Instant::now()));
+                if let Some(v) = Self::posture_of(&t.action) {
+                    // même posture renouvelée : le délai de 10 min court depuis le vrai changement
+                    if self.posture_lock_s(army) == 0 || self.posture_at.get(&army).map(|p| &p.0) != Some(&v) {
+                        self.posture_at.insert(army, (v, Instant::now()));
                     }
                 }
                 println!("[levier] {nick} → {}", t.label);
@@ -2388,15 +2389,25 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         })
     }
 
-    /// Hystérésis : pas de posture différente dans les 10 min après la précédente.
-    fn posture_locked(&self, army: i64, action: &Action) -> Option<String> {
-        let Action::Lever { kind: "posture", fields, .. } = action else {
+    /// Posture que l'action imposerait : un levier posture, ou « eco » (le jeu force alors TECH).
+    fn posture_of(action: &Action) -> Option<String> {
+        let Action::Lever { kind, fields, .. } = action else {
             return None;
         };
-        let wanted = fields.iter().find(|(f, _)| *f == "phase").map(|(_, v)| v)?;
+        let get = |k: &str| fields.iter().find(|(f, _)| *f == k).map(|(_, v)| v.clone());
+        match *kind {
+            "posture" => get("phase"),
+            "eco" if get("mode").as_deref() != Some("normal") => Some("TECH".into()),
+            _ => None,
+        }
+    }
+
+    /// Hystérésis : pas de posture différente dans les 10 min après la précédente.
+    fn posture_locked(&self, army: i64, action: &Action) -> Option<String> {
+        let wanted = Self::posture_of(action)?;
         let (cur, _) = self.posture_at.get(&army)?;
         let left = self.posture_lock_s(army);
-        (left > 0 && cur != wanted)
+        (left > 0 && *cur != wanted)
             .then(|| format!("posture {cur} gardée encore {left} s, aucun changement avant"))
     }
 
