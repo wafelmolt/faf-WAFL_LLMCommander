@@ -1707,10 +1707,30 @@ Actions.research = function(a)
     return Lever(a, true, id)
 end
 
+-- Type du pilote d'une IA : 'm28' (brain.M28AI), 'dlai' (DLAIBrain.WAFL_SetPhase et DLAIAttack.PingOrder
+-- presents, sans M28) ou 'vanilla'. Calcule une fois par IA (le type ne change pas en partie).
+local AiKind = {}
+local function DetectAiKind(i)
+    if AiKind[i] then return AiKind[i] end
+    local brain = ArmyBrains[i]
+    if not brain then return 'vanilla' end
+    local kind = 'vanilla'
+    if brain.M28AI then
+        kind = 'm28'
+    else
+        local B = TryImport(DLAI .. 'DLAIBrain.lua')
+        local Attack = TryImport(DLAI .. 'DLAIAttack.lua')
+        if B and B.WAFL_SetPhase and Attack and Attack.PingOrder then kind = 'dlai' end
+    end
+    AiKind[i] = kind
+    LOG('LLMCommander: type de pilote de l\'armee ' .. tostring(i) .. ' = ' .. kind)
+    return kind
+end
+
 --- Etat des leviers d'une IA, pour que le modele sache ce qui est possible et en cours.
 function LeverState(i)
     local now = GetGameTick()
-    local st = {}
+    local st = { ai_kind = DetectAiKind(i) }
     local n, wait = OrderTokens(i)
     st.orders = n
     local hold = (HoldUntil[i] or 0) - GetGameTimeSeconds()
