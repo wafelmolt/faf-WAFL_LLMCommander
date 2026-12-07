@@ -1,8 +1,8 @@
-name = "[WAFL] LLM Commander (prototype)"
+name = "[WAFL] LLM Commander"
 uid = "4e8d1c72-a913-wafl-5b06-7f2e9d3cv0-1-0"
 version = 0.1
 copyright = ""
-description = "Prototype : pont entre la partie et un programme externe (LLM). Loggue le chat et un resume de l'etat, lit les ordres deposes dans inbox/ et les applique en commande synchronisee (SimCallback). Seul le joueur qui lance le pont a besoin du programme ; les autres n'ont besoin que du mod."
+description = "Pont entre la partie et un programme externe (LLM). Loggue le chat et un resume de l'etat, lit les ordres deposes dans inbox/ et les applique en commande synchronisee (SimCallback). Seul le joueur qui lance le pont a besoin du programme ; les autres n'ont besoin que du mod."
 author = "Wafèlmolt"
 url = ""
 icon = ""
@@ -14,8 +14,7 @@ requires = {}
 requiresNames = {}
 conflicts = {}
 
--- ORDRE DE CHARGEMENT : charge apres tous les mods WAFL de la chaine (prototype,
--- hors de WAFL_Pack/tools/wafl_order.py pour ne pas republier les autres mods).
+-- ORDRE DE CHARGEMENT : charge apres tous les mods WAFL de la chaine (hors de WAFL_Pack/tools/wafl_order.py pour ne pas republier les autres mods).
 before = {}
 after = { "75F56086-6E69-4F21-9E66-1F17E0AAE001" } -- Infinite Mass Extractors
 do
