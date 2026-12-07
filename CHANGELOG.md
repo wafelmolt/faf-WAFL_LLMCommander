@@ -5,6 +5,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Dep
 Les archives non validées en partie s'appellent `-SNAPSHOT.aaaammjj+SHA`.
 
 ## [À venir]
+- **Routage des demandes entre IA alliées** (retour du 07/12 : la première IA alliée recevait tout) : `ai_for` choisit l'IA dont le pseudo est cité dans le message ; sinon alternance entre les IA alliées vivantes du joueur (compteur par joueur). Les signaux (pings) suivent la même règle. Le critère « IA la plus proche » n'est pas retenu : l'état envoyé ne porte pas de position d'armée, seulement la zone de départ.
 - Retrait de la mention « prototype » : nom du mod `[WAFL] LLM Commander`, description, commentaire de `mod_info.lua`, `bridge/Cargo.toml` et README. uid et version inchangés.
 
 ## [0.1.0-preview] — 07/12/2026 — première pré-version (ex-v14)
