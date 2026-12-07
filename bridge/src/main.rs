@@ -1548,6 +1548,17 @@ la première IA qui parle choisit avec l'outil role.\n"
     }
 
     /// Ce que l'IA a en cours et peut faire tout de suite (délais des leviers).
+    /// Type du pilote de l'IA (« m28 », « dlai », « vanilla »), détecté par le mod ; « m28 » tant qu'inconnu
+    /// (états d'une version plus ancienne du mod).
+    fn ai_kind(&self, army: i64) -> String {
+        self.intel
+            .iter()
+            .find(|t| t["army"] == army)
+            .and_then(|t| t["levers"]["ai_kind"].as_str())
+            .unwrap_or("m28")
+            .to_string()
+    }
+
     fn describe_levers(&self, me: i64) -> String {
         let Some(lv) = self
             .intel
@@ -2109,11 +2120,16 @@ et agis immédiatement avec tes leviers (un ordre en priorité), sans poser de q
             .map(|(name, tone)| format!(" Ton pilote M28 t'a donné le personnage de {name} : parle avec son ton ({tone}), \
 sans nuire à la clarté ni aux règles."))
             .unwrap_or_default();
+        let ai_kind = self.ai_kind(army);
         let user_content = format!(
             "Tu es {nick}.{persona}\n{}\nDerniers messages du chat (heure de jeu ; les chiffres des messages d'IA sont masqués : \
-ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\n\n{extracts}{}\n\n{message}",
+ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\n\n{extracts}{}{}\n\n{message}",
             self.describe_state(army, ask.scope),
             history,
+            match levers::pilot_note(&ai_kind) {
+                "" => String::new(),
+                n => format!("\n\n{n}"),
+            },
             if self.cfg.tools {
                 format!("{}\n{}", levers::DIRE_RULE, levers::help_tools(ask.scope))
             } else {
@@ -2137,6 +2153,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                     .into_iter()
                     .filter(|t| !(no_order && t["name"] == "ordre"))
                     .filter(|t| duo || t["name"] != "role")
+                    .filter(|t| levers::tool_allowed(&ai_kind, t["name"].as_str().unwrap_or("")))
                     .collect()
             } else {
                 Vec::new()

@@ -546,6 +546,28 @@ pub fn tools(scope: Scope) -> Vec<Value> {
     v
 }
 
+/// Le pilote de l'IA permet-il cet outil ? « m28 » : tout ; « dlai » (DLAI sans M28) : ordre et posture,
+/// mais ni production, acu ni eco (réservés à M28) ; « vanilla » : seulement recherche, don et dire.
+pub fn tool_allowed(ai_kind: &str, tool: &str) -> bool {
+    match ai_kind {
+        "vanilla" => matches!(tool, "recherche" | "don" | "dire"),
+        "dlai" => !matches!(tool, "production" | "acu" | "eco"),
+        _ => true,
+    }
+}
+
+/// Consigne ajoutée au message selon le pilote : rien pour M28 (cas par défaut).
+pub fn pilot_note(ai_kind: &str) -> &'static str {
+    match ai_kind {
+        "vanilla" => "Ton pilote est l'IA standard du jeu, pas DarkLegacyAI : tu n'as aucun levier de combat, de production, de posture, \
+d'ACU ni d'économie. Tu peux seulement demander une recherche, donner des ressources et parler. Si on te demande un autre \
+ordre (replier l'ACU, attaquer, changer de production), dis franchement que tu ne peux pas le faire et conseille au joueur de le faire lui-même.",
+        "dlai" => "Ton pilote est DarkLegacyAI (sans M28) : ni orientation de production, ni ACU, ni économie ne sont des leviers disponibles ; \
+ne promets pas ces actions.",
+        _ => "",
+    }
+}
+
 /// Appel d'outil → balise équivalente (vérifiée ensuite par `parse`, comme une balise écrite).
 pub fn tool_to_tag(name: &str, args: &Value) -> Result<String, String> {
     let s = |k: &str| args[k].as_str().map(str::trim).filter(|v| !v.is_empty());
@@ -652,6 +674,20 @@ Si c'est utile, ajoute en quelques mots comment exploiter l'avantage. Aucun levi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pilot_filters_tools() {
+        assert!(tool_allowed("m28", "acu"));
+        assert!(!tool_allowed("dlai", "eco") && tool_allowed("dlai", "ordre"));
+        for t in ["ordre", "production", "posture", "acu", "eco", "role"] {
+            assert!(!tool_allowed("vanilla", t), "{t}");
+        }
+        for t in ["recherche", "don", "dire"] {
+            assert!(tool_allowed("vanilla", t), "{t}");
+        }
+        assert!(pilot_note("vanilla").contains("replier l'ACU"));
+        assert!(pilot_note("m28").is_empty());
+    }
 
     #[test]
     fn tools_become_tags() {
