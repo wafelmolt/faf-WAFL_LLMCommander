@@ -7,6 +7,7 @@ Les archives non validées en partie s'appellent `-SNAPSHOT.aaaammjj+SHA`.
 
 ## [À venir]
 
+- **Répartition des rôles entre IA alliées** : nouvel outil `role` (attaque | soutien). La première IA qui parle répartit, l'autre prend l'inverse (verrou 10 min, validité 20 min) ; l'état envoyé au LLM contient la section « RÔLES DES IA ALLIÉES » ; le point stratégique pousse l'attaquant à des frappes régulières (le combat rapporte des points de recherche). Mesure partie 28234580 : gains de RP ≥ 48 k côté ennemi (3 IA) contre ≥ 10 k côté allié (2 IA + joueur), masse détruite 209 k contre 88 k.
 - Événement `supply_energy` (SupplyNetwork DLAI Compat) : ajouté à l'historique de l'IA concernée quand l'énergie manque pour son réseau de ravitaillement.
 Feuille de route validée le 03/12/2026 (toujours en v14 tant que la version n'est pas figée) :
 - **Recherche vectorielle** pour la base de connaissances, si le plein texte ne suffit pas en partie
