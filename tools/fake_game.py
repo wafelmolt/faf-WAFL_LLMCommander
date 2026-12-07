@@ -181,6 +181,8 @@ MODS["/lua/simping.lua"] = {
   UpdateMarker = function(d) if d.Action == "delete" then _event(string.format("MARQUEUR %d de l'armée %d retiré", d.ID, d.Owner + 1)) end end }
 MODS["/mods/darklegacyai/lua/ai/dlaiattack.lua"] = { PingOrder = function(b, pos, kind)
   _event(string.format("DLAI %s : %s vers (%.0f, %.0f)", b.Nickname, kind, pos[1], pos[3])); return true end }
+MODS["/mods/researchmode/modules/sim/control.lua"] = { OnBuy = function(d)
+  _event(string.format("RM OnBuy armée %d : %s", d.army, d.id)) end }
 do
   local src = "local tPhases = { TURTLE = { bDefenseCreep = true, fAttackRatio = 0.8 }, RUSH = { fAttackRatio = 0.35 }, TECH = { fAttackRatio = 0.5 } }\\n"
     .. "local tPhasesEasy = tPhases\\nlocal tAdaptState = { [2] = { phase = 'RUSH', nextAt = 0 } }\\n"

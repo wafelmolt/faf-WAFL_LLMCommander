@@ -263,6 +263,28 @@ pub fn parse(
                 },
             })
         }
+        "rechercher" | "recherche" => {
+            let kind = match w.get(1).copied() {
+                Some("pv_acu") | Some("acu") => "pv_acu",
+                Some("pv_terre") | Some("terre") => "pv_terre",
+                Some("pv_air") | Some("air") => "pv_air",
+                Some("pv_marine") | Some("marine") | Some("mer") => "pv_marine",
+                Some("pv_base") | Some("base") => "pv_base",
+                _ => {
+                    return Err(
+                        "recherche inconnue (pv_acu, pv_terre, pv_air, pv_marine, pv_base)".into(),
+                    )
+                }
+            };
+            Ok(Tag {
+                action: Action::Lever {
+                    army,
+                    kind: "research",
+                    fields: vec![("kind", kind.into())],
+                },
+                label: format!("recherche {kind}"),
+            })
+        }
         _ => Err(format!("levier inconnu : {verb}")),
     }
 }
@@ -299,6 +321,7 @@ sans PSEUDO, le don va au joueur qui te parle). [[donner recherche N PSEUDO]] : 
 Un don par joueur et par ressource toutes les 45 s.\n\
 - [[production terre|air|mer|tech|rush|defense|normale MINUTES]] : oriente tes usines (10 min au plus).\n\
 - [[posture rush|tech|tortue|contre MINUTES]] : ton attitude générale (10 min au plus).\n\
+- [[rechercher pv_acu|pv_terre|pv_air|pv_marine|pv_base]] : un niveau de recherche de points de vie (une demande toutes les 90 s).\n\
 Une balise est exécutée tout de suite : ne l'écris que pour une action que tu fais maintenant, \
 jamais pour une proposition (« si tu veux… ») ni une condition. Un ordre ou un accord \
 du joueur (« vas-y », « défends ma base ») suffit : exécute-le sans redemander ; annonce ce que tu fais en une phrase. Sans demande d'action, \
@@ -430,6 +453,21 @@ pub fn tools(scope: Scope) -> Vec<Value> {
             "additionalProperties": false,
         }
     });
+    let recherche = json!({
+        "name": "recherche",
+        "description": "Met en file d'attente UN niveau d'une recherche de points de vie de Research Mode pour toi : \
+    pv_acu (ton ACU : puissant mais fragile en début de partie), pv_terre, pv_air, pv_marine, pv_base. Elle se paie en points de \
+    recherche au fil de l'eau, comme tes autres recherches. Une demande toutes les 90 s ; à réserver aux moments où \
+    les PV comptent (ACU fragile au début, avant un front).",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "cible": { "type": "string", "enum": ["pv_acu", "pv_terre", "pv_air", "pv_marine", "pv_base"] },
+            },
+            "required": ["cible"],
+            "additionalProperties": false,
+        }
+    });
     let dire = json!({
         "name": "dire",
         "description": "Seul moyen de parler aux joueurs dans le chat. Une ou deux phrases courtes, utiles aux joueurs : \
@@ -452,9 +490,10 @@ pub fn tools(scope: Scope) -> Vec<Value> {
             posture,
             acu,
             eco,
+            recherche,
         ],
         Scope::Alert => vec![ordre(&["defendre"])],
-        Scope::Review | Scope::Signal => vec![production, posture, acu, eco],
+        Scope::Review | Scope::Signal => vec![production, posture, acu, eco, recherche],
         Scope::Feat => Vec::new(),
     };
     v.push(dire);
@@ -502,6 +541,7 @@ pub fn tool_to_tag(name: &str, args: &Value) -> Result<String, String> {
             if s("mode") == Some("normal") { "normal" } else { "prioritaire" },
             n("minutes").unwrap_or(5)
         ),
+        "recherche" => format!("rechercher {}", s("cible").ok_or("cible manquante")?),
         other => return Err(format!("outil inconnu : {other}")),
     };
     Ok(tag)
@@ -516,7 +556,7 @@ pas un conseil ou une alerte que tu as déjà donnés dans le chat récent : ils
 /// Consignes des leviers quand ils sont donnés en outils (le détail est dans leur description).
 pub fn help_tools(scope: Scope) -> &'static str {
     match scope {
-        Scope::Request => "Leviers : tu agis seulement en appelant les outils fournis (ordre, don, production, posture), \
+        Scope::Request => "Leviers : tu agis seulement en appelant les outils fournis (ordre, don, production, posture, recherche), \
 jamais en écrivant une balise. Un appel est exécuté tout de suite : ne le fais que pour une action que tu fais maintenant, \
 jamais pour une proposition ni une condition. Un ordre ou un accord du joueur \
 (« vas-y », « défends ma base ») suffit : exécute-le sans redemander ; annonce ce que tu fais en une phrase (outil dire), sans montant pour un don. Sans demande d'action, n'appelle aucun autre outil que dire. \
@@ -524,7 +564,7 @@ Aucun autre levier n'existe : pas d'éclaireur, de repli, de construction ni de 
 conseille plutôt aux joueurs de le faire.",
         Scope::Review => "POINT STRATÉGIQUE PÉRIODIQUE : personne ne t'a parlé. Décide si tu changes ta production \
 ou ta posture au vu de l'état (menaces, rapport de force par catégorie, ce qu'on sait de l'ennemi), avec les outils \
-production et posture. Si tu changes quelque chose, appelle l'outil et annonce le changement avec dire en UNE phrase \
+production, posture et recherche. Si tu changes quelque chose, appelle l'outil et annonce le changement avec dire en UNE phrase \
 courte (quoi et pourquoi, en une proposition). Si rien ne justifie un changement, n'appelle aucun outil : rien ne sera dit. \
 Regarde d'abord ton économie (revenu de masse, ingénieurs, tech) : si elle stagne ou si tu es très en retard sur les IA ennemies, \
 l'outil eco est le levier qui corrige la cause ; changer d'orientation de production ne produit rien quand la masse est à 0 %. \
@@ -538,7 +578,8 @@ production air seulement si des avions ennemis menacent réellement tes bases. \
 Une orientation déjà en cours (voir « Tes leviers ») n'a pas à être renouvelée. Ne change pas d'avis sans fait nouveau \
 par rapport à tes décisions récentes (voir le chat). Si nos totaux terre/air égalent ou dépassent ce qu'on voit de \
 l'ennemi et qu'aucun ACU n'est menacé, préfère une posture rush ou contre pour mettre la pression ; tortue seulement \
-face à une supériorité ennemie nette. Aucun don ni aucune autre action n'est possible ici : n'en promets pas.",
+face à une supériorité ennemie nette. Les PV de ton ACU et de tes unités viennent aussi de la recherche (outil recherche : pv_acu \
+surtout tôt, quand l'ACU est fragile). Aucun don ni aucune autre action n'est possible ici : n'en promets pas.",
         Scope::Alert => "ALERTE AUTOMATIQUE : personne ne t'a parlé. Si la menace est sérieuse, préviens tes alliés avec \
 dire en UNE phrase courte qui commence par le fait (« 30 unités ennemies en SO vers ta base »), pas par « je préviens ». \
 N'envoie ton groupe (outil ordre, défendre) que si un ACU ou un Centre logistique est en danger élevé ou critique \
@@ -583,7 +624,7 @@ mod tests {
             .map(|t| t["name"].as_str().unwrap().to_string())
             .collect();
         assert_eq!(names, vec!["ordre", "dire"]);
-        assert_eq!(tools(Scope::Review).len(), 5);
+        assert_eq!(tools(Scope::Review).len(), 6);
         assert_eq!(
             tool_to_tag("acu", &json!({ "mode": "avancer", "minutes": 4 })).unwrap(),
             "acu avancer 4"
@@ -592,6 +633,13 @@ mod tests {
         assert!(parse("eco prioritaire 6", 2, None, Scope::Review, &p).is_ok());
         assert!(parse("eco normal", 2, None, Scope::Signal, &p).is_ok());
         assert!(parse("acu avancer 4", 2, None, Scope::Alert, &p).is_err());
+        assert_eq!(
+            tool_to_tag("recherche", &json!({ "cible": "pv_acu" })).unwrap(),
+            "rechercher pv_acu"
+        );
+        assert!(parse("rechercher pv_acu", 2, None, Scope::Review, &p).is_ok());
+        assert!(parse("rechercher pv_x", 2, None, Scope::Review, &p).is_err());
+        assert!(parse("rechercher pv_acu", 2, None, Scope::Alert, &p).is_err());
         assert_eq!(tools(Scope::Feat).len(), 1);
     }
 

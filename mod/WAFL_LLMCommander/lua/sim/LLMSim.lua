@@ -1651,6 +1651,33 @@ Actions.eco = function(a)
     return Lever(a, true, minutes .. ' min')
 end
 
+-- Recherche Research Mode (RM) : met en file UN niveau d'une recherche de points de vie pour l'IA.
+-- RM a son propre planificateur d'IA (doctrine) qui n'achetait les PV qu'a son tour ; ce levier en avance
+-- une. On passe par OnBuy de RM (fonction globale de modules/sim/control.lua), qui garde toutes les
+-- regles de RM (recherche coupee au lobby, paliers, plafond de file, faction). Les RP se paient au fil
+-- de l'eau comme pour toute recherche (la file puise dans le meme pot que les paliers).
+local RESEARCH_IDS = { pv_acu = 'acu_hp', pv_terre = 'land_hp', pv_air = 'air_hp', pv_marine = 'navy_hp', pv_base = 'base_hp' }
+local RESEARCH_COOLDOWN = 90     -- s entre deux demandes de recherche d'une IA
+local LastResearch = {}          -- army -> secondes de jeu
+
+Actions.research = function(a)
+    local brain = FindAIBrain(a.army)
+    if not brain then return Lever(a, false, 'armee inconnue') end
+    if brain.BrainType == 'Human' then return Lever(a, false, 'recherche réservée aux IA') end
+    local id = RESEARCH_IDS[a.kind or '']
+    if not id then return Lever(a, false, 'recherche inconnue') end
+    local i = ArmyIndexOf(brain)
+    local now = GetGameTimeSeconds()
+    local left = RESEARCH_COOLDOWN - (now - (LastResearch[i] or -1000))
+    if left > 0 then return Lever(a, false, 'une recherche a déjà été demandée, encore ' .. math.ceil(left) .. ' s') end
+    local RM = TryImport('/mods/researchmode/modules/sim/control.lua')
+    if not RM or type(RM.OnBuy) ~= 'function' then return Lever(a, false, 'Research Mode absent') end
+    local ok, err = pcall(RM.OnBuy, { army = i, id = id, count = 1 })
+    if not ok then return Lever(a, false, tostring(err)) end
+    LastResearch[i] = now
+    return Lever(a, true, id)
+end
+
 --- Etat des leviers d'une IA, pour que le modele sache ce qui est possible et en cours.
 function LeverState(i)
     local now = GetGameTick()
@@ -1662,6 +1689,8 @@ function LeverState(i)
     if n <= 0 then st.order_cd = wait end
     local f = Focus[i]
     if f and f.untilTick > now then st.focus = f.name; st.focus_s = math.ceil((f.untilTick - now) / 10) end
+    local rcd = RESEARCH_COOLDOWN - (GetGameTimeSeconds() - (LastResearch[i] or -1000))
+    if rcd > 0 then st.research_cd = math.ceil(rcd) end
     local p = Posture[i]
     if p and p.untilTick > now then st.phase = p.phase; st.phase_s = math.ceil((p.untilTick - now) / 10) end
     local ap = AcuPush[i]
