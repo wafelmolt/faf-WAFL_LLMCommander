@@ -1409,8 +1409,38 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
                 ival(lv, "focus_s")
             ));
         }
+        if lv["research_cd"].as_i64().is_some() {
+            parts.push(format!(
+                "recherche de PV déjà demandée, la suivante dans {} s",
+                ival(lv, "research_cd")
+            ));
+        }
         if let Some(p) = lv["phase"].as_str() {
             parts.push(format!("posture {p} encore {} s", ival(lv, "phase_s")));
+        }
+        if let Some(d) = lv["dlai_phase"].as_str() {
+            let age = lv["dlai_phase_age_s"].as_i64();
+            let by = if lv["phase"].as_str().is_some() {
+                "imposée par toi"
+            } else {
+                "choisie par le diagnostic de ton pilote DLAI"
+            };
+            parts.push(match age {
+                Some(a) => format!("phase DLAI {d} depuis {a} s, {by}"),
+                None => format!("phase DLAI {d}, {by}"),
+            });
+        }
+        if lv["acu_push_s"].as_i64().is_some() {
+            parts.push(format!(
+                "ACU autorisé à avancer encore {} s",
+                ival(lv, "acu_push_s")
+            ));
+        }
+        if lv["eco_s"].as_i64().is_some() {
+            parts.push(format!(
+                "priorité économie encore {} s",
+                ival(lv, "eco_s")
+            ));
         }
         if let Some(m) = lv.get("give_max").filter(|m| m.is_object()) {
             let mut p = format!(

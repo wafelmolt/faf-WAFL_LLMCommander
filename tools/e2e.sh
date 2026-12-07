@@ -34,10 +34,10 @@ cat "$W/bridge.txt"
 echo "----- jeu -----"
 cat "$W/game.txt"
 fail=0
-for want in "pong" "order defend SO appliqué" "give mass" "posture TURTLE appliqué" "focus air appliqué" "Attaque en zone NE" "promesse de don retirée"; do
+for want in "pong" "order defend SO appliqué" "give mass" "posture TURTLE appliqué" "eco on appliqué" "acu push appliqué" "posture TECH appliqué" "focus tech appliqué" "pas de menace aérienne" "Attaque en zone NE" "promesse de don retirée" "research pv_acu appliqué"; do
     if ! grep -q "$want" "$W/bridge.txt"; then echo "ÉCHEC : « $want » absent de la sortie du pont"; fail=1; fi
 done
-for want in "SIGNAL alert" "MARQUEUR" "Je t'envoie de la masse." "sur 300 demandés"; do
+for want in "SIGNAL alert" "MARQUEUR" "Je t'envoie de la masse." "sur 300 demandés" "RM OnBuy armée 2 : acu_hp"; do
     if ! grep -q "$want" "$W/game.txt"; then echo "ÉCHEC : « $want » absent du faux jeu"; fail=1; fi
 done
 # voix (pont compilé avec --features tts, E2E_TTS=1) : l'IA alliée a le personnage QAI (12)
