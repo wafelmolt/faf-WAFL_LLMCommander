@@ -399,7 +399,10 @@ pub fn tools(scope: Scope) -> Vec<Value> {
         "description": "Autorise ton ACU à avancer sur le front pendant quelques minutes : c'est ton relais mobile \
     (ravitaillement) pour tes unités militaires, au début comme en fin de partie ; l'avancer à portée de tes groupes les \
     garde en condition optimale de combat, et il peut prendre des points d'extracteurs. L'ACU reste ton unité de combat \
-    la plus puissante jusqu'à la fin : il ne fuit plus que sur menace très supérieure ou PV bas. « normal » rend la prudence habituelle.",
+    la plus puissante jusqu'à la fin : il ne fuit plus que sur menace très supérieure ou PV bas. En début de partie (avant 15 min) \
+    il est puissant mais fragile (PV de départ faibles, avant les améliorations de PV et la recherche de PV) : le jeu refuse de \
+    l'avancer s'il est menacé ou si un risque est signalé (blob rapide, ACU ennemi : l'explosion d'un ACU dépasse ses PV de base). \
+    « normal » rend la prudence habituelle.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -526,7 +529,9 @@ Regarde d'abord ton économie (revenu de masse, ingénieurs, tech) : si elle sta
 l'outil eco est le levier qui corrige la cause ; changer d'orientation de production ne produit rien quand la masse est à 0 %. \
 « phase DLAI » dans « Tes leviers » dit si ta posture vient de ton pilote ou de toi ; une tortue peut se renouveler si sa raison persiste. \
 Ton ACU est ton relais mobile et ton unité de combat la plus puissante, y compris en fin de partie : l'outil acu \
-l'avance à portée de tes groupes sur le front (pas besoin que la zone soit calme). \
+l'avance à portée de tes groupes sur le front (pas besoin que la zone soit calme), mais en début de partie il est fragile \
+et très sensible aux risques (blobs rapides, ACU kamikazes) : n'insiste pas si le jeu refuse. Ses améliorations de PV (et la \
+recherche de PV) le renforcent à partir du milieu de partie ; ton pilote les prend en priorité tôt. \
 production air seulement si des avions ennemis menacent réellement tes bases. \
 Une orientation déjà en cours (voir « Tes leviers ») n'a pas à être renouvelée. Ne change pas d'avis sans fait nouveau \
 par rapport à tes décisions récentes (voir le chat). Si nos totaux terre/air égalent ou dépassent ce qu'on voit de \
