@@ -1448,7 +1448,7 @@ local function FreeScouts(i)
     local ok, units = pcall(function() return brain:GetListOfUnits(categories.SCOUT * categories.MOBILE, false) end)
     if not ok or not units then return air, other end
     for _, u in ipairs(units) do
-        if u and not u.Dead and not u:IsBeingBuilt() and (ScoutBusy[u:GetEntityId()] or 0) <= now then
+        if u and not u.Dead and u:GetFractionComplete() >= 1 and (ScoutBusy[u:GetEntityId()] or 0) <= now then
             if EntityCategoryContains(categories.AIR, u) then table.insert(air, u) else table.insert(other, u) end
         end
     end
