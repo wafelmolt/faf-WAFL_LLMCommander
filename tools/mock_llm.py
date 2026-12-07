@@ -18,7 +18,7 @@ def reply_for(prompt):
         # promesse de don sans balise : le pont doit la retirer
         return "Vu, rien de repéré en zone NE pour l'instant. Je t'envoie 500 de masse pour suivre."
     if 'fais ton point stratégique' in last:
-        return "Je passe en production air, leur aviation grossit au centre. [[production air 4]]"
+        return "Je passe en production air, leur aviation grossit au centre. [[production air 4]] [[rechercher pv_acu]]"
     if 'alerte automatique' in last:
         return "Attention, grosse attaque au sud-ouest, j'envoie mon groupe. [[defendre base]]"
     if 'défends' in last:
@@ -46,6 +46,8 @@ def tag_to_tool(tag):
         return 'production', {'orientation': w[1], 'minutes': int(w[2])}
     if w[0] == 'posture':
         return 'posture', {'posture': w[1], 'minutes': int(w[2])}
+    if w[0] == 'rechercher':
+        return 'recherche', {'cible': w[1]}
     return w[0], {}
 
 

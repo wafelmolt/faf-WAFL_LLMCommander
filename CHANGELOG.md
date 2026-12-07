@@ -7,6 +7,8 @@ Les archives non validées en partie s'appellent `-SNAPSHOT.aaaammjj+SHA`.
 
 ## [À venir]
 
+- **Levier `recherche`** (outil, Request/Review/Signal) : met en file UN niveau d'une recherche de points de vie de Research Mode pour l'IA (`pv_acu`, `pv_terre`, `pv_air`, `pv_marine`, `pv_base` = `acu_hp`, `land_hp`, `air_hp`, `navy_hp`, `base_hp`), via `OnBuy` de `modules/sim/control.lua` de RM (garde toutes les règles de RM : recherche coupée au lobby, paliers, plafond de file). Une demande toutes les 90 s par IA, réservé aux IA. Demande de Wafèlmolt (07/12) : l'ACU est puissant mais fragile en début de partie, les PV de recherche le renforcent. Les RP se paient au fil de l'eau (même pot que les paliers) : à mesurer en jeu.
+
 - Événement `supply_energy` (SupplyNetwork DLAI Compat) : ajouté à l'historique de l'IA concernée quand l'énergie manque pour son réseau de ravitaillement.
 Feuille de route validée le 03/12/2026 (toujours en v14 tant que la version n'est pas figée) :
 - **Recherche vectorielle** pour la base de connaissances, si le plein texte ne suffit pas en partie

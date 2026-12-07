@@ -1409,6 +1409,12 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
                 ival(lv, "focus_s")
             ));
         }
+        if lv["research_cd"].as_i64().is_some() {
+            parts.push(format!(
+                "recherche de PV déjà demandée, la suivante dans {} s",
+                ival(lv, "research_cd")
+            ));
+        }
         if let Some(p) = lv["phase"].as_str() {
             parts.push(format!("posture {p} encore {} s", ival(lv, "phase_s")));
         }
