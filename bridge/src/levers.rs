@@ -400,9 +400,10 @@ pub fn tools(scope: Scope) -> Vec<Value> {
     (ravitaillement) pour tes unités militaires, au début comme en fin de partie ; l'avancer à portée de tes groupes les \
     garde en condition optimale de combat, et il peut prendre des points d'extracteurs. L'ACU reste ton unité de combat \
     la plus puissante jusqu'à la fin : il ne fuit plus que sur menace très supérieure ou PV bas. En début de partie (avant 15 min) \
-    il est puissant mais fragile (PV de départ faibles, avant les améliorations de PV et la recherche de PV) : le jeu refuse de \
-    l'avancer s'il est menacé ou si un risque est signalé (blob rapide, ACU ennemi : l'explosion d'un ACU dépasse ses PV de base). \
-    « normal » rend la prudence habituelle.",
+    il est puissant mais fragile (PV de départ faibles, avant les améliorations de PV et la recherche de PV ; l'explosion d'un \
+    ACU ennemi dépasse ses PV de base). Le jeu mesure un risque continu (danger sur l'ACU, blob rapide ou ACU qui approche, PV, \
+    début de partie) et règle la marge de fuite en conséquence (3x la menace alliée sans risque, jusqu'à la prudence normale au \
+    risque maximal) : il n'y a pas de refus, l'engagement est gradué. « normal » rend la prudence habituelle.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -530,7 +531,8 @@ l'outil eco est le levier qui corrige la cause ; changer d'orientation de produc
 « phase DLAI » dans « Tes leviers » dit si ta posture vient de ton pilote ou de toi ; une tortue peut se renouveler si sa raison persiste. \
 Ton ACU est ton relais mobile et ton unité de combat la plus puissante, y compris en fin de partie : l'outil acu \
 l'avance à portée de tes groupes sur le front (pas besoin que la zone soit calme), mais en début de partie il est fragile \
-et très sensible aux risques (blobs rapides, ACU kamikazes) : n'insiste pas si le jeu refuse. Ses améliorations de PV (et la \
+et très sensible aux risques (blobs rapides, ACU kamikazes) : le jeu règle seul sa marge de fuite selon le risque (visible \
+dans « Tes leviers »). Ses améliorations de PV (et la \
 recherche de PV) le renforcent à partir du milieu de partie ; ton pilote les prend en priorité tôt. \
 production air seulement si des avions ennemis menacent réellement tes bases. \
 Une orientation déjà en cours (voir « Tes leviers ») n'a pas à être renouvelée. Ne change pas d'avis sans fait nouveau \
