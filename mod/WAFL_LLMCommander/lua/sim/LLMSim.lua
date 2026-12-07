@@ -1572,6 +1572,7 @@ Actions.posture = function(a)
 end
 
 local ACU_EARLY_S = 900        -- s : avant, l'ACU est fragile (PV de depart faibles, avant les ameliorations de PV)
+local ACU_PUSH_RATIO_MAX = 3.0 -- marge de fuite de l'ACU sans aucun risque (x la menace alliee)
 
 -- ACU : autorise (ou non) l'ACU de l'IA a avancer sur le front pendant quelques minutes.
 -- Le drapeau est lu par le Coop Patch (M28ACU.lua : fuite sur menace elargie, seuil d'upgrades baisse).
@@ -1582,29 +1583,50 @@ Actions.acu = function(a)
     local i = ArmyIndexOf(brain)
     if a.mode == 'normal' then
         brain.WAFL_ACUPushUntil = nil
+        brain.WAFL_ACUPushRatio = nil
         AcuPush[i] = nil
         return Lever(a, true, 'normal')
     end
     if a.mode ~= 'push' then return Lever(a, false, 'mode inconnu') end
-    -- ACU fragile en debut de partie (PV de depart faibles, explosion d'un ACU kamikaze superieure a ses PV
-    -- max) : on n'avance pas un ACU deja menace, ni avant ACU_EARLY_S s si un risque (blob rapide, ACU) existe.
+    -- Engagement gradue (revue de Wafelmolt : un indicateur binaire n'est pas assez subtil). Risque 0..1 :
+    --   danger courant de l'ACU (niveau 0..4), blob ou ACU qui approche / risque signale, PV de l'ACU,
+    --   fragilite de debut de partie (PV de depart faibles, avant les ameliorations de PV ; l'explosion
+    --   d'un ACU kamikaze depasse ses PV max). Le risque fixe la marge de fuite de l'ACU : 3,0 x la menace
+    --   alliee sans risque, jusqu'a 1,0 (comportement normal) au risque maximal. Jamais de refus sec.
+    local risk, parts = 0, {}
     local okp, poi = pcall(Poi, i)
     if okp and poi then
         for _, e in ipairs(poi.team or {}) do
             if e.k == 'acu' and e.o == i and e.danger then
                 local d = e.danger
-                if (d.lvl or 0) >= 1 then return Lever(a, false, 'ACU menacé (danger niveau ' .. d.lvl .. ') : il reste en retrait') end
-                if GetGameTimeSeconds() < ACU_EARLY_S and ((d.rn or 0) > 0 or (d.an or 0) > 0) then
-                    return Lever(a, false, 'début de partie : ACU encore fragile, un risque est signalé, il reste en retrait')
-                end
+                local lvl = d.lvl or 0
+                if lvl > 0 then risk = risk + 0.25 * lvl; table.insert(parts, 'danger ' .. lvl) end
+                if (d.rn or 0) + (d.an or 0) > 0 then risk = risk + 0.15; table.insert(parts, 'risque signalé') end
             end
         end
     end
+    local early = math.max(0, math.min(1, 1 - GetGameTimeSeconds() / ACU_EARLY_S))
+    if early > 0 then risk = risk + 0.3 * early; table.insert(parts, 'début de partie') end
+    local acus = brain:GetListOfUnits(categories.COMMAND, false) or {}
+    for _, u in ipairs(acus) do
+        if not u.Dead then
+            local mh = u:GetMaxHealth()
+            if mh and mh > 0 then
+                local lack = 1 - u:GetHealth() / mh
+                if lack > 0.1 then risk = risk + 0.5 * lack; table.insert(parts, 'PV ' .. math.floor((1 - lack) * 100) .. ' %') end
+            end
+            break
+        end
+    end
+    risk = math.max(0, math.min(1, risk))
+    local ratio = ACU_PUSH_RATIO_MAX - (ACU_PUSH_RATIO_MAX - 1) * risk
     local minutes = math.max(1, math.min(MAX_MINUTES, tonumber(a.minutes) or 5))
     local untilS = GetGameTimeSeconds() + minutes * 60
     brain.WAFL_ACUPushUntil = untilS
-    AcuPush[i] = { untilTick = GetGameTick() + minutes * 600 }
-    return Lever(a, true, minutes .. ' min')
+    brain.WAFL_ACUPushRatio = ratio
+    AcuPush[i] = { untilTick = GetGameTick() + minutes * 600, ratio = ratio }
+    return Lever(a, true, minutes .. ' min, marge de fuite x' .. string.format('%.1f', ratio)
+        .. (table.getn(parts) > 0 and (' (' .. table.concat(parts, ', ') .. ')') or ''))
 end
 
 -- Eco : priorite a l'economie pendant quelques minutes. Regroupe des reglages deja verifies :
@@ -1643,7 +1665,7 @@ function LeverState(i)
     local p = Posture[i]
     if p and p.untilTick > now then st.phase = p.phase; st.phase_s = math.ceil((p.untilTick - now) / 10) end
     local ap = AcuPush[i]
-    if ap and ap.untilTick > now then st.acu_push_s = math.ceil((ap.untilTick - now) / 10) end
+    if ap and ap.untilTick > now then st.acu_push_s = math.ceil((ap.untilTick - now) / 10); st.acu_push_ratio = math.floor((ap.ratio or 0) * 10 + 0.5) / 10 end
     local ec = Eco[i]
     if ec and ec.untilTick > now then st.eco_s = math.ceil((ec.untilTick - now) / 10) end
     -- phase adaptative de DLAI elle-meme (choisie par son diagnostic, ou imposee) et depuis quand
