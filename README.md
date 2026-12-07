@@ -1,7 +1,9 @@
-# [WAFL] LLM Commander — prototype
+# [WAFL] LLM Commander — 0.1.0-preview
 
-Pont entre une partie FAF et un LLM. Une IA alliée répond dans le chat. Dans
-cette version, elle ne commande pas encore ses unités.
+Pont entre une partie FAF et un LLM. Une IA alliée répond dans le chat et pilote ses leviers
+(ordres de groupe, dons, production, posture, ACU, économie, recherche, rôles) par appels d'outils.
+Version courante : fichier `VERSION` (`0.1.0-preview`, pré-version non validée en partie ;
+`version = 0.1` dans `mod_info.lua`). Historique : `CHANGELOG.md`.
 
 ## Contenu du dépôt
 - `mod/WAFL_LLMCommander/` : le mod (sim + UI), signé Wafèlmolt. À copier dans `mods/`.
@@ -109,12 +111,13 @@ Pour suivre l'IA sans lire le chat, et vérifier que ses décisions collent au j
 Réponses courtes : une phrase (deux au plus dites dans le chat, le reste est coupé) ; le point
 stratégique ne parle que s'il change quelque chose.
 
-## Leviers de l'IA (étape 3, mod v5 ; outils depuis la v12)
+## Leviers de l'IA (outils depuis la v12 ; état 0.1.0-preview)
 Depuis la v12, les leviers sont donnés au modèle en **appels d'outils** (function calling, API OpenAI
-comme Anthropic) : `ordre`, `don`, `production`, `posture`, avec un schéma JSON. Le modèle ne reçoit que
-les outils permis dans le contexte (alerte : `ordre` défendre/tenir ; point stratégique et signal :
-`production` et `posture`), ne peut pas en inventer, et chaque appel est converti en balise puis vérifié
-comme elle. `--leviers balises` revient à l'ancien mode, pour un modèle qui ne gère pas les outils :
+comme Anthropic) : `ordre`, `don`, `production`, `posture`, `acu`, `eco`, `recherche`, `role`, `dire`,
+avec un schéma JSON. Le modèle ne reçoit que les outils permis dans le contexte (alerte : `ordre`
+défendre/frapper ; point stratégique : `ordre` frapper, `production`, `posture`, `acu`, `eco`,
+`recherche`, `role` ; signal : les mêmes sans `ordre`), ne peut pas en inventer, et chaque appel est
+converti en balise puis vérifié comme elle. `--leviers balises` revient à l'ancien mode, pour un modèle qui ne gère pas les outils :
 l'IA ajoute des balises à sa réponse ; le pont les retire du chat, vérifie qu'elles sont permises, et
 les envoie au mod (SimCallback : identique chez tous, et au replay).
 - `[[defendre ZONE]]`, `[[tenir ZONE]]`, `[[frapper ZONE]]`, `[[defendre base]]` : groupe d'attaque de
@@ -127,10 +130,26 @@ les envoie au mod (SimCallback : identique chez tous, et au replay).
 - `[[posture rush|tech|tortue|contre MIN]]` : phase adaptative de DarkLegacyAI, tenue pendant la durée
   (hook `WAFL_SetPhase` sur `DLAIBrain.lua`), puis DLAI reprend la main.
 
+Nouveaux leviers de la 0.1.0-preview (détail dans `CHANGELOG.md`) :
+- `ordre frapper` accepte un numéro de blob (`frapper blob N`) ou une zone ; une frappe décidée seule
+  exige des ennemis mobiles vus. Le combat rapporte des points de recherche : une IA passive prend du retard.
+- `acu` (avancer / normal, N min) : l'ACU avance sur le front ; l'engagement est gradué par un risque
+  continu (danger, PV, début de partie), sans refus. Nécessite le Coop Patch DLAI.
+- `eco` (N min) : priorité à l'économie (phase TECH + production tech). Il compte comme un changement de posture.
+- `recherche` (`pv_acu`, `pv_terre`, `pv_air`, `pv_marine`, `pv_base`) : met en file un niveau de recherche
+  de PV de Research Mode ; une demande par 90 s et par IA.
+- `role` (attaque / soutien) : répartition des rôles entre IA alliées pilotées, la première qui parle
+  décide et l'autre prend l'inverse ; répartition d'office au premier point stratégique, posture contraire
+  au rôle refusée.
+- Coordination : chaque IA voit la posture et la production des autres IA alliées ; hystérésis de 10 min
+  entre deux changements de posture (refus du pont, annoncé dans « Tes leviers »).
+- Type de pilote détecté au démarrage (`m28`, `dlai`, `vanilla`) : le pont ne propose au LLM que les outils
+  utilisables (`dlai` perd `production`, `acu`, `eco` ; `vanilla` ne garde que `recherche`, `don`, `dire`).
+
 Quand l'IA peut agir (choix de Wafèlmolt, 01/12) :
 - **sur demande** d'un joueur humain : tous les leviers ;
 - **alerte automatique** (≥ 8 ennemis mobiles près d'une base alliée, en hausse ; une par base / 2 min) :
-  elle prévient, et peut seulement défendre ou tenir ;
+  elle prévient, et peut seulement défendre ou frapper ;
 - **point stratégique** toutes les 3 min : elle peut changer sa production et sa posture d'elle-même,
   en l'annonçant ; sinon elle répond « RAS » et ne dit rien.
 - **signal d'un joueur** (mod v11) : un signal Attaque, Alerte ou Déplacement d'un humain est remonté
@@ -149,8 +168,9 @@ Attention : le minimum naval de [WAFL] DarkLegacyAI Coop Patch change aussi `M28
 ## Build et paquet (CI GitHub, depuis la v7)
 Chaque push lance `.github/workflows/package.yml` : tests du pont, compilation Linux et Windows,
 test de bout en bout hors jeu (`tools/e2e.sh`), puis une archive téléchargeable dans l'onglet
-Actions du run : `WAFL_LLMCommander_vN-SNAPSHOT.aaaammjj+SHA.zip` (mod, binaires, lanceur).
-Un tag `vN` (version validée en partie) publie une Release sans le suffixe SNAPSHOT.
+Actions du run : `WAFL_LLMCommander_<VERSION>-SNAPSHOT.aaaammjj+SHA` (mod, binaires, lanceur ;
+`<VERSION>` = fichier `VERSION`). Un tag `v<VERSION>` publie une Release sans le suffixe SNAPSHOT,
+en pré-version si la version contient un suffixe (`-preview`).
 
 ## Lancement automatique avec le jeu (Windows, et Linux sans bash)
 Le pont sait lancer le jeu lui-même : `--jeu` en **dernier**, après ses propres options. Il démarre en
@@ -265,13 +285,15 @@ Sortie XML par défaut, conforme à `tools/audit-1.0.xsd` (espace de noms
 `xmllint --noout --schema tools/audit-1.0.xsd audit-NNN.xml`. Un ajout facultatif au rapport passe
 le schéma en 1.x ; un changement incompatible, en 2.0 avec un nouvel espace de noms.
 
-## Tests faits (01/12/2026)
-- Le Lua du mod se charge (interpréteur 5.4, bouchons FA), et l'encodeur JSON est vérifié.
+## Tests faits (état au 07/12/2026)
+- `cargo test` et `tools/e2e.sh` verts en CI sur la branche de release (0.1.0-preview).
+- Premiers tests (01/12) :
+  - Le Lua du mod se charge (interpréteur 5.4, bouchons FA), et l'encodeur JSON est vérifié.
 - Bout à bout hors jeu (`fake_game.py` + binaire Linux) : ping → pong, réponses écho,
   messages non adressés ignorés, ACK et lots séquentiels.
 - Mode `llm` testé avec `mock_llm.py` pour les deux fournisseurs : réponse découpée en phrases
   au fil du flux, chaque phrase dite dans le chat dès qu'elle est complète.
-- **Non testé** : une vraie API (pas de clé ici) et le jeu réel.
+- Une vraie API et le jeu réel ont été testés en parties depuis le 01/12 ; la 0.1.0-preview elle-même **n'est pas encore validée en partie**.
 
 ## Suite prévue
 Voir la section « À venir » de `CHANGELOG.md`.
