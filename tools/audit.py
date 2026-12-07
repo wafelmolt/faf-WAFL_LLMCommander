@@ -79,10 +79,17 @@ class Game:
         self.sent = self.acks = self.errors = self.bad = 0
         self.ack_lat = []
         self.samples = []       # (session_s, game_s, heap_mb)
+        self.jsonstats = None   # dernier JsonStats du client (stats de fin par armée)
         sent_at = {}
         tick = 0
         with open(path, encoding='utf-8', errors='replace') as f:
             for line in f:
+                if 'JsonStats' in line and '{' in line:
+                    try:
+                        self.jsonstats = json.loads(line[line.index('{'):]).get('stats')
+                    except ValueError:
+                        pass
+                    continue
                 if 'Session time:' in line:
                     m = re.search(r'Session time: (\S+)\s+Game time: (\S+)\s+Heap: (\S+) / (\S+)', line)
                     if m:
@@ -371,8 +378,17 @@ class Audit:
         s = self.g.samples
         if not s:
             return None
-        rows, last = [], None
+        # les pauses (temps de jeu figé entre deux relevés) ne sont pas de la lenteur : on les retire
+        # du temps de session (game_28232936 : 6,5 min de pause lues comme 0,36x)
+        adj, paused, prev = [], 0, None
         for sess, game, heap in s:
+            if prev is not None and game <= prev[1] and sess > prev[0]:
+                paused += sess - prev[0]
+            adj.append((sess - paused, game, heap))
+            prev = (sess, game)
+        self.paused = paused
+        rows, last = [], None
+        for sess, game, heap in adj:
             if last is None or game - last[1] >= 300:
                 if last is not None and sess > last[0]:
                     rows.append((game, (game - last[1]) / (sess - last[0]), heap))
@@ -387,6 +403,46 @@ class Audit:
             self.find('moyenne', 'jeu_lent', slow[0][0] * TICKS, f"vitesse sous 0,5x dès {clock(slow[0][0] * TICKS)}")
         return {'rows': rows, 'heap_final': heap_final, 'heap_max': heap_max, 'end': end, 'duration': s[-1][1]}
 
+    # --- économie comparée (cause de faiblesse n°1 de game_28232936) --------------
+    def economy(self):
+        g = self.g
+        for ai in g.llm_ais:
+            mine, theirs = [], []
+            for tick, armies, _ in g.states:
+                if tick < 6000 or tick > 15000:      # 10 à 25 min : l'économie a eu le temps de se différencier
+                    continue
+                me = next((a for a in armies if a['i'] == ai), None)
+                if not me:
+                    continue
+                mine.append(me.get('m_in', 0))
+                allies = me.get('allies') or []
+                foes = [a.get('m_in', 0) for a in armies if not a.get('human') and a['i'] != ai and a['i'] not in allies]
+                if foes:
+                    theirs.append(sum(foes) / len(foes))
+            if len(mine) >= 20 and theirs:
+                m, t = sum(mine) / len(mine), sum(theirs) / len(theirs)
+                if t > 0 and m < 0.5 * t:
+                    self.find('haute', 'economie_faible', 6000,
+                              f"{g.nick.get(ai)} : revenu de masse moyen {m:.0f}/s entre 10 et 25 min, soit {100*m/t:.0f} % "
+                              f"de celui des IA ennemies ({t:.0f}/s)")
+        for st in g.jsonstats or []:
+            nick = st.get('name')
+            ai = g.by_nick.get(nick)
+            if ai is None or ai not in g.llm_ais:
+                continue
+            u = st.get('units') or {}
+            eng = u.get('engineer') or {}
+            if (eng.get('built') or 0) >= 10 and (eng.get('lost') or 0) >= 0.6 * eng['built']:
+                self.find('moyenne', 'ingenieurs_perdus', 0,
+                          f"{nick} : {eng['lost']} ingénieurs perdus sur {eng['built']} construits")
+            t2 = (u.get('tech2') or {}).get('built', 0) + (u.get('tech3') or {}).get('built', 0)
+            foe_t2 = [((x.get('units') or {}).get('tech2') or {}).get('built', 0) for x in g.jsonstats
+                      if x.get('type') == 'AI' and g.by_nick.get(x.get('name')) not in (None, ai)
+                      and g.by_nick.get(x.get('name')) not in (next((a for a in g.armies if a['i'] == ai), {}).get('allies') or [])]
+            if t2 == 0 and foe_t2 and max(foe_t2) >= 10:
+                self.find('haute', 'tech_bloquee', 0,
+                          f"{nick} : aucune unité T2/T3 construite (ennemis : {max(foe_t2)} T2) — économie et recherche bloquées")
+
     def run(self):
         self.requests, self.signals = self.dialogue()
         self.coherence()
@@ -395,6 +451,7 @@ class Audit:
         self.decisions = self.strategy()
         self.intel = self.intel_quality()
         self.perf = self.performance()
+        self.economy()
         g = self.g
         if g.errors:
             self.find('haute', 'erreur_lua', 0, f'{g.errors} erreur(s) Lua du mod')

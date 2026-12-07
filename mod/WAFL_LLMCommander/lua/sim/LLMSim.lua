@@ -465,6 +465,8 @@ local BLOB_MASS = 15000       -- ...ou cette masse (quelques experimentaux)
 local BLOB_MATCH = 160        -- un blob du releve suivant a moins de 160 : le meme
 local BLOB_MARKS = 4          -- blobs marques au plus (les plus lourds)
 local BLOB_MARK_MOVE = 40     -- le marqueur suit le centroide des qu'il s'eloigne de 40
+local BLOB_RECENT = 100       -- ticks (10 s) : seules les unites vues depuis moins longtemps comptent (sinon fantomes)
+local BLOB_DENSITY = 3        -- unites par case occupee au moins : une colonne etalee n'est pas un blob
 local BlobTrack = {}          -- army -> { blobs du releve precedent }
 local BlobSeq = {}            -- army -> dernier numero de blob
 
@@ -472,7 +474,7 @@ function Blobs(i, now)
     local book = Known[i] or {}
     local ids = {}
     for id, f in pairs(book) do
-        if f.kind and f.kind ~= 'struct' and f.pos and now - f.seen <= RECENT then table.insert(ids, id) end
+        if f.kind and f.kind ~= 'struct' and f.pos and now - f.seen <= BLOB_RECENT then table.insert(ids, id) end
     end
     table.sort(ids)
     for _, f in pairs(book) do f.blob = nil end    -- rattache de nouveau plus bas
@@ -492,10 +494,12 @@ function Blobs(i, now)
             -- composante connexe (8 voisins), en largeur
             local b = { n = 0, m = 0, sx = 0, sz = 0, sxx = 0, szz = 0, members = {}, land = 0, air = 0, naval = 0, exp = 0, eng = 0, armies = {} }
             local queue, head = { key }, 1
+            local ncells = 0
             done[key] = true
             while queue[head] do
                 local c = cells[queue[head]]
                 head = head + 1
+                ncells = ncells + 1
                 for _, f in ipairs(c.list) do
                     f.prof = f.prof or Profile(f.unit)
                     b.n = b.n + 1
@@ -515,7 +519,7 @@ function Blobs(i, now)
                     end
                 end
             end
-            if b.n >= BLOB_MIN or b.m >= BLOB_MASS then
+            if (b.n >= BLOB_MIN and b.n >= BLOB_DENSITY * ncells) or b.m >= BLOB_MASS then
                 b.x, b.z = b.sx / b.n, b.sz / b.n
                 -- rayon du rassemblement (ecart-type de position), au moins une demi-case
                 local var = (b.sxx / b.n - b.x * b.x) + (b.szz / b.n - b.z * b.z)
@@ -1144,6 +1148,8 @@ end
 local LastGift = {}           -- 'ia:joueur:res' -> secondes de jeu
 local Focus = {}              -- army -> { orig = {flag -> valeur}, untilTick, name }
 local Posture = {}            -- army -> { phase, untilTick }
+local AcuPush = {}            -- army -> { untilTick } : l'ACU a le droit d'avancer
+local Eco = {}                -- army -> { untilTick } : priorite economie
 
 local FOCUS_FLAGS = {
     land = 'M28PersLand', air = 'M28PersAir', navy = 'M28PersNavy',
@@ -1158,7 +1164,7 @@ local function TryImport(path)
 end
 
 local function Lever(a, ok, why, quiet)
-    Json.Emit('lever', { army = a.army, type = a.type, arg = a.kind or a.focus or a.phase or a.res,
+    Json.Emit('lever', { army = a.army, type = a.type, arg = a.kind or a.focus or a.phase or a.res or a.mode,
         target = a.zone or a.to or (a.base and ('b' .. a.base)), ok = ok and true or false, why = why or '',
         quiet = quiet or nil, tick = GetGameTick() })
     if ok then return nil end
@@ -1261,6 +1267,24 @@ local function ZonePoint(i, zn)
     return ZoneCenter(zn)
 end
 
+--- Unites mobiles ennemies vues depuis moins de `recent` ticks a moins de `r` de (x, z),
+--- pour l'equipe de l'IA `i` ; kind = 'air' pour ne compter que l'air (nil = toutes).
+local function EnemiesNear(i, x, z, r, recent, kind)
+    local now = GetGameTick()
+    local n = 0
+    for _, f in pairs(Known[i] or {}) do
+        if f.kind and f.kind ~= 'struct' and f.pos and now - f.seen <= recent and (not kind or f.kind == kind) then
+            local dx, dz = f.pos[1] - x, f.pos[3] - z
+            if dx * dx + dz * dz <= r * r then n = n + 1 end
+        end
+    end
+    return n
+end
+
+local ORDER_ENEMY_RADIUS = 100  -- defendre/tenir exige au moins un ennemi mobile vu a moins de 100 de la cible
+local AIR_THREAT_RADIUS = 150   -- orientation air : ennemis aeriens vus pres d'une base de l'equipe...
+local AIR_THREAT_MIN = 6        -- ...au nombre de 6 au moins
+
 -- Frapper / tenir / defendre une zone (ou la base d'un allie) : DLAIAttack.PingOrder,
 -- la fonction qui execute les signaux Attaque / Deplacement / Alerte des joueurs.
 Actions.order = function(a)
@@ -1282,6 +1306,11 @@ Actions.order = function(a)
         if c then x, z = c[1], c[2] else x, z = ZoneCenter(a.zone) end
     end
     if not x then return Lever(a, false, 'cible inconnue') end
+    -- game_28232936 : 2 ordres defendre sur une zone sans aucun ennemi (ACU « critique » sans menace)
+    -- ont immobilise le groupe 40 s pour rien. Defendre/tenir suppose un ennemi vu a proximite.
+    if kind ~= 'strike' and EnemiesNear(i, x, z, ORDER_ENEMY_RADIUS, RECENT) == 0 then
+        return Lever(a, false, 'aucun ennemi vu près de la cible : ton pilote DLAI défend seul')
+    end
     local Attack = TryImport(DLAI .. 'DLAIAttack.lua')
     if not Attack or not Attack.PingOrder then return Lever(a, false, 'DarkLegacyAI absent') end
     local pos = { x, GetSurfaceHeight(x, z), z }
@@ -1422,6 +1451,20 @@ Actions.focus = function(a)
     end
     local flag = FOCUS_FLAGS[a.focus or '']
     if not flag then return Lever(a, false, 'orientation inconnue') end
+    if a.focus == 'air' then
+        -- game_28232936 : « focus air » ~15 min face a 16-64 avions vus, 8 avions construits (masse a 0 %),
+        -- alors que l'air ennemi tuait peu. Exige une menace aerienne reelle pres d'une base de l'equipe.
+        local threat = 0
+        for j, other in ipairs(ArmyBrains) do
+            if (j == i or IsAlly(i, j)) and not ArmyIsCivilian(j) and not other:IsDefeated() then
+                local bx, bz = StartPos(other)
+                if bx then threat = math.max(threat, EnemiesNear(i, bx, bz, AIR_THREAT_RADIUS, RECENT, 'air')) end
+            end
+        end
+        if threat < AIR_THREAT_MIN then
+            return Lever(a, false, 'pas de menace aérienne près de nos bases (' .. threat .. ' avion(s) vus)')
+        end
+    end
     local minutes = math.max(1, math.min(MAX_MINUTES, tonumber(a.minutes) or 5))
     if not Focus[i] then
         local orig = {}
@@ -1454,6 +1497,48 @@ Actions.posture = function(a)
     return Lever(a, true, minutes .. ' min')
 end
 
+-- ACU : autorise (ou non) l'ACU de l'IA a avancer sur le front pendant quelques minutes.
+-- Le drapeau est lu par le Coop Patch (M28ACU.lua : fuite sur menace elargie, seuil d'upgrades baisse).
+-- game_28232936 : l'ACU de Damian n'est jamais alle a plus de 107 de sa base (immobile 9 min, PV 100 %).
+Actions.acu = function(a)
+    local brain = FindAIBrain(a.army)
+    if not brain or not brain.M28AI then return Lever(a, false, 'pas une IA M28') end
+    local i = ArmyIndexOf(brain)
+    if a.mode == 'normal' then
+        brain.WAFL_ACUPushUntil = nil
+        AcuPush[i] = nil
+        return Lever(a, true, 'normal')
+    end
+    if a.mode ~= 'push' then return Lever(a, false, 'mode inconnu') end
+    local minutes = math.max(1, math.min(MAX_MINUTES, tonumber(a.minutes) or 5))
+    local untilS = GetGameTimeSeconds() + minutes * 60
+    brain.WAFL_ACUPushUntil = untilS
+    AcuPush[i] = { untilTick = GetGameTick() + minutes * 600 }
+    return Lever(a, true, minutes .. ' min')
+end
+
+-- Eco : priorite a l'economie pendant quelques minutes. Regroupe des reglages deja verifies :
+-- phase DLAI TECH + orientation de production « tech » (M28PersHighTech), et le Coop Patch
+-- (drapeau WAFL_EcoUntil) refuse alors les poings sur signal d'allie (petits groupes sacrifies).
+Actions.eco = function(a)
+    local brain = FindAIBrain(a.army)
+    if not brain or not brain.M28AI then return Lever(a, false, 'pas une IA M28') end
+    local i = ArmyIndexOf(brain)
+    if a.mode == 'normal' then
+        brain.WAFL_EcoUntil = nil
+        Eco[i] = nil
+        RestoreFocus(i)
+        return Lever(a, true, 'normal')
+    end
+    local minutes = math.max(1, math.min(MAX_MINUTES, tonumber(a.minutes) or 5))
+    local err = Actions.posture({ army = a.army, type = 'posture', phase = 'TECH', minutes = minutes, quiet = true })
+    -- Actions.posture a deja emis son propre evenement ; on emet celui d'eco ensuite
+    local f = Actions.focus({ army = a.army, type = 'focus', focus = 'tech', minutes = minutes })
+    brain.WAFL_EcoUntil = GetGameTimeSeconds() + minutes * 60
+    Eco[i] = { untilTick = GetGameTick() + minutes * 600 }
+    return Lever(a, true, minutes .. ' min')
+end
+
 --- Etat des leviers d'une IA, pour que le modele sache ce qui est possible et en cours.
 function LeverState(i)
     local now = GetGameTick()
@@ -1467,6 +1552,16 @@ function LeverState(i)
     if f and f.untilTick > now then st.focus = f.name; st.focus_s = math.ceil((f.untilTick - now) / 10) end
     local p = Posture[i]
     if p and p.untilTick > now then st.phase = p.phase; st.phase_s = math.ceil((p.untilTick - now) / 10) end
+    local ap = AcuPush[i]
+    if ap and ap.untilTick > now then st.acu_push_s = math.ceil((ap.untilTick - now) / 10) end
+    local ec = Eco[i]
+    if ec and ec.untilTick > now then st.eco_s = math.ceil((ec.untilTick - now) / 10) end
+    -- phase adaptative de DLAI elle-meme (choisie par son diagnostic, ou imposee) et depuis quand
+    local B = TryImport(DLAI .. 'DLAIBrain.lua')
+    if B and B.WAFL_GetPhase and ArmyBrains[i] then
+        local okp, ph, since = pcall(B.WAFL_GetPhase, ArmyBrains[i])
+        if okp and ph then st.dlai_phase = ph; st.dlai_phase_age_s = since and math.floor(since) or nil end
+    end
     -- plafond d'un don maintenant (la moitie du stock)
     local brain = ArmyBrains[i]
     if brain then
