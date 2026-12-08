@@ -48,6 +48,7 @@ g._consent = os.environ.get('FAKE_CONSENT', '1') != '0'
 g._read = lambda p: open(vfs(p), encoding='utf-8').read()
 lua.execute('''
 table.getn = function(t) return #t end
+math.mod = math.fmod  -- Lua 5.0 : math.mod (pas d operateur %)
 function doscript(path, env)
   local f, e = load(_read(path), path, "t", env)
   if not f then error(e) end
