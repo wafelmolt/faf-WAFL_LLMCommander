@@ -1,3 +1,4 @@
 /bridge/target/
 *.zip
 /bin/
+/.cache/
