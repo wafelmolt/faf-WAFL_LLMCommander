@@ -973,13 +973,30 @@ local function ArmySummary(i, brain)
     return s
 end
 
---- L'IA i est-elle alliee d'un humain (c'est elle que les joueurs interrogent) ?
-local function TalksToHumans(i, brain)
-    if brain.BrainType == 'Human' or ArmyIsCivilian(i) or brain:IsDefeated() then return false end
+--- Pilotage des IA ennemies (--ennemis du pont) : fixe par une action du pont, donc identique
+--- chez tous les joueurs et dans le replay.
+local Enemies = false
+
+--- Mode debug (option de lobby, lue ici : identique chez tous) : les equipes 100 % IA parlent
+--- dans le chat « tous ».
+local function DebugChat()
+    local o = ScenarioInfo and ScenarioInfo.Options and ScenarioInfo.Options.WAFL_LLM_Debug
+    return o == 'on' or o == 2
+end
+
+--- L'equipe de l'IA i compte-t-elle un humain ?
+local function TeamHasHuman(i)
     for j, other in ipairs(ArmyBrains) do
         if j ~= i and other.BrainType == 'Human' and IsAlly(i, j) then return true end
     end
     return false
+end
+
+--- L'IA i est-elle pilotee par le pont : alliee d'un humain (c'est elle que les joueurs
+--- interrogent), ou n'importe quelle IA si les ennemies sont pilotees aussi.
+local function TalksToHumans(i, brain)
+    if brain.BrainType == 'Human' or ArmyIsCivilian(i) or brain:IsDefeated() then return false end
+    return Enemies or TeamHasHuman(i)
 end
 
 --- Production recente d'une IA : unites mobiles terminees depuis 2 min, par type.
@@ -1049,7 +1066,7 @@ function EmitState()
             end
         end
     end
-    Json.Emit('state', { tick = GetGameTick(), armies = armies, intel = intel })
+    Json.Emit('state', { tick = GetGameTick(), armies = armies, intel = intel, debug = DebugChat() })
 end
 
 local LeverTick  -- defini plus bas, avec les leviers
@@ -1171,7 +1188,19 @@ Actions.say = function(a)
     if string.len(text) > MAX_TEXT then text = string.sub(text, 1, MAX_TEXT) end
     local group = 'allies'
     if a.group == 'all' then group = 'all' end
+    -- equipe 100 % IA : personne a qui parler, sauf en mode debug (chat « tous »)
+    local i = brain:GetArmyIndex()
+    if not TeamHasHuman(i) then
+        if not DebugChat() then return nil end
+        group = 'all'
+    end
     import('/lua/SimSyncUtils.lua').SyncAIChat({ group = group, text = text, sender = brain.Nickname })
+    return nil
+end
+
+-- Le pont pilote aussi les IA ennemies (option --ennemis).
+Actions.enemies = function(a)
+    Enemies = (a.on == true or a.on == 1)
     return nil
 end
 

@@ -160,7 +160,7 @@ Cohérence (mod v11) : une phrase qui annonce un don n'est dite que si un don pa
 (sinon le pont la retire), et sans montant : le jeu affiche le montant réel et ce qui l'a limité
 (« 175 de masse envoyés à X sur 300 demandés : je garde la moitié de mon stock »). Nos marqueurs
 écrivent une ligne `lever` (`"quiet":true`) dans le log, pour les distinguer de ceux de M28.
-Options : `--no-alerts`, `--alert-min N`, `--alert-cooldown S`, `--review MIN` (0 = jamais).
+Options : `--no-alerts`, `--alert-min N`, `--alert-cooldown S`, `--review MIN` (0 = jamais), `--ennemis` (pilote aussi les IA sans allié humain, équipes muettes sauf option de lobby « mode debug »), `--parallele N` (appels automatiques simultanés, défaut 2).
 Le modèle voit ses délais et leviers en cours (« Tes leviers : … »). Un refus du jeu est dit dans le chat.
 
 Attention : le minimum naval de [WAFL] DarkLegacyAI Coop Patch change aussi `M28PersNavy`.
