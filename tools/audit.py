@@ -78,6 +78,8 @@ class Game:
         self.chat = []
         self.levers = []
         self.signals = []
+        self.acu_states = []    # relevés d'ACU (k='acu')
+        self.acu_deaths = []    # morts d'ACU (k='acu_death')
         self.sent = self.acks = self.errors = self.bad = 0
         self.ack_lat = []
         self.samples = []       # (session_s, game_s, heap_mb)
@@ -114,6 +116,10 @@ class Game:
                     self.levers.append(v)
                 elif k == 'signal':
                     self.signals.append(v)
+                elif k == 'acu':
+                    self.acu_states.append(v)
+                elif k == 'acu_death':
+                    self.acu_deaths.append(v)
                 elif k == 'sent':
                     self.sent += 1
                     sent_at[v.get('seq')] = tick
@@ -523,6 +529,27 @@ class Audit:
                          'kmass': x.get('kmass'), 'died': died})
         return rows
 
+    def acus(self):
+        """Valeur des ACU (issue #67, mesure seule) : dernier relevé de chaque ACU (améliorations, coût,
+        valeur tactique, S = racine(PV x DPS)) et chaque mort avec le bilan de l'explosion."""
+        g = self.g
+        last = {}
+        for v in g.acu_states:
+            last[v.get('e')] = v
+        unknown = sorted({n for v in last.values() for n in (v.get('unknown') or [])})
+        if unknown:
+            self.find('info', 'acu_amelioration_inconnue', 0,
+                      'améliorations d\'ACU sans classe dans ACU_CLASSES (coefficient par défaut) : ' + ', '.join(unknown))
+        for d in g.acu_deaths:
+            who = d.get('nick') or g.nick.get(d.get('army'), '?')
+            blast, loss = d.get('blast', 0), d.get('value_loss', 0)
+            if d.get('net', 0) < 0:
+                self.find('moyenne', 'acu_perte_deficitaire', d.get('tick', 0),
+                          f"ACU de {who} mort ({d.get('bp')}, {len(d.get('enh') or [])} amélioration(s), PV {d.get('hp_frac')} % au dernier relevé) : "
+                          f"explosion estimée {blast} de masse contre une valeur de perte de {loss}, bilan {d.get('net')}"
+                          f"{' (victoire par ACU)' if d.get('critical') else ''}")
+        return list(last.values()), list(g.acu_deaths)
+
     def run(self):
         self.requests, self.signals = self.dialogue()
         self.coherence()
@@ -532,6 +559,7 @@ class Audit:
         self.intel = self.intel_quality()
         self.perf = self.performance()
         self.economy()
+        self.acu_list, self.acu_dead = self.acus()
         g = self.g
         if g.errors:
             self.find('haute', 'erreur_lua', 0, f'{g.errors} erreur(s) Lua du mod')
@@ -647,6 +675,30 @@ def to_xml(a):
         for c, v in cats.items():
             if v is not None:
                 ET.SubElement(e, q('vu'), {'categorie': c, 'part': f'{v:.2f}'})
+    if a.acu_list or a.acu_dead:
+        ac = ET.SubElement(root, q('acus'))
+        for v in a.acu_list:
+            e = ET.SubElement(ac, q('acu'), {
+                'e': str(v.get('e')), 'ia': str(v.get('army')), 'nom': str(v.get('nick') or g.nick.get(v.get('army'), '?')),
+                'blueprint': str(v.get('bp')), 'legacy': str(bool(v.get('legacy'))).lower(),
+                'coutAmeliorations': str(v.get('cost', 0)), 'valeurTactique': str(v.get('tact', 0)),
+                'pv': str(v.get('hp', 0)), 'pvMax': str(v.get('maxhp', 0)), 'dps': str(v.get('dps', 0)),
+                's': str(v.get('s', 0)), 'valeurPerte': str(v.get('value_loss', 0)),
+                'victoire': str(v.get('victory') or ''), 't': str(v.get('tick', 0))})
+            for en in v.get('enh') or []:
+                ET.SubElement(e, q('amelioration'), {'nom': str(en.get('n')), 'masse': str(en.get('m', 0)),
+                                                     'classe': str(en.get('c'))})
+        for d in a.acu_dead:
+            ET.SubElement(ac, q('mort'), {
+                't': str(d.get('tick', 0)), 'ia': str(d.get('army')), 'nom': str(d.get('nick') or '?'),
+                'blueprint': str(d.get('bp')), 'legacy': str(bool(d.get('legacy'))).lower(),
+                'ameliorations': str(len(d.get('enh') or [])), 'coutAmeliorations': str(d.get('cost', 0)),
+                's': str(d.get('s', 0)), 'pvPourcent': fmt(d.get('hp_frac')), 'zone': str(d.get('zone') or ''),
+                'valeurPerte': str(d.get('value_loss', 0)), 'critique': str(bool(d.get('critical'))).lower(),
+                'detruiteFenetre': str(d.get('own_delta', 0)), 'rythmeNormal': str(d.get('base', 0)),
+                'explosion': str(d.get('blast', 0)), 'bilan': str(d.get('net', 0)),
+                'ennemisProches': str(d.get('foes_n', 0)), 'masseEnnemisProches': str(d.get('foes_mass', 0)),
+                'poussee': str(bool(d.get('push'))).lower(), 'detection': str(d.get('how') or '')})
     cs = ET.SubElement(root, q('constats'))
     order = {'haute': 0, 'moyenne': 1, 'info': 2}
     for level, code, tick, text in sorted(a.findings, key=lambda f: (order[f[0]], f[2])):
@@ -684,6 +736,15 @@ def to_text(a):
         if all(v is None for v in cats.values()):
             continue
         w(f"Renseignement {g.nick.get(ai)} : " + ', '.join(f'{CAT_FR[c]} {v:.0%}' for c, v in cats.items() if v is not None))
+    for v in a.acu_list:
+        w(f"ACU {v.get('nick')} ({v.get('bp')}{', Legacy' if v.get('legacy') else ''}) : "
+          f"{len(v.get('enh') or [])} amélioration(s) coût {v.get('cost')} valeur tactique {v.get('tact')}, "
+          f"S {v.get('s')} (PV {v.get('maxhp')}, DPS {v.get('dps')}), valeur de perte {v.get('value_loss')}"
+          + (' : ' + ', '.join(f"{e['n']}[{e['c']}]" for e in v['enh']) if v.get('enh') else ''))
+    for d in a.acu_dead:
+        w(f"  mort d'ACU {clock(d.get('tick', 0))} {d.get('nick')} : explosion {d.get('blast')} (détruit {d.get('own_delta')}, "
+          f"rythme normal {d.get('base')}) contre valeur {d.get('value_loss')}, bilan {d.get('net')}, "
+          f"PV {d.get('hp_frac')} %, ennemis à 40 : {d.get('foes_n')}")
     rows = a.comparison()
     if rows and {r['piloted'] for r in rows} == {True, False}:
         w('Comparaison A/B (IA pilotée par LLM Commander oui/non) :')

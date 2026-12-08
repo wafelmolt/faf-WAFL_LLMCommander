@@ -1309,6 +1309,211 @@ function EmitState()
     Json.Emit('state', { tick = GetGameTick(), armies = armies, intel = intel, debug = DebugChat(), piloted = PilotedMode() })
 end
 
+-- ===== Mesure de la valeur des ACU (issue #67, etape 1 : journalisation SEULE, aucune decision changee) =====
+-- Emet dans le log (« WAFLLLM {json} ») :
+--   k='acu'       : etat d'un ACU (ameliorations, cout, valeur tactique, PV, DPS des armes, S = racine(PV x DPS)),
+--                   a la creation, a chaque changement d'amelioration, puis toutes les ACU_REPORT_S secondes ;
+--   k='acu_death' : mort d'un ACU, 12 s apres (le temps de l'explosion) : masse detruite par l'armee de l'ACU
+--                   pendant la fenetre (« own_delta »), son rythme normal (« base ») et l'estimation de l'explosion
+--                   (« blast » = own_delta - base), valeur de perte, bilan net, contexte (PV, ennemis a 40, poussee).
+-- Le cout en masse ne suffit pas (Legacy ACU est tres desequilibre, certaines ameliorations n'ont pas de lien
+-- lineaire cout/puissance) : chaque amelioration recoit une CLASSE et un coefficient de valeur tactique
+-- (table ACU_CLASSES, a calibrer sur les mesures). Les ameliorations de classe inconnue sont listees (`unknown`).
+local ACU_REPORT_S = 60
+local ACU_DEATH_WINDOW = 12
+local ACU_BASE_MASS = 4000       -- masse de base d'un ACU (hors ameliorations) : valeur initiale, a calibrer
+local ACU_VICTORY_MULT = 3       -- majoration de la valeur de perte si la victoire depend de l'ACU (Victory = demoralization)
+-- { motif Lua sur le nom d'amelioration (insensible a la casse), classe, coefficient de valeur tactique par masse }
+local ACU_CLASSES = {
+    { 'cannon', 'dps', 1.2 }, { 'rateoffire', 'dps', 1.2 }, { 'cooling', 'dps', 1.2 },
+    { 'laser', 'dps', 1.2 }, { 'blast', 'dps', 1.2 }, { 'overcharge', 'dps', 1.0 }, { 'missile', 'dps', 1.0 },
+    { 'nuke', 'strategique', 1.0 }, { 'shield', 'survie', 1.0 }, { 'stabli', 'survie', 1.0 }, { 'repair', 'survie', 1.0 },
+    { 'regen', 'survie', 1.0 }, { 'barrier', 'survie', 1.0 }, { 'tele', 'mobilite', 0.6 }, { 'speed', 'mobilite', 0.6 },
+    { 'resourceall', 'eco', 0.4 }, { 'engineering', 'build', 0.3 }, { 'pod', 'build', 0.3 },
+    { 'stealth', 'intel', 0.2 }, { 'cloak', 'intel', 0.2 }, { 'sensor', 'intel', 0.2 }, { 'radar', 'intel', 0.2 },
+    { 'jammer', 'intel', 0.2 }, { 'intel', 'intel', 0.2 },
+}
+local ACU_UNKNOWN_COEF = 0.5
+local AcuWatch = {}   -- entityId -> { dernier releve du ACU vivant }
+local KHist = {}      -- army -> { { s = secondes, k = kmass } ... } (derniers releves)
+
+local function AcuClass(name)
+    local low = string.lower(name)
+    for _, c in ipairs(ACU_CLASSES) do
+        if string.find(low, c[1], 1, true) then return c[2], c[3] end
+    end
+    return 'inconnue', ACU_UNKNOWN_COEF
+end
+
+local function KMassOf(brain)
+    local v = 0
+    pcall(function() v = brain:GetArmyStat('Enemies_MassValue_Destroyed', 0).Value or 0 end)
+    return v
+end
+
+--- Releve d'un ACU vivant : ameliorations, cout, valeur tactique, PV, DPS soutenu des armes (hors anti-air, mort,
+--- tir manuel, nucleaire) d'apres les blueprints d'armes (les bonus d'ameliorations appliques par buff n'y sont pas).
+local function AcuSnapshot(u, army)
+    local bp = u:GetBlueprint()
+    local id = bp and bp.BlueprintId or 'ACU'
+    local enh, cost, tact, unknown = {}, 0, 0, nil
+    local classes = {}
+    if bp and bp.Enhancements then
+        for name, e in pairs(bp.Enhancements) do
+            if type(e) == 'table' and e.BuildCostMass and not string.find(name, 'Remove$') then
+                local has = false
+                pcall(function() has = u:HasEnhancement(name) end)
+                if has then
+                    local class, coef = AcuClass(name)
+                    table.insert(enh, { n = name, m = Round(e.BuildCostMass), c = class })
+                    cost = cost + e.BuildCostMass
+                    tact = tact + e.BuildCostMass * coef
+                    classes[class] = (classes[class] or 0) + Round(e.BuildCostMass * coef)
+                    if class == 'inconnue' then unknown = unknown or {}; table.insert(unknown, name) end
+                end
+            end
+        end
+    end
+    table.sort(enh, function(a, b) return a.n < b.n end)
+    local hp, maxhp = u:GetHealth() or 0, u:GetMaxHealth() or 0
+    local dps = 0
+    pcall(function()
+        for w = 1, u:GetWeaponCount() do
+            local wb = u:GetWeapon(w):GetBlueprint()
+            if wb and (wb.Damage or 0) > 0 and not wb.ManualFire and not wb.NukeWeapon
+                and wb.WeaponCategory ~= 'Death' and wb.WeaponCategory ~= 'Anti Air' and wb.Label ~= 'OverCharge'
+                and wb.Label ~= 'DeathWeapon' and wb.Label ~= 'DeathImpact' then
+                dps = dps + wb.Damage * (wb.MuzzleSalvoSize or 1) * (wb.RateOfFire or 1)
+            end
+        end
+    end)
+    local pos = u:GetPosition()
+    local victory = ScenarioInfo and ScenarioInfo.Options and ScenarioInfo.Options.Victory
+    local value = ACU_BASE_MASS + cost
+    local critical = victory == 'demoralization'
+    return {
+        e = u:GetEntityId(), army = army, bp = id, legacy = string.sub(string.lower(id), 1, 1) == 'g',
+        enh = enh, enh_n = table.getn(enh), cost = Round(cost), tact = Round(tact), classes = classes, unknown = unknown,
+        hp = Round(hp), maxhp = Round(maxhp), dps = Round(dps), s = Round(math.sqrt(math.max(0, maxhp * dps))),
+        value = Round(value), victory = victory, critical = critical,
+        value_loss = Round(value * (critical and ACU_VICTORY_MULT or 1)),
+        x = Round(pos[1]), z = Round(pos[3]), zone = ZoneOf(pos[1], pos[3]),
+    }
+end
+
+local function AcuNote(brain)
+    return brain and brain.Nickname or '?'
+end
+
+--- Mort d'un ACU : contexte immediat, puis bilan de l'explosion apres ACU_DEATH_WINDOW secondes.
+local function AcuDied(e, how)
+    local rec = AcuWatch[e]
+    if not rec or rec.dead then return end
+    rec.dead = true
+    local army = rec.army
+    local brain = ArmyBrains[army]
+    local t0 = GetGameTimeSeconds()
+    local ctx = { foes_n = 0, foes_mass = 0 }
+    pcall(function()
+        local foes = brain:GetUnitsAroundPoint(categories.MOBILE + categories.STRUCTURE * categories.DEFENSE,
+            { rec.x, 0, rec.z }, 40, 'Enemy') or {}
+        for _, f in ipairs(foes) do
+            ctx.foes_n = ctx.foes_n + 1
+            local fb = f:GetBlueprint()
+            ctx.foes_mass = ctx.foes_mass + ((fb and fb.Economy and fb.Economy.BuildCostMass) or 0)
+        end
+    end)
+    ctx.foes_mass = Round(ctx.foes_mass)
+    local hist = KHist[army] or {}
+    local own0 = KMassOf(brain)
+    local foe0 = 0
+    for j, b in ipairs(ArmyBrains) do
+        if j ~= army and not ArmyIsCivilian(j) and not IsAlly(army, j) then foe0 = foe0 + KMassOf(b) end
+    end
+    ForkThread(function()
+        WaitSeconds(ACU_DEATH_WINDOW)
+        local own1 = KMassOf(brain)
+        local foe1 = 0
+        for j, b in ipairs(ArmyBrains) do
+            if j ~= army and not ArmyIsCivilian(j) and not IsAlly(army, j) then foe1 = foe1 + KMassOf(b) end
+        end
+        -- rythme normal de destruction de l'armee de l'ACU avant la mort (derniers 60 s de releves)
+        local base = 0
+        local first = hist[1]
+        if first and t0 - first.s > 5 then base = (own0 - first.k) / (t0 - first.s) * ACU_DEATH_WINDOW end
+        local own_delta = own1 - own0
+        local blast = math.max(0, own_delta - base)
+        Json.Emit('acu_death', {
+            army = army, nick = rec.nick, e = e, bp = rec.bp, legacy = rec.legacy, how = how,
+            enh = rec.enh, cost = rec.cost, tact = rec.tact, s = rec.s, hp_last = rec.hp, maxhp = rec.maxhp,
+            hp_frac = rec.maxhp > 0 and math.floor(rec.hp / rec.maxhp * 100) or nil,
+            x = rec.x, z = rec.z, zone = rec.zone, t = Round(t0), age_s = Round(t0 - (rec.born or t0)),
+            value = rec.value, value_loss = rec.value_loss, victory = rec.victory, critical = rec.critical,
+            window_s = ACU_DEATH_WINDOW, own_delta = Round(own_delta), base = Round(base), blast = Round(blast),
+            foe_delta = Round(foe1 - foe0), net = Round(blast - rec.value_loss),
+            foes_n = ctx.foes_n, foes_mass = ctx.foes_mass, push = rec.push, tick = GetGameTick(),
+        })
+        AcuWatch[e] = nil
+    end)
+end
+
+--- Releves periodiques (appele depuis StateThread, STATE_PERIOD) : nouveaux ACU, changements, morts.
+local function AcuTick()
+    local now = GetGameTimeSeconds()
+    local alive = {}
+    for i, brain in ipairs(ArmyBrains) do
+        if not ArmyIsCivilian(i) then
+            local h = KHist[i] or {}
+            KHist[i] = h
+            table.insert(h, { s = now, k = KMassOf(brain) })
+            while table.getn(h) > 13 do table.remove(h, 1) end
+            for _, u in ipairs(brain:GetListOfUnits(categories.COMMAND, false) or {}) do
+                if not u.Dead and not u:IsDead() and u:GetFractionComplete() >= 1 then
+                    local e = u:GetEntityId()
+                    alive[e] = true
+                    local snap = AcuSnapshot(u, i)
+                    local old = AcuWatch[e]
+                    snap.nick = AcuNote(brain)
+                    snap.born = old and old.born or now
+                    snap.reported = old and old.reported
+                    snap.sig = tostring(snap.enh_n) .. ':' .. tostring(snap.cost)
+                    local push = brain.WAFL_ACUPushUntil
+                    snap.push = push and push > now or false
+                    AcuWatch[e] = snap
+                    if not old then
+                        -- mort immediate si le moteur le permet (sinon relevee par le releve suivant)
+                        pcall(function()
+                            u:AddUnitCallback(function(unit)
+                                local r = AcuWatch[e]
+                                if r and unit then
+                                    pcall(function()
+                                        local p = unit:GetPosition()
+                                        r.x, r.z, r.zone = Round(p[1]), Round(p[3]), ZoneOf(p[1], p[3])
+                                        r.hp = Round(unit:GetHealth() or r.hp)
+                                    end)
+                                end
+                                AcuDied(e, 'callback')
+                            end, 'OnKilled')
+                        end)
+                    end
+                    if not old or old.sig ~= snap.sig or now - (old.reported or 0) >= ACU_REPORT_S then
+                        snap.reported = now
+                        local out = {}
+                        for k, v in pairs(snap) do out[k] = v end
+                        out.reported = nil; out.born = nil; out.sig = nil; out.dead = nil
+                        out.t = Round(now); out.tick = GetGameTick(); out.why = not old and 'nouveau' or (old.sig ~= snap.sig and 'amelioration' or 'periodique')
+                        Json.Emit('acu', out)
+                    end
+                end
+            end
+        end
+    end
+    -- ACU disparus sans callback
+    for e, rec in pairs(AcuWatch) do
+        if not alive[e] and not rec.dead then AcuDied(e, 'releve') end
+    end
+end
+
 local LeverTick  -- defini plus bas, avec les leviers
 
 local function StateThread()
@@ -1319,6 +1524,8 @@ local function StateThread()
         if not ok then Json.Emit('err', { where = 'state', msg = tostring(err) }) end
         local ok2, err2 = pcall(LeverTick)
         if not ok2 then Json.Emit('err', { where = 'levers', msg = tostring(err2) }) end
+        local ok3, err3 = pcall(AcuTick)
+        if not ok3 then Json.Emit('err', { where = 'acu', msg = tostring(err3) }) end
         WaitSeconds(STATE_PERIOD)
     end
 end

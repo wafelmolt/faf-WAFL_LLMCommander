@@ -1,6 +1,6 @@
 <?xml version="1.1" encoding="UTF-8"?>
 <!--
-  Schéma du rapport d'audit de [WAFL] LLM Commander (tools/audit.py), version 1.1 (1.0 + pertes par ordre, creux d'ordres, frappes sur zone faible).
+  Schéma du rapport d'audit de [WAFL] LLM Commander (tools/audit.py), version 1.1 (1.0 + pertes par ordre, creux d'ordres, frappes sur zone faible, valeur des ACU).
   Espace de noms : urn:wafl:llmcommander:audit:1 (le chiffre majeur change seulement si un
   ancien lecteur ne peut plus lire le rapport ; un ajout facultatif passe en 1.x).
   Temps « t », « debut », « fin » : ticks de simulation (10 par seconde de jeu).
@@ -300,6 +300,65 @@
                     </xs:element>
                   </xs:sequence>
                   <xs:attribute name="i" type="xs:positiveInteger" use="required"/>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+
+        <!-- 1.1 : valeur des ACU (issue #67, mesure seule) : dernier relevé de chaque ACU et chaque mort -->
+        <xs:element name="acus" minOccurs="0">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="acu" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="amelioration" minOccurs="0" maxOccurs="unbounded">
+                      <xs:complexType>
+                        <xs:attribute name="nom" type="xs:string" use="required"/>
+                        <xs:attribute name="masse" type="xs:nonNegativeInteger" use="required"/>
+                        <xs:attribute name="classe" type="xs:string" use="required"/>
+                      </xs:complexType>
+                    </xs:element>
+                  </xs:sequence>
+                  <xs:attribute name="e" type="xs:integer" use="required"/>
+                  <xs:attribute name="ia" type="xs:integer" use="required"/>
+                  <xs:attribute name="nom" type="xs:string" use="required"/>
+                  <xs:attribute name="blueprint" type="xs:string" use="required"/>
+                  <xs:attribute name="legacy" type="xs:boolean" use="required"/>
+                  <xs:attribute name="coutAmeliorations" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="valeurTactique" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="pv" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="pvMax" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="dps" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="s" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="valeurPerte" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="victoire" type="xs:string" use="required"/>
+                  <xs:attribute name="t" type="xs:nonNegativeInteger" use="required"/>
+                </xs:complexType>
+              </xs:element>
+              <xs:element name="mort" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:attribute name="t" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="ia" type="xs:integer" use="required"/>
+                  <xs:attribute name="nom" type="xs:string" use="required"/>
+                  <xs:attribute name="blueprint" type="xs:string" use="required"/>
+                  <xs:attribute name="legacy" type="xs:boolean" use="required"/>
+                  <xs:attribute name="ameliorations" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="coutAmeliorations" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="s" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="pvPourcent" type="EntierOuVide" use="required"/>
+                  <xs:attribute name="zone" type="xs:string" use="required"/>
+                  <xs:attribute name="valeurPerte" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="critique" type="xs:boolean" use="required"/>
+                  <xs:attribute name="detruiteFenetre" type="xs:integer" use="required"/>
+                  <xs:attribute name="rythmeNormal" type="xs:integer" use="required"/>
+                  <xs:attribute name="explosion" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="bilan" type="xs:integer" use="required"/>
+                  <xs:attribute name="ennemisProches" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="masseEnnemisProches" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="poussee" type="xs:boolean" use="required"/>
+                  <xs:attribute name="detection" type="xs:string" use="required"/>
                 </xs:complexType>
               </xs:element>
             </xs:sequence>
