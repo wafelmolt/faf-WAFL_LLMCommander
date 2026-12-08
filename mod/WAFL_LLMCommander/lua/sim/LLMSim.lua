@@ -1527,6 +1527,46 @@ local function FreeForce(i)
     return n
 end
 
+-- Poussee geographique d'une frappe : barycentre des unites terrestres de combat terminees de l'IA
+-- (hors ACU et ingenieurs), et progression vers la cible depuis l'ordre. Le pont s'en sert pour juger
+-- si une frappe avance avant d'y envoyer un renfort. Mis en cache 5 s par IA.
+local ForceCentroidCache = {}
+local function ForceCentroid(i)
+    local now = GetGameTick()
+    local c = ForceCentroidCache[i]
+    if c and now - c.tick < 50 then return c.x, c.z end
+    local brain = ArmyBrains[i]
+    local sx, sz, n = 0, 0, 0
+    if brain then
+        pcall(function()
+            local cat = categories.LAND * categories.MOBILE * (categories.DIRECTFIRE + categories.INDIRECTFIRE)
+            cat = cat + categories.EXPERIMENTAL * categories.LAND * categories.MOBILE
+            cat = cat - categories.COMMAND - categories.ENGINEER
+            for _, u in ipairs(brain:GetListOfUnits(cat, false) or {}) do
+                if u and not u.Dead and u:GetFractionComplete() >= 1 then
+                    local p = u:GetPosition()
+                    sx, sz, n = sx + p[1], sz + p[3], n + 1
+                end
+            end
+        end)
+    end
+    local x, z
+    if n > 0 then x, z = sx / n, sz / n end
+    ForceCentroidCache[i] = { tick = now, x = x, z = z }
+    return x, z
+end
+
+local StrikeProg = {}  -- army -> { x, z (cible), d0 (distance du barycentre au depart) }
+local function StrikePush(i)
+    local sp = StrikeProg[i]
+    if not sp then return nil end
+    local x, z = ForceCentroid(i)
+    if not x then return nil end
+    local d = math.sqrt((x - sp.x) * (x - sp.x) + (z - sp.z) * (z - sp.z))
+    if sp.d0 < 60 then return 100 end  -- deja sur place au depart
+    return math.max(-100, math.min(100, math.floor(100 * (sp.d0 - d) / sp.d0 + 0.5)))
+end
+
 local ORDER_ENEMY_RADIUS = 100  -- defendre/tenir exige au moins un ennemi mobile vu a moins de 100 de la cible
 local AIR_THREAT_RADIUS = 150   -- orientation air : ennemis aeriens vus pres d'une base de l'equipe...
 local AIR_LOST_MIN = 4          -- ...ou au moins 4 avions de l'equipe perdus en 5 min (letalite averee)
@@ -1622,6 +1662,12 @@ Actions.order = function(a)
     if not ok then return Lever(a, false, tostring(sent)) end
     if not sent then return Lever(a, false, 'aucune force disponible') end
     Orders[i].n = Orders[i].n - 1
+    if kind == 'strike' then
+        local cx, cz = ForceCentroid(i)
+        if cx then
+            StrikeProg[i] = { x = x, z = z, d0 = math.sqrt((cx - x) * (cx - x) + (cz - z) * (cz - z)) }
+        end
+    end
     -- defendre / tenir : le groupe d'attaque reste ORDER_HOLD s sur place une fois arrive
     -- (4e argument de PingOrder, fourni par le Coop Patch ; sans lui DLAI garde 150 s)
     if kind ~= 'strike' then HoldUntil[i] = GetGameTimeSeconds() + ORDER_HOLD end
@@ -2020,6 +2066,8 @@ function LeverState(i)
     if hold > 0 then st.hold_s = math.ceil(hold) end
     if n <= 0 then st.order_cd = wait end
     st.free_force = FreeForce(i)
+    local push = StrikePush(i)
+    if push then st.strike_push = push end
     local f = Focus[i]
     if f and f.untilTick > now then st.focus = f.name; st.focus_s = math.ceil((f.untilTick - now) / 10) end
     local rcd = RESEARCH_COOLDOWN - (GetGameTimeSeconds() - (LastResearch[i] or -1000))
