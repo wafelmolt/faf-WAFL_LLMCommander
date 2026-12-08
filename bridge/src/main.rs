@@ -31,6 +31,8 @@ const HISTORY: usize = 12;
 /// Phrases dites au plus par réponse du LLM : le chat doit rester lisible.
 const MAX_SENTENCES: usize = 2;
 /// après un refus « aucune force disponible », l'outil ordre est retiré pendant ce délai
+/// unités terrestres libres minimum pour un ordre (DLAI : 4 pour défendre, 6 sinon)
+const MIN_FREE_FORCE: i64 = 4;
 const NO_FORCE_PAUSE: Duration = Duration::from_secs(60);
 /// Délai minimal entre deux postures différentes d'une même IA.
 const POSTURE_HYSTERESIS: Duration = Duration::from_secs(600);
@@ -1497,6 +1499,13 @@ terre {}, air {}, mer {}, ing {}, bât {}, exp {}\n",
                 s.push_str(&format!("- {al}\n"));
             }
         }
+        let findings = self.findings(me, &allies, secs);
+        if !findings.is_empty() {
+            s.push_str("Constats calculés par le pont (à prendre en compte dans tes décisions) :\n");
+            for f in &findings {
+                s.push_str(&format!("- {f}\n"));
+            }
+        }
         if scope != Scope::Feat {
             s.push_str(&self.describe_intel(me, &allies));
             s.push_str(&self.describe_blobs(me, &allies));
@@ -1690,6 +1699,57 @@ la première IA qui parle choisit avec l'outil role.\n"
             .to_string()
     }
 
+    /// Constats chiffrés sur NOTRE économie et nos pertes d'ingénieurs, calculés ici (le modèle
+    /// ne les voit pas seul) : revenu de masse très inférieur à celui des IA ennemies, ingénieurs
+    /// perdus à répétition. Sans chiffre sur l'ennemi autre que le rapport de revenus.
+    fn findings(&self, me: i64, allies: &[i64], secs: i64) -> Vec<String> {
+        let mut out = Vec::new();
+        let Some(a) = self.army(|a| a["i"] == me && a["dead"] != true) else {
+            return out;
+        };
+        let (m_us, eng_us, lost5, lost, built) = (
+            ival(a, "m_in"),
+            ival(a, "eng"),
+            a.get("built").map(|b| ival(b, "eng_lost5")).unwrap_or(0),
+            a.get("built").map(|b| ival(b, "eng_lost")).unwrap_or(0),
+            a.get("built").map(|b| ival(b, "eng_total")).unwrap_or(0),
+        );
+        let foes: Vec<i64> = self
+            .armies
+            .iter()
+            .filter(|f| {
+                let i = f["i"].as_i64().unwrap_or(-1);
+                i != me && !allies.contains(&i) && f["dead"] != true && f["human"] != true
+            })
+            .map(|f| ival(f, "m_in"))
+            .collect();
+        let mut eco_low = false;
+        if secs >= 480 && !foes.is_empty() {
+            let avg = foes.iter().sum::<i64>() / foes.len() as i64;
+            if avg > 0 && m_us * 2 < avg {
+                eco_low = true;
+                out.push(format!(
+                    "ÉCONOMIE FAIBLE : ton revenu de masse ({m_us}/s) vaut {} % de la moyenne des IA ennemies ; \
+tu te fais distancer, la force militaire suivra. Conseil : levier eco (extracteurs, ingénieurs, tech), pas de frappe hasardeuse.",
+                    100 * m_us / avg
+                ));
+            }
+        }
+        if lost5 >= 5 || (lost >= 10 && lost * 10 >= built * 6) {
+            let mut t = format!(
+                "INGÉNIEURS PERDUS À RÉPÉTITION : {lost} perdus sur {built} construits ({lost5} dans les 5 dernières minutes), {eng_us} en vie. \
+Ils meurent probablement en construisant hors de ta base ou sous le feu : "
+            );
+            t.push_str(if eco_low {
+                "avec une économie déjà faible, c'est vital. Conseil : levier eco et ordre defendre sur ta base pour les protéger, extracteurs proches de la base d'abord."
+            } else {
+                "conseil : ordre defendre sur ta base et construire à l'abri sous défenses."
+            });
+            out.push(t);
+        }
+        out
+    }
+
     fn describe_levers(&self, me: i64) -> String {
         let Some(lv) = self
             .intel
@@ -1711,6 +1771,17 @@ la première IA qui parle choisit avec l'outil role.\n"
             parts.push(format!(
                 "ton groupe d'attaque est déjà en garde encore {h} s (dernier ordre défendre/tenir) : n'en redonne pas"
             ));
+        }
+        if let Some(n) = lv["free_force"].as_i64() {
+            if n < MIN_FREE_FORCE {
+                parts.push(format!(
+                    "aucune force libre pour un ordre ({n} unité(s) terrestre(s) libre(s), il en faut 4 pour défendre, 6 pour frapper ou tenir) : outil ordre retiré"
+                ));
+            } else if n < 6 {
+                parts.push(format!(
+                    "{n} unités terrestres libres : défendre possible, frapper et tenir exigent 6"
+                ));
+            }
         }
         if self
             .no_force
@@ -2295,6 +2366,13 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                     .iter()
                     .find(|t| t["army"] == army)
                     .is_some_and(|t| t["levers"]["order_cd"].is_i64())
+                    // aucune force libre (DLAI refuse sous 4 unités libres, game_28237596 : 5 frappes sur 7 refusées)
+                    || self
+                        .intel
+                        .iter()
+                        .find(|t| t["army"] == army)
+                        .and_then(|t| t["levers"]["free_force"].as_i64())
+                        .is_some_and(|n| n < MIN_FREE_FORCE)
                     || self
                         .no_force
                         .get(&army)

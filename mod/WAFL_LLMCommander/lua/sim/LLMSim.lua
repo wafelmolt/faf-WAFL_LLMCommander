@@ -1004,6 +1004,8 @@ end
 local BUILT_WINDOW = 120
 local OwnSeen = {}   -- army -> { entityId -> true }
 local Built = {}     -- army -> liste { t = secondes, kind = 'land'|'air'|'naval'|'exp'|'eng' }
+local EngStat = {}   -- army -> { built = total construits, lost = total perdus, times = { secondes des pertes } }
+local ENG_LOST_WINDOW = 300
 local function RecentProduction(i, brain)
     local now = GetGameTimeSeconds()
     local first = OwnSeen[i] == nil
@@ -1011,6 +1013,8 @@ local function RecentProduction(i, brain)
     OwnSeen[i] = seen
     local list = Built[i] or {}
     Built[i] = list
+    local eng = EngStat[i] or { built = 0, lost = 0, times = {} }
+    EngStat[i] = eng
     local units = brain:GetListOfUnits(categories.MOBILE, false) or {}
     local alive = {}
     for _, u in ipairs(units) do
@@ -1020,16 +1024,30 @@ local function RecentProduction(i, brain)
         if done then
             alive[id] = true
             if not seen[id] then
-                seen[id] = true
                 local kind = Kind(u)
+                seen[id] = kind or true
                 if kind and not first then table.insert(list, { t = now, kind = kind }) end
+                if kind == 'eng' then eng.built = eng.built + 1 end
             end
         end
     end
-    for id in pairs(seen) do
-        if not alive[id] then seen[id] = nil end
+    for id, kind in pairs(seen) do
+        if not alive[id] then
+            -- un ingenieur qui disparait (mort, pas transforme) compte comme perdu
+            if kind == 'eng' and not first then
+                eng.lost = eng.lost + 1
+                table.insert(eng.times, now)
+            end
+            seen[id] = nil
+        end
     end
-    local out = { land = 0, air = 0, naval = 0, exp = 0, eng = 0 }
+    local recent = {}
+    for _, t in ipairs(eng.times) do
+        if now - t <= ENG_LOST_WINDOW then table.insert(recent, t) end
+    end
+    eng.times = recent
+    local out = { land = 0, air = 0, naval = 0, exp = 0, eng = 0,
+        eng_total = eng.built, eng_lost = eng.lost, eng_lost5 = table.getn(recent) }
     local keep = {}
     for _, b in ipairs(list) do
         if now - b.t <= BUILT_WINDOW then
@@ -1402,9 +1420,66 @@ local function EnemiesNear(i, x, z, r, recent, kind)
     return n
 end
 
+-- Force libre pour un ordre (strike/hold/defend) : meme definition que DLAIAttack.LaunchFist
+-- (unites terrestres de combat terminees, hors ACU, sans ennemi vu a moins de 90) ; DLAI refuse
+-- sous 6 unites (4 pour defendre). Mis en cache 5 s par IA : le releve de l'etat est frequent.
+local FREE_FORCE_RADIUS = 90
+local FreeForceCache = {}
+local function FreeForce(i)
+    local now = GetGameTick()
+    local c = FreeForceCache[i]
+    if c and now - c.tick < 50 then return c.n end
+    local brain = ArmyBrains[i]
+    local n = 0
+    if brain then
+        pcall(function()
+            local M = import(DLAI .. 'M28UnitInfo.lua')
+            local cat = (M and M.refCategoryLandCombat) or (categories.LAND * categories.MOBILE * (categories.DIRECTFIRE + categories.INDIRECTFIRE))
+            cat = cat + categories.EXPERIMENTAL * categories.LAND * categories.MOBILE
+            cat = cat - categories.COMMAND - categories.ENGINEER
+            local seen = {}
+            for _, u in ipairs(brain:GetListOfUnits(cat, false) or {}) do
+                if u and not u.Dead and u:GetFractionComplete() >= 1 and not seen[u] then
+                    seen[u] = true
+                    local pos = u:GetPosition()
+                    if EnemiesNear(i, pos[1], pos[3], FREE_FORCE_RADIUS, RECENT) == 0 then n = n + 1 end
+                end
+            end
+        end)
+    end
+    FreeForceCache[i] = { tick = now, n = n }
+    return n
+end
+
 local ORDER_ENEMY_RADIUS = 100  -- defendre/tenir exige au moins un ennemi mobile vu a moins de 100 de la cible
 local AIR_THREAT_RADIUS = 150   -- orientation air : ennemis aeriens vus pres d'une base de l'equipe...
 local AIR_THREAT_MIN = 6        -- ...au nombre de 6 au moins
+
+-- Garde-fou offensif (game_28237596, t=6657 : RUSH avec 16 unites terre contre 53-117 reelles).
+-- Refuse RUSH et frapper si nos forces mobiles sont sous la moitie des ennemis estimes. Le renseignement
+-- est partiel (terre ~20 % vu) : les ennemis comptes sont un minimum, on les majore de INTEL_MARGIN.
+local RUSH_MIN_RATIO = 0.5  -- nos forces / ennemis estimes en dessous : offensive refusee
+local INTEL_MARGIN = 2.0    -- majoration des ennemis vus (renseignement incomplet)
+local function OffenseGuard(i, brain)
+    local now = GetGameTick()
+    local seen = 0
+    for _, f in pairs(Known[i] or {}) do
+        if (f.kind == 'land' or f.kind == 'air' or f.kind == 'naval' or f.kind == 'exp') and f.seen and now - f.seen <= RECENT then
+            seen = seen + 1
+        end
+    end
+    if seen == 0 then return true end
+    local cat = categories.MOBILE * (categories.LAND + categories.NAVAL + categories.AIR)
+        - categories.ENGINEER - categories.COMMAND - Cat('SUBCOMMANDER')
+    local ok, units = pcall(brain.GetListOfUnits, brain, cat, false)
+    local own = ok and units and table.getn(units) or 0
+    local est = seen * INTEL_MARGIN
+    if own < est * RUSH_MIN_RATIO then
+        return false, 'forces trop faibles : ' .. own .. ' unités contre ' .. seen .. ' ennemis vus (≈ ' .. math.floor(est)
+            .. ' estimés, renseignement partiel) : sous la moitié, pas d\'offensive'
+    end
+    return true
+end
 
 -- Frapper / tenir / defendre une zone (ou la base d'un allie) : DLAIAttack.PingOrder,
 -- la fonction qui execute les signaux Attaque / Deplacement / Alerte des joueurs.
@@ -1442,6 +1517,10 @@ Actions.order = function(a)
     -- ont immobilise le groupe 40 s pour rien. Defendre/tenir suppose un ennemi vu a proximite.
     if kind ~= 'strike' and EnemiesNear(i, x, z, ORDER_ENEMY_RADIUS, RECENT) == 0 then
         return Lever(a, false, 'aucun ennemi vu près de la cible : ton pilote DLAI défend seul')
+    end
+    if kind == 'strike' then
+        local okg, why = OffenseGuard(i, brain)
+        if not okg then return Lever(a, false, why) end
     end
     local Attack = TryImport(DLAI .. 'DLAIAttack.lua')
     if not Attack or not Attack.PingOrder then return Lever(a, false, 'DarkLegacyAI absent') end
@@ -1685,6 +1764,10 @@ Actions.posture = function(a)
     if not brain then return Lever(a, false, 'armee inconnue') end
     local B = TryImport(DLAI .. 'DLAIBrain.lua')
     if not B or not B.WAFL_SetPhase then return Lever(a, false, 'DarkLegacyAI absent') end
+    if a.phase == 'RUSH' then
+        local okg, whyg = OffenseGuard(ArmyIndexOf(brain), brain)
+        if not okg then return Lever(a, false, whyg) end
+    end
     local minutes = math.max(1, math.min(MAX_MINUTES, tonumber(a.minutes) or 5))
     local ok, done, why = pcall(B.WAFL_SetPhase, brain, a.phase, minutes * 60)
     if not ok then return Lever(a, false, tostring(done)) end
@@ -1831,6 +1914,7 @@ function LeverState(i)
     local hold = (HoldUntil[i] or 0) - GetGameTimeSeconds()
     if hold > 0 then st.hold_s = math.ceil(hold) end
     if n <= 0 then st.order_cd = wait end
+    st.free_force = FreeForce(i)
     local f = Focus[i]
     if f and f.untilTick > now then st.focus = f.name; st.focus_s = math.ceil((f.untilTick - now) / 10) end
     local rcd = RESEARCH_COOLDOWN - (GetGameTimeSeconds() - (LastResearch[i] or -1000))
