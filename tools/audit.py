@@ -157,19 +157,39 @@ def parse_bridge(path, game_path):
             if keep:
                 lines.append(line.rstrip('\n'))
     b = {'calls': {}, 'ras': 0, 'said': [], 'removed': 0, 'r429': 0, 'cost': 0.0, 'first_ms': [],
-         'total_ms': [], 'refused_tags': [], 'alerts': 0, 'lines': len(lines)}
+         'total_ms': [], 'refused_tags': [], 'alerts': 0, 'lines': len(lines),
+         'lat': {}, 'providers': {}}
+    cur, prompt = None, None  # appel en cours : (type, réflexion) ; jetons du prompt estimés
     for l in lines:
         m = re.match(r'\[llm\] (.+?) réfléchit…(?: \((.+)\))?$', l)
         if m:
             label = m[2] or ''
             kind = ('alerte' if label.startswith('alerte') else 'point' if label.startswith('point')
-                    else 'signal' if label.startswith('signal') else 'demande')
+                    else 'signal' if label.startswith('signal') else 'fait' if label.startswith('haut fait')
+                    else 'demande')
             b['calls'][kind] = b['calls'].get(kind, 0) + 1
+            cur, prompt = (kind, 'réflexion' in label), None
+            b['lat'].setdefault(cur, {'first': [], 'prompt': [], 'billed': []})
             continue
-        m = re.match(r'\[llm\] fini \((.*?)\) : premier texte (\S+) ms, total (\d+) ms', l)
+        m = re.match(r'\[jetons\] prompt ≈(\d+)', l)
+        if m:
+            prompt = int(m[1])
+            continue
+        m = re.match(r'\[jetons\] facturés : (\d+) en entrée', l)
+        if m:
+            if cur:
+                b['lat'][cur]['billed'].append(int(m[1]))
+            continue
+        m = re.match(r'\[llm\] fini \((.*?)\) : premier texte (\S+) ms, total (\d+) ms(?:, fournisseur (.+))?$', l)
         if m:
             if m[2] != '-':
                 b['first_ms'].append(int(m[2]))
+                if cur:
+                    b['lat'][cur]['first'].append(int(m[2]))
+                    if prompt:
+                        b['lat'][cur]['prompt'].append(prompt)
+            if m[4]:
+                b['providers'][m[4]] = b['providers'].get(m[4], 0) + 1
             b['total_ms'].append(int(m[3]))
             continue
         m = re.match(r'\[llm\] coût ([\d.]+) \$', l)
@@ -538,8 +558,24 @@ def to_xml(a):
             'appels': str(sum(b['calls'].values())), 'ras': str(b['ras']), 'promessesRetirees': str(b['removed']),
             'refus429': str(b['r429']), 'cout': f"{b['cost']:.4f}",
             **({'premierTexteMedian': str(int(statistics.median(b['first_ms'])))} if b['first_ms'] else {})})
+        if b['providers']:
+            le.set('fournisseur', ' | '.join(f'{k} ×{n}' for k, n in sorted(b['providers'].items())))
         for k, n in sorted(b['calls'].items()):
-            ET.SubElement(le, q('appel'), {'type': k, 'n': str(n)})
+            for refl in (False, True):
+                st = b['lat'].get((k, refl))
+                if not st:
+                    continue
+                at = {'type': k, 'n': str(len(st['first']) or n)}
+                if refl:
+                    at['reflexion'] = 'true'
+                if st['first']:
+                    at['premierTexteMedian'] = str(int(statistics.median(st['first'])))
+                    at['premierTexteMax'] = str(max(st['first']))
+                if st['prompt']:
+                    at['jetonsPromptMedian'] = str(int(statistics.median(st['prompt'])))
+                if st['billed']:
+                    at['jetonsEntreeMedian'] = str(int(statistics.median(st['billed'])))
+                ET.SubElement(le, q('appel'), at)
     lv = ET.SubElement(root, q('leviers'), {'marqueurs': str(sum(1 for l in g.levers if l.get('quiet')))})
     for l in g.levers:
         if l.get('quiet'):

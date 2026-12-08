@@ -3111,10 +3111,12 @@ suis le tableau d'arbitrage."
                 total_ms,
                 stop,
                 usage,
+                provider,
             } => {
                 println!(
-                    "[llm] fini ({stop}) : premier texte {} ms, total {total_ms} ms",
-                    first_ms.map_or("-".into(), |m| m.to_string())
+                    "[llm] fini ({stop}) : premier texte {} ms, total {total_ms} ms{}",
+                    first_ms.map_or("-".into(), |m| m.to_string()),
+                    provider.map_or(String::new(), |p| format!(", fournisseur {p}"))
                 );
                 if let Some(u) = usage {
                     println!(

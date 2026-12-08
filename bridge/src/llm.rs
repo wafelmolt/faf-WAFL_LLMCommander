@@ -360,6 +360,8 @@ pub enum Chunk {
         total_ms: u128,
         stop: String,
         usage: Option<Usage>,
+        /// Fournisseur amont annoncé dans le flux (OpenRouter : champs `provider` et `model`).
+        provider: Option<String>,
     },
     Error(String),
     /// Refus temporaire du serveur : nouvel essai après `wait_ms`.
@@ -475,6 +477,7 @@ pub fn stream(p: &Provider, system: &str, user: &str, call: &Call, mut emit: imp
                     total_ms: start.elapsed().as_millis(),
                     stop: "error".into(),
                     usage: None,
+                    provider: None,
                 });
                 return;
             }
@@ -485,6 +488,7 @@ pub fn stream(p: &Provider, system: &str, user: &str, call: &Call, mut emit: imp
                     total_ms: start.elapsed().as_millis(),
                     stop: "error".into(),
                     usage: None,
+                    provider: None,
                 });
                 return;
             }
@@ -494,6 +498,7 @@ pub fn stream(p: &Provider, system: &str, user: &str, call: &Call, mut emit: imp
     let mut first_ms = None;
     let mut stop = String::from("?");
     let mut usage = Usage::default();
+    let mut provider: Option<String> = None;
     // appels d'outils en cours de réception, par n° de bloc (dans l'ordre d'arrivée)
     let mut tools: Vec<(u64, String, String)> = Vec::new();
     for line in BufReader::new(resp.into_reader()).lines() {
@@ -515,6 +520,9 @@ pub fn stream(p: &Provider, system: &str, user: &str, call: &Call, mut emit: imp
             continue;
         };
         p.read_usage(&v, &mut usage);
+        if provider.is_none() {
+            provider = stream_provider(&v);
+        }
         match p.parse_event(&v) {
             Event::Text { text, stop: s } => {
                 if !text.is_empty() {
@@ -565,7 +573,24 @@ pub fn stream(p: &Provider, system: &str, user: &str, call: &Call, mut emit: imp
         total_ms: start.elapsed().as_millis(),
         stop,
         usage,
+        provider,
     });
+}
+
+/// Fournisseur et modèle servis, tels qu'annoncés dans un morceau du flux (OpenRouter :
+/// `provider` = hébergeur amont, `model` = identifiant réel). `None` s'ils sont absents.
+fn stream_provider(v: &Value) -> Option<String> {
+    let prov = v["provider"].as_str().filter(|x| !x.is_empty());
+    let model = v["model"]
+        .as_str()
+        .or_else(|| v["message"]["model"].as_str())
+        .filter(|x| !x.is_empty());
+    match (prov, model) {
+        (Some(p), Some(m)) => Some(format!("{p} / {m}")),
+        (Some(p), None) => Some(p.to_string()),
+        (None, Some(m)) => Some(m.to_string()),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -625,6 +650,13 @@ mod tests {
         let b = p.body("sys", "u", &Call::default());
         assert_eq!(b["messages"][0]["role"], "system");
         assert!(b.get("reasoning_effort").is_none());
+    }
+
+    #[test]
+    fn fournisseur_du_flux() {
+        let v: Value = serde_json::from_str(r#"{"provider":"Amazon Bedrock","model":"anthropic/claude-haiku-5.5"}"#).unwrap();
+        assert_eq!(stream_provider(&v).as_deref(), Some("Amazon Bedrock / anthropic/claude-haiku-5.5"));
+        assert_eq!(stream_provider(&serde_json::json!({"choices":[]})), None);
     }
 
     #[test]
