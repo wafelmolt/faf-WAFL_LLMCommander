@@ -49,6 +49,8 @@ const ALERT_BACKLOG_KEEP: Duration = Duration::from_secs(120);
 const MEX_SPOT_SILENCE: Duration = Duration::from_secs(900);
 /// une annonce d'extracteur au plus par IA et par joueur dans ce délai (les autres sont regroupées)
 const MEX_PAIR_SILENCE: Duration = Duration::from_secs(90);
+/// délai pendant lequel une cible déjà frappée par une IA de l'équipe n'est pas redonnée à une autre
+const TEAM_ORDER_GAP: Duration = Duration::from_secs(180);
 /// un commentaire de signal au plus par joueur pendant ce délai
 const SIGNAL_COOLDOWN: Duration = Duration::from_secs(30);
 
@@ -104,6 +106,8 @@ struct Ask {
     urgent: bool,
     /// consigne d'une IA alliée (canal interne du pont, pas le chat) : pas de message de secours
     internal: bool,
+    /// point stratégique d'équipe : un seul appel décide pour toutes les IA pilotées de l'équipe
+    team: bool,
 }
 
 /// Garde-fous de coût, valables pour toute la durée du pont (toutes parties confondues).
@@ -540,6 +544,8 @@ struct Bridge {
     host_refused: bool,
     /// répartition des rôles entre IA alliées : armée → (rôle, depuis quand, armée qui a décidé)
     roles: HashMap<i64, (Role, Instant, i64)>,
+    /// dernière frappe ordonnée par (IA, cible) : pas deux IA d'une équipe sur la même cible
+    team_strikes: HashMap<(i64, String), Instant>,
 }
 
 impl Bridge {
@@ -1229,6 +1235,7 @@ impl Bridge {
                 scope: Scope::Signal,
                 urgent: false,
                 internal: false,
+                team: false,
             },
         );
     }
@@ -1381,6 +1388,7 @@ impl Bridge {
                         scope: Scope::Request,
                         urgent,
                         internal: false,
+                        team: false,
                     },
                 )
             }
@@ -2342,8 +2350,14 @@ sans nuire à la clarté ni aux règles."))
             .unwrap_or_default();
         let ai_kind = self.ai_kind(army);
         let ask_internal = ask.internal;
+        let ask_team = ask.team;
+        let team_section = if ask.team {
+            format!("{}\n", self.describe_team(army))
+        } else {
+            String::new()
+        };
         let user_content = format!(
-            "Tu es {nick}.{persona}\n{}\nDerniers messages du chat (heure de jeu ; les chiffres des messages d'IA sont masqués : \
+            "Tu es {nick}.{persona}\n{}\n{team_section}Derniers messages du chat (heure de jeu ; les chiffres des messages d'IA sont masqués : \
 ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\n\n{extracts}{}{}\n\n{message}",
             self.describe_state(army, ask.scope),
             history,
@@ -2351,7 +2365,9 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 "" => String::new(),
                 n => format!("\n\n{n}"),
             },
-            if self.cfg.tools {
+            if self.cfg.tools && ask.team {
+                format!("{}\n{}\n{}", levers::DIRE_RULE, levers::help_tools(ask.scope), levers::TEAM_RULE)
+            } else if self.cfg.tools {
                 format!("{}\n{}", levers::DIRE_RULE, levers::help_tools(ask.scope))
             } else {
                 levers::help(ask.scope).to_string()
@@ -2379,21 +2395,35 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                         .get(&army)
                         .is_some_and(|t| t.elapsed() < NO_FORCE_PAUSE);
                 let duo = self.ai_team(army).len() >= 2;
+                let team_ais = if ask_team { self.team_ais(army) } else { Vec::new() };
+                // point d'équipe : un outil reste si UNE IA de l'équipe peut s'en servir
+                let team_kinds: Vec<String> = team_ais.iter().map(|i| self.ai_kind(*i)).collect();
+                let usable = |tool: &str| {
+                    if ask_team {
+                        team_kinds.iter().any(|k| levers::tool_allowed(k, tool))
+                    } else {
+                        levers::tool_allowed(&ai_kind, tool)
+                    }
+                };
                 // aucune unité d'éclairage libre : l'outil est retiré
                 let no_scout = self
                     .intel
                     .iter()
                     .find(|t| t["army"] == army)
                     .is_some_and(|t| t["levers"]["scouts"].as_i64() == Some(0));
-                levers::tools(ask.scope)
+                let nicks: Vec<String> = team_ais.iter().map(|i| self.nick(*i)).collect();
+                let tools = levers::tools(ask.scope);
+                let tools = if ask_team { levers::with_ia(tools, &nicks) } else { tools };
+                tools
                     .into_iter()
-                    .filter(|t| !(no_order && t["name"] == "ordre"))
+                    .filter(|t| !(ask_team && t["name"] == "consigne"))
+                    .filter(|t| !(no_order && !ask_team && t["name"] == "ordre"))
                     .filter(|t| duo || t["name"] != "role")
                     .filter(|t| !(no_scout && t["name"] == "eclaireur"))
                     // pas de consigne en chaîne ; pas de don à un humain pour une consigne d'IA
                     .filter(|t| !(ask_internal && (t["name"] == "consigne" || t["name"] == "don")))
                     .filter(|t| duo || t["name"] != "consigne")
-                    .filter(|t| levers::tool_allowed(&ai_kind, t["name"].as_str().unwrap_or("")))
+                    .filter(|t| usable(t["name"].as_str().unwrap_or("")))
                     .collect()
             } else {
                 Vec::new()
@@ -2408,6 +2438,8 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             "[llm] {nick} réfléchit…{}",
             match ask.scope {
                 Scope::Alert => " (alerte automatique)",
+                Scope::Review if think && ask_team => " (point d'équipe, avec réflexion)",
+                Scope::Review if ask_team => " (point d'équipe)",
                 Scope::Review if think => " (point stratégique, avec réflexion)",
                 Scope::Review => " (point stratégique)",
                 Scope::Signal => " (signal d'un joueur)",
@@ -2536,12 +2568,58 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
     }
 
     /// Levier demandé par le modèle (balise écrite ou appel d'outil converti) : vérifié puis envoyé.
+    /// Levier d'un point d'équipe adressé à une autre IA que celle qui décide : vérifié avec les
+    /// contraintes de l'IA visée (pilote, force libre, délai d'ordre), puis exécuté pour elle.
+    fn apply_team_tool(&mut self, lead: i64, to: i64, tool: &str, tag: &str) {
+        let to_nick = self.nick(to);
+        let refuse = |me: &mut Self, why: String| {
+            println!("[équipe] {to_nick} → {tag} : refusé ({why})");
+            me.note(format!("(levier pour {to_nick} refusé par le pont : {why})"));
+        };
+        if !levers::tool_allowed(&self.ai_kind(to), tool) {
+            return refuse(self, format!("le pilote de {to_nick} n'a pas ce levier"));
+        }
+        if tool == "ordre" {
+            let lv = self.intel.iter().find(|t| t["army"] == to).map(|t| t["levers"].clone());
+            let cd = lv.as_ref().and_then(|l| l["order_cd"].as_i64());
+            let free = lv.as_ref().and_then(|l| l["free_force"].as_i64());
+            if let Some(cd) = cd {
+                return refuse(self, format!("aucun ordre avant {cd} s"));
+            }
+            if free.is_some_and(|n| n < MIN_FREE_FORCE) {
+                return refuse(self, "aucune force libre pour un ordre".into());
+            }
+        }
+        if tool == "eclaireur"
+            && self
+                .intel
+                .iter()
+                .find(|t| t["army"] == to)
+                .is_some_and(|t| t["levers"]["scouts"].as_i64() == Some(0))
+        {
+            return refuse(self, "aucune unité d'éclairage libre".into());
+        }
+        println!("[équipe] {} ordonne à {to_nick} : {tag}", self.nick(lead));
+        self.apply_tag_for(lead, to, tag);
+    }
+
     fn apply_tag(&mut self, army: i64, tag: &str) {
+        self.apply_tag_for(army, army, tag);
+    }
+
+    /// `ctx` = IA dont l'appel au LLM est en cours (la requête, le délai de parole) ; `army` = IA
+    /// qui exécute le levier (la même, sauf ordre d'un point d'équipe).
+    fn apply_tag_for(&mut self, ctx: i64, army: i64, tag: &str) {
         if let Some(arg) = tag.strip_prefix("role ") {
             self.apply_role(army, arg.trim());
             return;
         }
         let nick = self.nick(army);
+        if let Some(why) = self.team_duplicate(ctx, army, &tag.to_lowercase()) {
+            println!("[levier] {nick} → {tag} : refusé ({why})");
+            self.note(format!("(levier de {nick} refusé par le pont : {why})"));
+            return;
+        }
         if let Some(why) = self.role_conflict(army, &tag.to_lowercase()) {
             println!("[levier] {nick} → {tag} : refusé ({why})");
             self.note(format!("(levier de {nick} refusé par le pont : {why})"));
@@ -2549,7 +2627,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         }
         let (requester, scope) = self
             .current
-            .get(&army)
+            .get(&ctx)
             .map(|a| (a.requester, a.scope))
             .unwrap_or((None, Scope::Request));
         // joueurs humains alliés vivants : destinataires possibles d'un don
@@ -2583,7 +2661,8 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                     }
                 }
                 println!("[levier] {nick} → {}", t.label);
-                self.acted.insert(army);
+                self.acted.insert(ctx);
+                self.team_order_mark(army, tag);
                 if matches!(&t.action, Action::Lever { kind: "give", .. }) {
                     // l'annonce passe avant le don, dont le jeu donne ensuite le montant réel
                     for p in self.promised.remove(&army).unwrap_or_default() {
@@ -2598,6 +2677,38 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 eprintln!("[levier] {nick} : balise [[{tag}]] refusée : {e}");
                 self.note(format!("(levier de {nick} refusé par le pont : {e})"));
             }
+        }
+    }
+
+    /// Frappe déjà ordonnée à la même cible par une IA de la même équipe depuis moins de
+    /// TEAM_ORDER_GAP (game_28239085 : 4 frappes sur la zone C en 192 s, une par IA). Seulement
+    /// pour les décisions autonomes (point stratégique, alerte), jamais pour un joueur.
+    fn team_duplicate(&self, ctx: i64, army: i64, tag: &str) -> Option<String> {
+        let scope = self.current.get(&ctx).map(|a| a.scope)?;
+        if !matches!(scope, Scope::Review | Scope::Alert) || !tag.starts_with("frapper ") {
+            return None;
+        }
+        let target = tag.trim_start_matches("frapper ").trim();
+        let team = self.ai_team(army);
+        self.team_strikes
+            .iter()
+            .find(|((who, t), at)| {
+                *who != army && team.contains(who) && t == target && at.elapsed() < TEAM_ORDER_GAP
+            })
+            .map(|((who, _), at)| {
+                format!(
+                    "{} frappe déjà « {target} » (il y a {} s) : choisis une autre cible ou un autre levier",
+                    self.nick(*who),
+                    at.elapsed().as_secs()
+                )
+            })
+    }
+
+    fn team_order_mark(&mut self, army: i64, tag: &str) {
+        let tag = tag.to_lowercase();
+        if let Some(t) = tag.strip_prefix("frapper ") {
+            self.team_strikes
+                .insert((army, t.trim().to_string()), Instant::now());
         }
     }
 
@@ -2726,6 +2837,8 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
     }
 
     /// Point stratégique autonome : une IA alliée libre revoit sa production et sa posture.
+    /// Une équipe de plusieurs IA pilotées n'a QU'UN point : un seul appel décide pour toutes
+    /// (renseignement partagé, partie game_28239085 : 4 IA décidaient la même chose en double).
     fn check_review(&mut self) {
         let Some(every) = self.cfg.alerts.review else {
             return;
@@ -2747,15 +2860,30 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             if last.elapsed() < every {
                 continue;
             }
-            self.review_at.insert(ai, Instant::now());
+            let team = if self.cfg.tools { self.team_ais(ai) } else { vec![ai] };
+            let team_mode = team.len() >= 2;
+            let now = Instant::now();
+            for i in &team {
+                self.review_at.insert(*i, now);
+            }
+            self.review_at.insert(ai, now);
             let n = self.review_n.entry(ai).or_insert(0);
             if *n % REVIEW_THINK_EVERY == 0 {
                 self.think_next.insert(ai);
             }
             *n += 1;
-            self.auto_roles(ai);
-            println!("[stratégie] point périodique de {}", self.nick(ai));
-            let question = "Fais ton point stratégique.".to_string();
+            let question = if team_mode {
+                println!(
+                    "[stratégie] point d'équipe décidé par {} pour {} IA",
+                    self.nick(ai),
+                    team.len()
+                );
+                "Fais le point stratégique de TOUTE ton équipe d'IA (liste ci-dessus) et répartis les ordres.".to_string()
+            } else {
+                self.auto_roles(ai);
+                println!("[stratégie] point périodique de {}", self.nick(ai));
+                "Fais ton point stratégique.".to_string()
+            };
             self.ask_llm(
                 ai,
                 Ask {
@@ -2765,10 +2893,62 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                     scope: Scope::Review,
                     urgent: false,
                     internal: false,
+                    team: team_mode,
                 },
             );
             return; // un seul appel par relevé
         }
+    }
+
+    /// IA de l'équipe de `me` (lui compris) à qui un ordre du pont peut s'adresser : vivantes,
+    /// pilotées, avec au moins un outil utilisable.
+    fn team_ais(&self, me: i64) -> Vec<i64> {
+        self.ai_team(me)
+            .into_iter()
+            .filter(|i| {
+                self.army(|a| a["i"] == *i && a["dead"] != true).is_some()
+                    && self.ai_kind(*i) != "vanilla"
+            })
+            .collect()
+    }
+
+    /// IA de l'équipe de `lead` désignée par un pseudo (préfixe, sans casse), `lead` si vide.
+    fn team_target(&self, lead: i64, name: &str) -> Option<i64> {
+        let name = name.trim().to_lowercase();
+        if name.is_empty() {
+            return Some(lead);
+        }
+        self.team_ais(lead).into_iter().find(|&i| {
+            let n = self.nick(i).to_lowercase();
+            n == name || n.starts_with(&name) || name.starts_with(&n)
+        })
+    }
+
+    /// Section de l'état d'un point d'équipe : chaque IA à piloter, son rôle et ses leviers.
+    fn describe_team(&self, lead: i64) -> String {
+        let team = self.team_ais(lead);
+        let mut s = String::from("ÉQUIPE D'IA À PILOTER (tu décides pour chacune ; renseignement partagé) :\n");
+        for i in team {
+            let a = self.army(|a| a["i"] == i);
+            let role = self
+                .roles
+                .get(&i)
+                .filter(|(_, at, _)| at.elapsed() < ROLE_TTL)
+                .map_or("rôle non fixé", |(r, _, _)| r.label());
+            s.push_str(&format!(
+                "### {}{} — pilote {}, {} ; terre {}, air {}, mer {}, ing {}\n{}\n",
+                self.nick(i),
+                if i == lead { " (toi)" } else { "" },
+                self.ai_kind(i),
+                role,
+                a.map_or(0, |a| ival(a, "land")),
+                a.map_or(0, |a| ival(a, "air")),
+                a.map_or(0, |a| ival(a, "naval")),
+                a.map_or(0, |a| ival(a, "eng")),
+                self.describe_levers(i)
+            ));
+        }
+        s
     }
 
     /// Menace qui grossit près d'une base alliée : l'IA qui la voit prévient, et peut défendre.
@@ -2858,6 +3038,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 scope: Scope::Alert,
                 urgent: false,
                 internal: false,
+                team: false,
             },
         );        if review_later {
             self.check_review();
@@ -2978,6 +3159,7 @@ suis le tableau d'arbitrage."
                 scope: Scope::Alert,
                 urgent: false,
                 internal: false,
+                team: false,
             },
         );
         true
@@ -3105,6 +3287,7 @@ suis le tableau d'arbitrage."
                 scope: Scope::Feat,
                 urgent: false,
                 internal: false,
+                team: false,
             },
         );
     }
@@ -3164,6 +3347,7 @@ suis le tableau d'arbitrage."
                 scope: Scope::Request,
                 urgent: false,
                 internal: true,
+                team: false,
             },
         );
     }
@@ -3186,7 +3370,23 @@ suis le tableau d'arbitrage."
             llm::Chunk::Tool { name, args } => match levers::tool_to_tag(&name, &args) {
                 Ok(tag) => {
                     println!("[llm] {} appelle l'outil {name} {args}", self.nick(army));
-                    self.apply_tag(army, &tag);
+                    let team_call = self.current.get(&army).is_some_and(|a| a.team);
+                    let wanted = args["ia"].as_str().unwrap_or("");
+                    if team_call && name != "role" && !wanted.trim().is_empty() {
+                        match self.team_target(army, wanted) {
+                            Some(to) if to != army => self.apply_team_tool(army, to, &name, &tag),
+                            Some(_) => self.apply_tag(army, &tag),
+                            None => {
+                                let nick = self.nick(army);
+                                println!("[équipe] {nick} : IA « {wanted} » inconnue dans l'équipe");
+                                self.note(format!(
+                                    "(levier de {nick} refusé par le pont : IA « {wanted} » inconnue dans l'équipe)"
+                                ));
+                            }
+                        }
+                    } else {
+                        self.apply_tag(army, &tag);
+                    }
                 }
                 Err(e) => {
                     let nick = self.nick(army);
@@ -3277,6 +3477,10 @@ suis le tableau d'arbitrage."
                         self.mark_zones(army, &t);
                         self.say(army, t, None);
                     }
+                }
+                // point d'équipe sans l'outil role : répartition d'office (secours)
+                if self.current.get(&army).is_some_and(|a| a.team) {
+                    self.auto_roles(army);
                 }
                 let spoke = self.spoke.remove(&army);
                 let auto = self
@@ -3937,6 +4141,7 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         hidden: HashSet::new(),
         humans: HashMap::new(),
         roles: HashMap::new(),
+        team_strikes: HashMap::new(),
         focus: None,
         host_refused: false,
         tts: None,

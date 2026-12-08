@@ -667,6 +667,42 @@ pub fn tool_to_tag(name: &str, args: &Value) -> Result<String, String> {
     Ok(tag)
 }
 
+/// Outils d'un point d'équipe : chaque outil d'action reçoit un paramètre facultatif `ia` (pseudo de
+/// l'IA qui exécute ; absent = celle qui décide). `dire`, `role` et `consigne` n'en ont pas.
+pub fn with_ia(tools: Vec<Value>, nicks: &[String]) -> Vec<Value> {
+    tools
+        .into_iter()
+        .map(|mut t| {
+            let name = t["name"].as_str().unwrap_or("").to_string();
+            if !matches!(name.as_str(), "dire" | "role" | "consigne") {
+                if let Some(p) = t["parameters"]["properties"].as_object_mut() {
+                    p.insert(
+                        "ia".into(),
+                        json!({
+                            "type": "string",
+                            "description": format!(
+                                "IA de l'équipe qui exécute (une de : {}) ; absent = toi",
+                                nicks.join(", ")
+                            ),
+                        }),
+                    );
+                }
+            }
+            t
+        })
+        .collect()
+}
+
+/// Consignes d'un point d'équipe (une seule réponse pour toutes les IA pilotées de l'équipe).
+pub const TEAM_RULE: &str = "POINT D'ÉQUIPE : tu décides pour TOUTES les IA de la section « ÉQUIPE D'IA À PILOTER », \
+en un seul passage : elles partagent le même renseignement, donc ne leur fais jamais faire la même chose par réflexe. \
+1) Si les rôles ne sont pas fixés ou ne conviennent plus, appelle role d'abord (attaque pour toi ; l'autre prend l'inverse). \
+2) Chaque outil d'action accepte `ia` : adresse l'ordre à l'IA qui doit l'exécuter. Attaquant : frapper (une cible par IA, \
+jamais deux IA sur la même zone ou le même blob), recherche, ACU. Soutien : production, eco, éclaireur, recherche. \
+Deux IA ne prennent pas la même posture en même temps sans raison propre à chacune. \
+3) N'ordonne rien à une IA dont « Tes leviers » dit qu'elle ne peut pas (pas de force libre, pas d'ordre). \
+4) Une seule phrase dire pour toute l'équipe, seulement si tu changes quelque chose. Si rien ne se justifie, n'appelle aucun outil.";
+
 /// Règle commune du mode outils : le chat passe par l'outil dire.
 pub const DIRE_RULE: &str = "Chat : seul ce que tu passes à l'outil dire est montré aux joueurs ; ton texte libre \
 reste privé, mais n'en écris pas : réponds seulement par des appels d'outils (le texte libre coûte cher et ne sert à \
@@ -767,6 +803,9 @@ mod tests {
             .collect();
         assert_eq!(names, vec!["ordre", "consigne", "dire"]);
         assert_eq!(tools(Scope::Review).len(), 10);
+        let team = with_ia(tools(Scope::Review), &["A".into(), "B".into()]);
+        let has_ia = |n: &str| team.iter().find(|t| t["name"] == n).is_some_and(|t| t["parameters"]["properties"]["ia"].is_object());
+        assert!(has_ia("ordre") && has_ia("production") && !has_ia("role") && !has_ia("dire") && !has_ia("consigne"));
         assert_eq!(
             tool_to_tag("acu", &json!({ "mode": "avancer", "minutes": 4 })).unwrap(),
             "acu avancer 4"
