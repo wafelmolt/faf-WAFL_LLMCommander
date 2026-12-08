@@ -130,7 +130,8 @@ local function Diag()
 end
 
 local function Run()
-    Json.Emit('ui_hello', { proto = PROTOCOL, next = NextSeq, focus = GetFocusArmy() })
+    Json.Emit('ui_hello', { proto = PROTOCOL, next = NextSeq, focus = GetFocusArmy(),
+        observer_host = (GetFocusArmy() == -1) or nil })
     local sinceDiag = 0
     while true do
         WaitSeconds(POLL_SECONDS)
@@ -157,9 +158,21 @@ end
 
 function Start(isReplay)
     if isReplay or SessionIsReplay() then return end
-    -- un observateur ne peut pas envoyer d'ordres au sim
+    -- un observateur n'a pas d'armee : il n'heberge le pont que si l'option de lobby
+    -- experimentale WAFL_LLM_ObserverHost est « on » (le moteur livre-t-il son SimCallback au sim ?
+    -- a verifier en jeu : le sim repond par un ack, ou rien). Pas de fenetre de consentement :
+    -- aucune donnee de joueur n'est la, et ceux des autres ont leur propre fenetre.
     if GetFocusArmy() == -1 then
-        Json.Emit('ui_hello', { proto = PROTOCOL, observer = true })
+        local o = SessionGetScenarioInfo and SessionGetScenarioInfo().Options
+        if o and o.WAFL_LLM_ObserverHost == 'on' then
+            Active = true
+            ForkThread(function()
+                while GameTick() < 1 do WaitSeconds(0.2) end
+                Run()
+            end)
+        else
+            Json.Emit('ui_hello', { proto = PROTOCOL, observer = true })
+        end
         return
     end
     -- rien ne part vers le pont avant le choix du joueur (fenetre de collecte des donnees)
