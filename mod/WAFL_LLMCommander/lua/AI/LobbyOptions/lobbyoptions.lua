@@ -12,4 +12,15 @@ AIOpts = {
             'off', 'on',
         },
     },
+    {
+        default = 1,
+        label = "LLM Commander : hôte observateur (expérimental)",
+        help = "off = un observateur ne peut pas héberger le pont. on = un poste observateur peut l'héberger (partie 100 % IA, test A/B). Expérimental : à vérifier que le moteur livre ses ordres au sim.",
+        key = 'WAFL_LLM_ObserverHost',
+        value_text = "%s",
+        value_help = "Hôte observateur LLM Commander : %s",
+        values = {
+            'off', 'on',
+        },
+    },
 }

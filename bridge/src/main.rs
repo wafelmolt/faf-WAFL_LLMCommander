@@ -811,6 +811,14 @@ impl Bridge {
                 }
                 if v["refused"] == true {
                     self.refuse_host();
+                } else if v["observer_host"] == true {
+                    // option de lobby expérimentale : un observateur héberge le pont
+                    self.live = true;
+                    self.next_seq = v["next"].as_u64();
+                    println!(
+                        "[pont] hôte OBSERVATEUR (expérimental) : prochain lot {:?} ; attends un « ack » dans le log, sinon le moteur ne livre pas les ordres d'un observateur",
+                        self.next_seq
+                    );
                 } else if v["observer"] == true {
                     println!("[pont] tu es observateur : le pont ne peut pas envoyer d'ordres");
                 } else {
