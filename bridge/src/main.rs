@@ -1748,6 +1748,36 @@ Ils meurent probablement en construisant hors de ta base ou sous le feu : "
             });
             out.push(t);
         }
+        // Écart aérien : l'air ennemi vu est un minimum (partie game_28239085 : 2-10 avions contre 16-30
+        // réels, aucun « focus air » posé).
+        let team_air: Vec<&Value> = self
+            .armies
+            .iter()
+            .filter(|f| {
+                let i = f["i"].as_i64().unwrap_or(-1);
+                (i == me || allies.contains(&i)) && f["dead"] != true
+            })
+            .collect();
+        let ours_air: i64 = team_air.iter().map(|f| ival(f, "air")).sum();
+        let lost_air5: i64 = team_air
+            .iter()
+            .map(|f| f.get("built").map(|b| ival(b, "air_lost5")).unwrap_or(0))
+            .sum();
+        let seen_air: i64 = self
+            .team_intel(me, allies)
+            .and_then(|t| t["enemies"].as_array())
+            .map(|v| v.iter().map(|o| ival(o, "air")).sum())
+            .unwrap_or(0);
+        let focus_air = self
+            .intel
+            .iter()
+            .find(|t| t["army"] == me)
+            .is_some_and(|t| t["levers"]["focus"].as_str() == Some("air"));
+        if secs >= AIR_GAP_FROM_SECS && !focus_air {
+            if let Some(t) = air_gap_finding(ours_air, seen_air, lost_air5) {
+                out.push(t);
+            }
+        }
         out
     }
 
@@ -3306,6 +3336,38 @@ suis le tableau d'arbitrage."
 /// Ligne « Totaux » : chiffres par camp et rapport de force, déjà calculés.
 /// Hauts faits : fenêtre du taux de destructions, seuil absolu (masse en 30 s), facteur au-dessus
 /// de l'habitude, états consécutifs au-dessus du seuil avant de réagir, puis silence de l'IA.
+/// Écart aérien : à partir de quand, marge d'erreur du renseignement aérien (l'air vu est un
+/// minimum ; à remplacer par la part vue mesurée quand elle sera exposée), seuils d'écart et de létalité.
+const AIR_GAP_FROM_SECS: i64 = 480;
+const AIR_INTEL_MARGIN: f64 = 1.5;
+const AIR_GAP_RATIO: f64 = 2.0;
+const AIR_GAP_MIN: i64 = 8;
+const AIR_LETHAL_LOST5: i64 = 4;
+
+/// Constat « écart aérien » pour le prompt. L'écart seul ne justifie pas `focus air` : il faut que
+/// l'air ennemi soit létal (avions de l'équipe perdus ces 5 dernières minutes), sinon l'ennemi
+/// a des avions mais n'en fait rien et la masse est mieux employée ailleurs.
+fn air_gap_finding(ours: i64, seen: i64, lost5: i64) -> Option<String> {
+    let est = (seen as f64 * AIR_INTEL_MARGIN).ceil() as i64;
+    if est < AIR_GAP_MIN || (est as f64) < AIR_GAP_RATIO * ours.max(1) as f64 {
+        return None;
+    }
+    let base = format!(
+        "ÉCART AÉRIEN : notre équipe a {ours} avion(s) ; {seen} avion(s) ennemi(s) vus (minimum, estimation prudente ≥ {est}). "
+    );
+    Some(if lost5 >= AIR_LETHAL_LOST5 {
+        format!(
+            "{base}L'air ennemi est létal : {lost5} avion(s) de notre équipe perdus en 5 min. \
+Conseil : levier focus air (5 à 8 min) pour rétablir l'équilibre aérien, avec défense antiaérienne sur les bases ; ne pas laisser l'écart se creuser."
+        )
+    } else {
+        format!(
+            "{base}Mais l'air ennemi tue peu ({lost5} avion(s) perdu(s) en 5 min) : pas de focus air pour l'instant, \
+surveiller (la masse est mieux employée ailleurs tant qu'il ne frappe pas)."
+        )
+    })
+}
+
 const FEAT_WINDOW: Duration = Duration::from_secs(30);
 const FEAT_MIN: i64 = 2000;
 const FEAT_FACTOR: f64 = 3.0;
@@ -4045,7 +4107,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::{
-        drop_amounts, mask_numbers, promises_gift, redact_state, strip_own_name, totals_line,
+        air_gap_finding, drop_amounts, mask_numbers, promises_gift, redact_state, strip_own_name, totals_line,
         FeatTrack,
     };
     use std::time::{Duration, Instant};
@@ -4113,6 +4175,16 @@ mod tests {
     fn gift_promises() {
         assert!(promises_gift("Je t'envoie 3000 de masse tout de suite."));
         assert!(!promises_gift("Envoyons un éclaireur en zone N."));
+    }
+
+    #[test]
+    fn air_gap_needs_gap_and_lethality() {
+        assert!(air_gap_finding(10, 12, 9).is_none());
+        assert!(air_gap_finding(1, 4, 9).is_none());
+        let t = air_gap_finding(6, 20, 5).unwrap();
+        assert!(t.contains("focus air") && t.contains("létal"));
+        let t = air_gap_finding(6, 20, 1).unwrap();
+        assert!(t.contains("pas de focus air"));
         assert_eq!(
             drop_amounts("Je t'envoie 3 000 de masse et 37550 d'énergie."),
             "Je t'envoie de la masse et de l'énergie."

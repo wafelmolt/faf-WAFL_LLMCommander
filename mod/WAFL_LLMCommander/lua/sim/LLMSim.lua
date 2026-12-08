@@ -1020,6 +1020,7 @@ local OwnSeen = {}   -- army -> { entityId -> true }
 local Built = {}     -- army -> liste { t = secondes, kind = 'land'|'air'|'naval'|'exp'|'eng' }
 local EngStat = {}   -- army -> { built = total construits, lost = total perdus, times = { secondes des pertes } }
 local ENG_LOST_WINDOW = 300
+local AirLost = {}   -- army -> { secondes des pertes d'avions } (letalite de l'air ennemi, fenetre ENG_LOST_WINDOW)
 local function RecentProduction(i, brain)
     local now = GetGameTimeSeconds()
     local first = OwnSeen[i] == nil
@@ -1052,16 +1053,27 @@ local function RecentProduction(i, brain)
                 eng.lost = eng.lost + 1
                 table.insert(eng.times, now)
             end
+            if kind == 'air' and not first then
+                local al = AirLost[i] or {}
+                AirLost[i] = al
+                table.insert(al, now)
+            end
             seen[id] = nil
         end
     end
+    local air5 = {}
+    for _, t in ipairs(AirLost[i] or {}) do
+        if now - t <= ENG_LOST_WINDOW then table.insert(air5, t) end
+    end
+    AirLost[i] = air5
     local recent = {}
     for _, t in ipairs(eng.times) do
         if now - t <= ENG_LOST_WINDOW then table.insert(recent, t) end
     end
     eng.times = recent
     local out = { land = 0, air = 0, naval = 0, exp = 0, eng = 0,
-        eng_total = eng.built, eng_lost = eng.lost, eng_lost5 = table.getn(recent) }
+        eng_total = eng.built, eng_lost = eng.lost, eng_lost5 = table.getn(recent),
+        air_lost5 = table.getn(air5) }
     local keep = {}
     for _, b in ipairs(list) do
         if now - b.t <= BUILT_WINDOW then
@@ -1462,6 +1474,7 @@ end
 
 local ORDER_ENEMY_RADIUS = 100  -- defendre/tenir exige au moins un ennemi mobile vu a moins de 100 de la cible
 local AIR_THREAT_RADIUS = 150   -- orientation air : ennemis aeriens vus pres d'une base de l'equipe...
+local AIR_LOST_MIN = 4          -- ...ou au moins 4 avions de l'equipe perdus en 5 min (letalite averee)
 local AIR_THREAT_MIN = 6        -- ...au nombre de 6 au moins
 
 -- Garde-fou offensif (game_28237596, t=6657 : RUSH avec 16 unites terre contre 53-117 reelles).
@@ -1747,8 +1760,17 @@ Actions.focus = function(a)
                 if bx then threat = math.max(threat, EnemiesNear(i, bx, bz, AIR_THREAT_RADIUS, RECENT, 'air')) end
             end
         end
-        if threat < AIR_THREAT_MIN then
-            return Lever(a, false, 'pas de menace aérienne près de nos bases (' .. threat .. ' avion(s) vus)')
+        -- Letalite averee : l'equipe a perdu des avions recemment (l'air vu pres des bases sous-estime
+        -- l'air ennemi, game_28239085 : 2-10 avions contre 16-30, aucun « focus air » pose).
+        local lost = 0
+        for j in ipairs(ArmyBrains) do
+            if (j == i or IsAlly(i, j)) and not ArmyIsCivilian(j) then
+                lost = lost + table.getn(AirLost[j] or {})
+            end
+        end
+        if threat < AIR_THREAT_MIN and lost < AIR_LOST_MIN then
+            return Lever(a, false, 'pas de menace aérienne avérée (' .. threat .. ' avion(s) vus près de nos bases, '
+                .. lost .. ' avion(s) perdu(s) en 5 min)')
         end
     end
     local minutes = math.max(1, math.min(MAX_MINUTES, tonumber(a.minutes) or 5))
