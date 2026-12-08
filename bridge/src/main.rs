@@ -1763,6 +1763,11 @@ Ils meurent probablement en construisant hors de ta base ou sous le feu : "
             .iter()
             .map(|f| f.get("built").map(|b| ival(b, "air_lost5")).unwrap_or(0))
             .sum();
+        // Part vue de l'air mesurée par le sim (`share.air`) ; absente (vieux mod) : marge fixe.
+        let air_share = self
+            .team_intel(me, allies)
+            .and_then(|t| t["share"]["air"].as_f64())
+            .map(|p| p.max(AIR_SHARE_FLOOR));
         let seen_air: i64 = self
             .team_intel(me, allies)
             .and_then(|t| t["enemies"].as_array())
@@ -1774,7 +1779,7 @@ Ils meurent probablement en construisant hors de ta base ou sous le feu : "
             .find(|t| t["army"] == me)
             .is_some_and(|t| t["levers"]["focus"].as_str() == Some("air"));
         if secs >= AIR_GAP_FROM_SECS && !focus_air {
-            if let Some(t) = air_gap_finding(ours_air, seen_air, lost_air5) {
+            if let Some(t) = air_gap_finding(ours_air, seen_air, air_share, lost_air5) {
                 out.push(t);
             }
         }
@@ -3338,9 +3343,10 @@ suis le tableau d'arbitrage."
 /// Hauts faits : fenêtre du taux de destructions, seuil absolu (masse en 30 s), facteur au-dessus
 /// de l'habitude, états consécutifs au-dessus du seuil avant de réagir, puis silence de l'IA.
 /// Écart aérien : à partir de quand, marge d'erreur du renseignement aérien (l'air vu est un
-/// minimum ; à remplacer par la part vue mesurée quand elle sera exposée), seuils d'écart et de létalité.
+/// minimum ; estimé = vu ÷ part vue mesurée, `AIR_INTEL_MARGIN` seulement en repli), seuils d'écart et de létalité.
 const AIR_GAP_FROM_SECS: i64 = 480;
-const AIR_INTEL_MARGIN: f64 = 1.5;
+const AIR_INTEL_MARGIN: f64 = 1.5; // repli sans part vue mesurée
+const AIR_SHARE_FLOOR: f64 = 0.1; // comme SHARE_FLOOR du sim : évite d'exploser l'estimation
 const AIR_GAP_RATIO: f64 = 2.0;
 const AIR_GAP_MIN: i64 = 8;
 const AIR_LETHAL_LOST5: i64 = 4;
@@ -3348,13 +3354,16 @@ const AIR_LETHAL_LOST5: i64 = 4;
 /// Constat « écart aérien » pour le prompt. L'écart seul ne justifie pas `focus air` : il faut que
 /// l'air ennemi soit létal (avions de l'équipe perdus ces 5 dernières minutes), sinon l'ennemi
 /// a des avions mais n'en fait rien et la masse est mieux employée ailleurs.
-fn air_gap_finding(ours: i64, seen: i64, lost5: i64) -> Option<String> {
-    let est = (seen as f64 * AIR_INTEL_MARGIN).ceil() as i64;
+fn air_gap_finding(ours: i64, seen: i64, share: Option<f64>, lost5: i64) -> Option<String> {
+    let est = match share {
+        Some(p) => (seen as f64 / p).round() as i64,
+        None => (seen as f64 * AIR_INTEL_MARGIN).ceil() as i64,
+    };
     if est < AIR_GAP_MIN || (est as f64) < AIR_GAP_RATIO * ours.max(1) as f64 {
         return None;
     }
     let base = format!(
-        "ÉCART AÉRIEN : notre équipe a {ours} avion(s) ; {seen} avion(s) ennemi(s) vus (minimum, estimation prudente ≥ {est}). "
+        "ÉCART AÉRIEN : notre équipe a {ours} avion(s) ; {seen} avion(s) ennemi(s) vus (minimum ; estimé ≈ {est} d'après la part vue). "
     );
     Some(if lost5 >= AIR_LETHAL_LOST5 {
         format!(
@@ -4228,12 +4237,15 @@ mod tests {
 
     #[test]
     fn air_gap_needs_gap_and_lethality() {
-        assert!(air_gap_finding(10, 12, 9).is_none());
-        assert!(air_gap_finding(1, 4, 9).is_none());
-        let t = air_gap_finding(6, 20, 5).unwrap();
+        assert!(air_gap_finding(10, 12, None, 9).is_none());
+        assert!(air_gap_finding(1, 4, None, 9).is_none());
+        let t = air_gap_finding(6, 20, None, 5).unwrap();
         assert!(t.contains("focus air") && t.contains("létal"));
-        let t = air_gap_finding(6, 20, 1).unwrap();
+        let t = air_gap_finding(6, 20, None, 1).unwrap();
         assert!(t.contains("pas de focus air"));
+        // part vue 50 % : 6 avions vus valent ≈ 12, écart fort face à 3 ; part vue 100 % : 6 vus = 6 < 8, rien
+        assert!(air_gap_finding(3, 6, Some(0.5), 5).is_some());
+        assert!(air_gap_finding(3, 6, Some(1.0), 5).is_none());
         assert_eq!(
             drop_amounts("Je t'envoie 3 000 de masse et 37550 d'énergie."),
             "Je t'envoie de la masse et de l'énergie."
