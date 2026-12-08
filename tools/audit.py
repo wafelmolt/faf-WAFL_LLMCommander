@@ -8,6 +8,9 @@ conforme à tools/audit-1.1.xsd ; --format text pour un résumé lisible.
 Usage :
   python3 tools/audit.py ~/.faforever/logs/game_28209120.log \\
       --bridge ~/.local/state/wafl-llm/bridge.log -o audit-28209120.xml
+
+Le journal du pont s'allonge de partie en partie : seule la section de la partie auditée est lue.
+Pour n'envoyer que cette portion : --bridge-out bridge-28209120.log (écrit l'extrait).
 """
 import argparse
 import datetime
@@ -151,17 +154,34 @@ class Game:
         return [ai] + list(a.get('allies', [])) if a else [ai]
 
 
-def parse_bridge(path, game_path):
-    """Section du journal du pont qui concerne cette partie."""
+def cut_bridge(path, game_path):
+    """Portion du journal du pont (cumulatif entre parties) qui concerne cette partie.
+
+    Renvoie (en-tête de la session du pont, lignes de la partie). La partie commence à
+    « [pont] === partie : …game_N.log === » et s'arrête à la prochaine ligne « === » (autre partie,
+    arrêt ou relance du pont). L'en-tête (lancement + réglages) sert de provenance. Sans
+    identifiant de partie dans le nom du log, tout le journal est gardé."""
     gid = re.search(r'game_(\d+)', os.path.basename(game_path))
-    lines, keep = [], gid is None
+    head, lines, keep = [], [], gid is None
     with open(path, encoding='utf-8', errors='replace') as f:
         for line in f:
-            if '=== partie :' in line:
-                keep = gid is None or gid[1] in line
+            line = line.rstrip('\n')
+            if re.match(r'(\[pont\] )?=== ', line):
+                if 'lancement du pont' in line:
+                    head = [line]
+                keep = gid is not None and '=== partie :' in line and \
+                    re.search(r'game_%s\.log' % gid[1], line) is not None
                 continue
             if keep:
-                lines.append(line.rstrip('\n'))
+                lines.append(line)
+            elif gid is not None and head and not lines:
+                head.append(line)   # réglages affichés au lancement, avant la 1re partie
+    return head, lines
+
+
+def parse_bridge(path, game_path):
+    """Section du journal du pont qui concerne cette partie."""
+    lines = cut_bridge(path, game_path)[1]
     b = {'calls': {}, 'ras': 0, 'said': [], 'removed': 0, 'r429': 0, 'cost': 0.0, 'first_ms': [],
          'total_ms': [], 'refused_tags': [], 'alerts': 0, 'lines': len(lines),
          'lat': {}, 'providers': {}}
@@ -762,9 +782,21 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('log', help='log du jeu (game_NNN.log)')
     ap.add_argument('--bridge', help='journal du pont (bridge.log), facultatif')
+    ap.add_argument('--bridge-out', metavar='FICHIER',
+                    help="écrit seulement la portion du journal du pont qui concerne cette partie "
+                         "(à envoyer à la place de tout l'historique) ; sans --bridge, lit "
+                         "~/.local/state/wafl-llm/bridge.log")
     ap.add_argument('--format', choices=('xml', 'text'), default='xml')
     ap.add_argument('-o', '--output', help='fichier de sortie (sinon la sortie standard)')
     args = ap.parse_args()
+    if args.bridge_out:
+        src = args.bridge or os.path.expanduser('~/.local/state/wafl-llm/bridge.log')
+        head, part = cut_bridge(src, args.log)
+        if not part:
+            sys.exit(f'aucune section de cette partie dans {src}')
+        with open(args.bridge_out, 'w', encoding='utf-8') as f:
+            f.write('\n'.join(head + [f'=== partie : {args.log} (extrait) ==='] + part) + '\n')
+        print(f'journal du pont coupé : {len(part)} ligne(s) -> {args.bridge_out}', file=sys.stderr)
     g = Game(args.log)
     if not g.states:
         sys.exit("aucun relevé WAFLLLM dans ce log : le mod n'était pas actif ?")
