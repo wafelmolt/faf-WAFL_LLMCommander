@@ -1004,6 +1004,8 @@ end
 local BUILT_WINDOW = 120
 local OwnSeen = {}   -- army -> { entityId -> true }
 local Built = {}     -- army -> liste { t = secondes, kind = 'land'|'air'|'naval'|'exp'|'eng' }
+local EngStat = {}   -- army -> { built = total construits, lost = total perdus, times = { secondes des pertes } }
+local ENG_LOST_WINDOW = 300
 local function RecentProduction(i, brain)
     local now = GetGameTimeSeconds()
     local first = OwnSeen[i] == nil
@@ -1011,6 +1013,8 @@ local function RecentProduction(i, brain)
     OwnSeen[i] = seen
     local list = Built[i] or {}
     Built[i] = list
+    local eng = EngStat[i] or { built = 0, lost = 0, times = {} }
+    EngStat[i] = eng
     local units = brain:GetListOfUnits(categories.MOBILE, false) or {}
     local alive = {}
     for _, u in ipairs(units) do
@@ -1020,16 +1024,30 @@ local function RecentProduction(i, brain)
         if done then
             alive[id] = true
             if not seen[id] then
-                seen[id] = true
                 local kind = Kind(u)
+                seen[id] = kind or true
                 if kind and not first then table.insert(list, { t = now, kind = kind }) end
+                if kind == 'eng' then eng.built = eng.built + 1 end
             end
         end
     end
-    for id in pairs(seen) do
-        if not alive[id] then seen[id] = nil end
+    for id, kind in pairs(seen) do
+        if not alive[id] then
+            -- un ingenieur qui disparait (mort, pas transforme) compte comme perdu
+            if kind == 'eng' and not first then
+                eng.lost = eng.lost + 1
+                table.insert(eng.times, now)
+            end
+            seen[id] = nil
+        end
     end
-    local out = { land = 0, air = 0, naval = 0, exp = 0, eng = 0 }
+    local recent = {}
+    for _, t in ipairs(eng.times) do
+        if now - t <= ENG_LOST_WINDOW then table.insert(recent, t) end
+    end
+    eng.times = recent
+    local out = { land = 0, air = 0, naval = 0, exp = 0, eng = 0,
+        eng_total = eng.built, eng_lost = eng.lost, eng_lost5 = table.getn(recent) }
     local keep = {}
     for _, b in ipairs(list) do
         if now - b.t <= BUILT_WINDOW then
