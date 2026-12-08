@@ -57,6 +57,16 @@ local function Visible(unit, army)
     return ok2 and seen and true or false
 end
 
+--- Union du renseignement de l'equipe : une unite est vue si UN membre de l'equipe de `army`
+--- (IA ou humain, vivant) la voit. Les parts vues et les ennemis comptes sont ainsi ceux de l'equipe.
+local function TeamVisible(unit, army, mates)
+    if Visible(unit, army) then return true end
+    for _, j in ipairs(mates) do
+        if j ~= army and Visible(unit, j) then return true end
+    end
+    return false
+end
+
 local function Kind(unit)
     if EntityCategoryContains(categories.EXPERIMENTAL, unit) then return 'exp' end
     if EntityCategoryContains(categories.STRUCTURE, unit) then return 'struct' end
@@ -239,13 +249,17 @@ local function TeamIntel(i, brain, markBlobs)
     local visible = {}
     local scanned = 0
     local total = { land = 0, air = 0, naval = 0 }
+    local mates = {}
+    for j, other in ipairs(ArmyBrains) do
+        if j ~= i and IsAlly(i, j) and not ArmyIsCivilian(j) and not other:IsDefeated() then table.insert(mates, j) end
+    end
     for _, u in ipairs(units) do
         if scanned >= MAX_SCAN then break end
         scanned = scanned + 1
         if not u.Dead then
             local k = Kind(u)
             if total[k] then total[k] = total[k] + 1 end
-            if Visible(u, i) then table.insert(visible, u) end
+            if TeamVisible(u, i, mates) then table.insert(visible, u) end
         end
     end
     local now = GetGameTick()
