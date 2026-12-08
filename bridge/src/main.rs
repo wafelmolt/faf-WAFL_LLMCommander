@@ -76,8 +76,6 @@ struct Config {
     from_start: bool,
     limits: Limits,
     alerts: Alerts,
-    /// pilote aussi les IA sans allié humain (--ennemis)
-    enemies: bool,
     /// appels LLM simultanés au plus pour les appels automatiques (--parallele)
     parallel: usize,
 }
@@ -212,10 +210,6 @@ Garde-fous de coût (pour toute la durée du pont) :
   --all-chat             répondre à tous les messages des alliés humains
                          (sinon seulement à « ia ... », « !ia ... » ou au pseudo de l'IA)
   --from-start           relire le log en cours depuis le début
-  --ennemis              pilote aussi les IA sans allié humain (équipes ennemies) : points
-                         stratégiques, alertes et consignes entre IA, jamais d'ordre de chat ;
-                         chaque IA ne voit que le renseignement et le chat de son équipe.
-                         Équipes 100 % IA muettes, sauf option de lobby « mode debug » du mod
   --parallele N          appels LLM automatiques simultanés au plus (défaut : 2)
   --no-alerts            pas d'alerte automatique des IA alliées (menace près d'une base)
   --no-feats             pas de réaction aux hauts faits (pics de destructions, cibles stratégiques)
@@ -262,7 +256,6 @@ fn parse_args() -> Result<Config, String> {
             feats: true,
         },
         from_start: false,
-        enemies: false,
         parallel: 2,
     };
     let mut kind = llm::Kind::OpenAi;
@@ -362,7 +355,6 @@ fn parse_args() -> Result<Config, String> {
                 }
             }
             "--from-start" => c.from_start = true,
-            "--ennemis" => c.enemies = true,
             "--parallele" => c.parallel = (num(&val()?, "--parallele")? as usize).max(1),
             "--no-alerts" => c.alerts.on = false,
             "--no-feats" => c.alerts.feats = false,
@@ -462,7 +454,8 @@ struct Bridge {
     history: VecDeque<(i64, Option<String>, String, Vec<i64>)>,
     /// option de lobby « mode debug » (annoncée par le sim)
     debug: bool,
-    enemies_sent: bool,
+    /// option de lobby « IA pilotées » annoncée par le sim (allies, none, team1, team2, all)
+    piloted: String,
     /// serveur LLM saturé (429) : pas d'appel automatique avant cet instant
     rate_until: Option<Instant>,
     consigne_at: HashMap<i64, Instant>,
@@ -797,7 +790,6 @@ impl Bridge {
         self.think_next.clear();
         self.posture_at.clear();
         self.history.clear();
-        self.enemies_sent = false;
         self.consigne_at.clear();
         self.pending.clear();
         self.in_flight = None;
@@ -881,10 +873,11 @@ impl Bridge {
                     }
                     self.debug = d;
                 }
-                if self.cfg.enemies && !self.enemies_sent && self.live && self.cfg.mode == Mode::Llm {
-                    self.enemies_sent = true;
-                    println!("[pont] --ennemis : les IA sans allié humain sont pilotées aussi");
-                    self.queue(Action::Enemies { on: true }, None);
+                if let Some(p) = v["piloted"].as_str() {
+                    if p != self.piloted {
+                        println!("[pont] IA pilotées (option de lobby) : {p}");
+                        self.piloted = p.to_string();
+                    }
                 }
                 if let Some(i) = v["intel"].as_array() {
                     self.intel = i.clone();
@@ -3877,7 +3870,7 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         game_tick: 0,
         history: VecDeque::new(),
         debug: false,
-        enemies_sent: false,
+        piloted: String::new(),
         rate_until: None,
         consigne_at: HashMap::new(),
         next_seq: None,
