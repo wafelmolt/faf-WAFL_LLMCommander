@@ -1402,6 +1402,37 @@ local function EnemiesNear(i, x, z, r, recent, kind)
     return n
 end
 
+-- Force libre pour un ordre (strike/hold/defend) : meme definition que DLAIAttack.LaunchFist
+-- (unites terrestres de combat terminees, hors ACU, sans ennemi vu a moins de 90) ; DLAI refuse
+-- sous 6 unites (4 pour defendre). Mis en cache 5 s par IA : le releve de l'etat est frequent.
+local FREE_FORCE_RADIUS = 90
+local FreeForceCache = {}
+local function FreeForce(i)
+    local now = GetGameTick()
+    local c = FreeForceCache[i]
+    if c and now - c.tick < 50 then return c.n end
+    local brain = ArmyBrains[i]
+    local n = 0
+    if brain then
+        pcall(function()
+            local M = import(DLAI .. 'M28UnitInfo.lua')
+            local cat = (M and M.refCategoryLandCombat) or (categories.LAND * categories.MOBILE * (categories.DIRECTFIRE + categories.INDIRECTFIRE))
+            cat = cat + categories.EXPERIMENTAL * categories.LAND * categories.MOBILE
+            cat = cat - categories.COMMAND - categories.ENGINEER
+            local seen = {}
+            for _, u in ipairs(brain:GetListOfUnits(cat, false) or {}) do
+                if u and not u.Dead and u:GetFractionComplete() >= 1 and not seen[u] then
+                    seen[u] = true
+                    local pos = u:GetPosition()
+                    if EnemiesNear(i, pos[1], pos[3], FREE_FORCE_RADIUS, RECENT) == 0 then n = n + 1 end
+                end
+            end
+        end)
+    end
+    FreeForceCache[i] = { tick = now, n = n }
+    return n
+end
+
 local ORDER_ENEMY_RADIUS = 100  -- defendre/tenir exige au moins un ennemi mobile vu a moins de 100 de la cible
 local AIR_THREAT_RADIUS = 150   -- orientation air : ennemis aeriens vus pres d'une base de l'equipe...
 local AIR_THREAT_MIN = 6        -- ...au nombre de 6 au moins
@@ -1831,6 +1862,7 @@ function LeverState(i)
     local hold = (HoldUntil[i] or 0) - GetGameTimeSeconds()
     if hold > 0 then st.hold_s = math.ceil(hold) end
     if n <= 0 then st.order_cd = wait end
+    st.free_force = FreeForce(i)
     local f = Focus[i]
     if f and f.untilTick > now then st.focus = f.name; st.focus_s = math.ceil((f.untilTick - now) / 10) end
     local rcd = RESEARCH_COOLDOWN - (GetGameTimeSeconds() - (LastResearch[i] or -1000))
