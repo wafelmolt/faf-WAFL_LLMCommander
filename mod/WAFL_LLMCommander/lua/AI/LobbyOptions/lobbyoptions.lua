@@ -12,4 +12,15 @@ AIOpts = {
             'off', 'on',
         },
     },
+    {
+        default = 1,
+        label = "LLM Commander : IA pilotées",
+        help = "Quelles IA sont pilotées par LLM Commander : alliées d'un humain (défaut), aucune, équipe 1, équipe 2 ou toutes. Un camp piloté sans humain est autonome (points stratégiques, alertes, hauts faits), sans chat. Test A/B : ne piloter qu'un camp. Il faut un joueur (non observateur) pour héberger le pont.",
+        key = 'WAFL_LLM_Piloted',
+        value_text = "%s",
+        value_help = "IA pilotées par LLM Commander : %s",
+        values = {
+            'allies', 'none', 'team1', 'team2', 'all',
+        },
+    },
 }
