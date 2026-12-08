@@ -8,6 +8,7 @@ Version courante : fichier `VERSION` (`0.2.0-preview`, pré-version non validée
 ## Contenu du dépôt
 - `mod/WAFL_LLMCommander/` : le mod (sim + UI), signé Wafèlmolt. À copier dans `mods/`.
 - `bridge/` : programme pont en Rust (`cargo build --release` ; Windows : `--target x86_64-pc-windows-gnu`).
+- `tools/check_lua50.sh` : vérifie que tous les `.lua` du mod se chargent sous Lua 5.0 (celui du jeu), compilé depuis lua/lua.
 - `tools/fake_game.py` : banc de test hors jeu (vrai Lua du mod + faux moteur, nécessite `pip install lupa`).
 - `tools/mock_llm.py` : faux serveur LLM local (flux OpenAI ou Anthropic) pour tester sans clé.
 

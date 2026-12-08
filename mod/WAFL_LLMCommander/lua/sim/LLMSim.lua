@@ -899,7 +899,8 @@ end
 
 function PowerIntel(i, now)
     PowerCount[i] = (PowerCount[i] or 0) + 1
-    if (PowerCount[i] - 1) % POWER_EVERY ~= 0 then return nil end
+    local q = PowerCount[i] - 1
+    if q - math.floor(q / POWER_EVERY) * POWER_EVERY ~= 0 then return nil end  -- pas de % en Lua 5.0
     if not PowerLevelsDone then
         PowerLevelsDone = true
         local ok, m = pcall(import, '/mods/WAFL_SupplyNetwork/lua/SupplyConfig.lua')
