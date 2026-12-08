@@ -3,7 +3,7 @@
 
 Croise le log du jeu (lignes WAFLLLM, relevés « Session time / Game time / Heap ») et, si on
 le donne, le journal du pont (~/.local/state/wafl-llm/bridge.log). Sortie XML par défaut,
-conforme à tools/audit-1.0.xsd ; --format text pour un résumé lisible.
+conforme à tools/audit-1.1.xsd ; --format text pour un résumé lisible.
 
 Usage :
   python3 tools/audit.py ~/.faforever/logs/game_28209120.log \\
@@ -18,11 +18,14 @@ import statistics
 import sys
 import xml.etree.ElementTree as ET
 
-SCHEMA_VERSION = '1.0'
+SCHEMA_VERSION = '1.1'
 NS = 'urn:wafl:llmcommander:audit:1'
 TICKS = 10                      # ticks de simulation par seconde de jeu
 REPLY_WINDOW = 30 * TICKS       # délai max pour compter une réponse à un joueur
 GIFT_WINDOW = 15 * TICKS        # un don annoncé doit partir dans ce délai
+LOSS_WINDOW = 180 * TICKS       # fenêtre de mesure des pertes autour d'un ordre
+GAP_MIN = 480 * TICKS           # 8 min sans ordre appliqué = creux
+WEAK_ZONE = 1                   # frappe vers une zone où l'on voit au plus 1 ennemi mobile
 THREAT_MIN = 8                  # ennemis mobiles près d'une base = menace (comme le pont)
 CATS = ('land', 'air', 'naval', 'exp', 'eng', 'struct')
 CAT_FR = {'land': 'terre', 'air': 'air', 'naval': 'mer', 'exp': 'exp', 'eng': 'ing', 'struct': 'bât'}
@@ -291,6 +294,34 @@ class Audit:
         z = next((z for z in seen.get('zones', []) if z.get('z') == zone), None)
         return z.get('mob', 0) if z else 0
 
+    def losses(self, ai, t0, t1):
+        """(pertes de notre camp, pertes du camp adverse) en masse entre deux ticks.
+        Les pertes d'un camp = masse tuée par l'autre camp (compteur « kmass » de chaque armée)."""
+        a, b = self.g.state_at(t0), self.g.state_at(t1)
+        if not a or not b:
+            return None
+        team = set(self.g.team(ai))
+        old = {x['i']: x.get('kmass', 0) for x in a[1]}
+        def k(st, mine):
+            # par armée, sans valeur négative : le compteur peut reculer (armée morte, relevé incomplet)
+            return sum(max(0, x.get('kmass', 0) - old.get(x['i'], 0)) for x in st[1] if (x['i'] in team) == mine)
+        return (k(b, False), k(b, True))
+
+    def gaps(self):
+        """Creux : plus de GAP_MIN ticks sans ordre appliqué (du début au 1er ordre, entre deux, et jusqu'à la fin)."""
+        g, out = self.g, []
+        for ai in g.llm_ais:
+            ticks = sorted(l['tick'] for l in g.levers if l.get('type') == 'order' and l.get('ok') and l['army'] == ai)
+            marks = [0] + ticks + [g.last_tick]
+            for t0, t1 in zip(marks, marks[1:]):
+                if t1 - t0 >= GAP_MIN:
+                    loss = self.losses(ai, t0, t1)
+                    out.append((ai, t0, t1, loss))
+                    ls = f" ; pertes masse nous {loss[0]}, adversaire {loss[1]}" if loss else ''
+                    self.find('moyenne', 'creux_ordres', t0,
+                              f"{g.nick.get(ai)} : {(t1 - t0) // TICKS // 60} min sans ordre ({clock(t0)} → {clock(t1)}){ls}")
+        return out
+
     def tactics(self):
         g = self.g
         orders = []
@@ -304,8 +335,16 @@ class Audit:
             if not zone:
                 continue
             ai = l['army']
-            orders.append((l, zone, [self.zone_enemies(ai, zone, l['tick'] + d * TICKS) for d in (0, 60, 120)]))
+            n = [self.zone_enemies(ai, zone, l['tick'] + d * TICKS) for d in (0, 60, 120)]
+            t = l['tick']
+            after = self.losses(ai, t, min(t + LOSS_WINDOW, g.last_tick))
+            before = self.losses(ai, max(t - LOSS_WINDOW, 0), t)
+            orders.append((l, zone, n, after, before))
+            if l.get('arg') == 'strike' and n[0] is not None and n[0] <= WEAK_ZONE:
+                self.find('moyenne', 'frappe_zone_faible', t,
+                          f"frappe vers {zone} avec {n[0]} ennemi(s) mobile(s) vu(s) : cible mal choisie ou renseignement absent")
         # menaces : épisodes où une base a ≥ THREAT_MIN ennemis proches
+        self.gap_list = self.gaps()
         threats, open_ep = [], {}
         for tick, _, intel in g.states:
             for t in intel:
@@ -522,9 +561,20 @@ def to_xml(a):
                                         'type': s.get('type', ''), 'zone': s.get('zone', ''),
                                         'commente': str(r is not None).lower()})
     tc = ET.SubElement(root, q('tactique'))
-    for l, zone, n in a.orders:
-        ET.SubElement(tc, q('ordre'), {'t': str(l['tick']), 'ia': str(l['army']), 'type': str(l.get('arg')), 'zone': zone,
-                                       'ennemisAvant': fmt(n[0]), 'ennemis60s': fmt(n[1]), 'ennemis120s': fmt(n[2])})
+    for l, zone, n, after, before in a.orders:
+        at = {'t': str(l['tick']), 'ia': str(l['army']), 'type': str(l.get('arg')), 'zone': zone,
+              'ennemisAvant': fmt(n[0]), 'ennemis60s': fmt(n[1]), 'ennemis120s': fmt(n[2]),
+              'faible': str(l.get('arg') == 'strike' and n[0] is not None and n[0] <= WEAK_ZONE).lower()}
+        if after:
+            at.update(pertesNous=str(after[0]), pertesAdversaire=str(after[1]))
+        if before:
+            at.update(pertesNousAvant=str(before[0]), pertesAdversaireAvant=str(before[1]))
+        ET.SubElement(tc, q('ordre'), at)
+    for ai, t0, t1, loss in a.gap_list:
+        at = {'ia': str(ai), 'debut': str(t0), 'fin': str(t1), 'duree': str((t1 - t0) // TICKS)}
+        if loss:
+            at.update(pertesNous=str(loss[0]), pertesAdversaire=str(loss[1]))
+        ET.SubElement(tc, q('creux'), at)
     for ai, base, ep, react in a.threats:
         ET.SubElement(tc, q('menace'), {'debut': str(ep['start']), 'fin': str(ep['end']), 'ia': str(ai), 'base': str(base),
                                         'zone': str(ep.get('zone') or ''), 'pic': str(ep['peak']), 'reaction': react})
@@ -572,6 +622,11 @@ def to_text(a):
     w(f"Style : {a.n_meta} message(s) qui commentent ses règles ou parlent à la 3e personne, {a.n_en} en anglais")
     w(f"Tactique : {len(a.orders)} ordres, {len(a.threats)} menaces "
       f"({sum(1 for t in a.threats if t[3] == 'aucune')} sans réaction)")
+    for l, zone, n, after, before in a.orders:
+        lo = f", pertes masse 3 min après : nous {after[0]} / adversaire {after[1]}" if after else ''
+        w(f"  ordre {clock(l['tick'])} {l.get('arg')} → {zone} (ennemis vus {fmt(n[0])}){lo}")
+    for ai, t0, t1, _ in a.gap_list:
+        w(f"  creux : {g.nick.get(ai)} {clock(t0)} → {clock(t1)}")
     for ai, cats in a.intel.items():
         if all(v is None for v in cats.values()):
             continue

@@ -92,7 +92,7 @@ if [ -z "${E2E_ARGS:-}" ]; then
         || { echo "ÉCHEC : réflexion demandée à chaque appel"; fail=1; }
 fi
 if command -v xmllint >/dev/null; then
-    xmllint --noout --schema "$ROOT/tools/audit-1.0.xsd" "$W/audit.xml" || { echo "ÉCHEC : audit non conforme au schéma"; fail=1; }
+    xmllint --noout --schema "$ROOT/tools/audit-1.1.xsd" "$W/audit.xml" || { echo "ÉCHEC : audit non conforme au schéma"; fail=1; }
 fi
 for want in 'repondu="true"' 'type="give"' 'type="demande"'; do
     if ! grep -q "$want" "$W/audit.xml"; then echo "ÉCHEC : « $want » absent de l'audit"; fail=1; fi
