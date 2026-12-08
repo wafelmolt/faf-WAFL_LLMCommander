@@ -242,9 +242,10 @@ local TREND_SCANS = 3   -- tendance calculee sur 3 releves (15 s), pour lisser l
 --- Ce que l'equipe de l'IA `i` sait de l'ennemi, par zone, et pres de chaque base alliee.
 --- On part de la comptabilite des unites reperees (derniere position connue) plutot que
 --- de la seule vue instantanee : un eclaireur qui passe ne fait plus varier les zones de 40 unites.
--- Bissection memoire (WAFL_LLM_Bisect = etapes) : 1 = rien, 2 = + balayage des ennemis, 3 = + memorisation et zones, 4 = tout.
--- Pilote par StateThread selon la minute de jeu ; 4 en usage normal.
-local IntelStage = 4
+-- Bissection memoire (WAFL_LLM_Bisect = etapes) : 1 = rien, 2 = + balayage des ennemis, 3 = + memorisation et zones,
+-- 4 = + leviers et blobs, 5 = + points d'interet, 6 = + forces, 7 = + marqueurs de blobs, 8 = tout.
+-- Pilote par StateThread selon le temps de jeu ; 8 en usage normal.
+local IntelStage = 8
 local function EmptyIntel(i) return { army = i, zones = {}, near = {}, enemies = {}, levers = {} } end
 
 local function TeamIntel(i, brain, markBlobs)
@@ -348,20 +349,24 @@ local function TeamIntel(i, brain, markBlobs)
     -- blobs d'abord : Danger() s'appuie sur le vecteur de chaque blob
     local okb, blobs, found = pcall(Blobs, i, now)
     if not okb then Json.Emit('err', { where = 'blobs', msg = tostring(blobs) }); blobs = nil end
+    if IntelStage < 5 then return { army = i, zones = out, near = near, enemies = seen, levers = lv, blobs = blobs } end
     local okp, poi = pcall(Poi, i)
     if not okp then Json.Emit('err', { where = 'poi', msg = tostring(poi) }); poi = nil end
     if okb and okp and poi and found then
         local okj, err = pcall(ProjectBlobs, found, poi.team)
         if not okj then Json.Emit('err', { where = 'blob_proj', msg = tostring(err) }) end
     end
+    if IntelStage < 6 then return { army = i, zones = out, near = near, enemies = seen, levers = lv, blobs = blobs, poi = poi } end
     local okf, forces = pcall(Forces, i)
     if not okf then Json.Emit('err', { where = 'forces', msg = tostring(forces) }); forces = nil end
     local feats = PendingFeats[i]
     PendingFeats[i] = nil
+    if IntelStage < 7 then markBlobs = false end
     if okb and markBlobs then
         local okm, err = pcall(MarkBlobs, i, found)
         if not okm then Json.Emit('err', { where = 'blob_marks', msg = tostring(err) }) end
     end
+    if IntelStage < 8 then return { army = i, zones = out, near = near, enemies = seen, levers = lv, blobs = blobs, poi = poi, forces = forces, feats = feats } end
     local okw, power = pcall(PowerIntel, i, now)
     if not okw then Json.Emit('err', { where = 'power', msg = tostring(power) }); power = nil end
     return { army = i, zones = out, near = near, enemies = seen, levers = lv, poi = poi, forces = forces,
@@ -1557,9 +1562,10 @@ local function StateThread()
             if not okm then Json.Emit('err', { where = 'mem', msg = tostring(errm) }) end
         end
         if stage == 'etapes' then
-            -- minutes de jeu 0-4 : etat seul ; 4-8 : + balayage ; 8-12 : + memorisation ; apres : tout
-            local minutes = GetGameTimeSeconds() / 60
-            IntelStage = math.min(4, 1 + math.floor(minutes / 4))
+            -- 0-2 min : etapes 1 a 3 (mesurees saines, 25-30 Mo/min) ; puis un palier de 3 min par etape 4 a 8
+            local secs = GetGameTimeSeconds()
+            IntelStage = 3
+            if secs >= 120 then IntelStage = math.min(8, 4 + math.floor((secs - 120) / 180)) end
         end
         local ok, err = true, nil
         if stage ~= 'probe' then ok, err = pcall(EmitState) end

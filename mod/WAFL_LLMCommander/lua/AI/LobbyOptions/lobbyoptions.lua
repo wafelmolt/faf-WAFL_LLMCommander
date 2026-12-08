@@ -37,7 +37,7 @@ AIOpts = {
     {
         default = 1,
         label = "LLM Commander : bissection mémoire (test)",
-        help = "full = tout actif (défaut). state = état envoyé au pont + sonde mémoire, sans leviers ni suivi des ACU. probe = sonde mémoire seule. etapes = comme state, avec le renseignement ennemi activé par paliers de 4 min de jeu (0-4 rien, 4-8 balayage, 8-12 mémorisation, ensuite tout). Sert à trouver quelle partie du mod fait monter la mémoire du jeu ; en dehors de ce test, laisser sur full.",
+        help = "full = tout actif (défaut). state = état envoyé au pont + sonde mémoire, sans leviers ni suivi des ACU. probe = sonde mémoire seule. etapes = comme state, avec le renseignement ennemi activé par paliers de 3 min de jeu à partir de 2 min (leviers+blobs, puis points d'intérêt, forces, marqueurs, puissance). Sert à trouver quelle partie du mod fait monter la mémoire du jeu ; en dehors de ce test, laisser sur full.",
         key = 'WAFL_LLM_Bisect',
         value_text = "%s",
         value_help = "Bissection mémoire LLM Commander : %s",
