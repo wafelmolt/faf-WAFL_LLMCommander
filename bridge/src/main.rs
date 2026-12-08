@@ -12,6 +12,7 @@ mod kb;
 mod launch;
 mod levers;
 mod llm;
+mod trade;
 mod tts;
 
 use follow::LogEvent;
@@ -493,6 +494,9 @@ struct Bridge {
     poi_lvl: HashMap<(i64, String), u64>,
     /// hauts faits : suivi des destructions par armée, et dernière réaction par IA
     feats: HashMap<i64, FeatTrack>,
+    /// bilan masse détruite / perdue sur 3 min, et cibles des derniers ordres par IA
+    trade: trade::TradeTrack,
+    order_log: HashMap<i64, VecDeque<(Instant, String)>>,
     feat_said: HashMap<i64, Instant>,
     /// cibles stratégiques détruites en attente d'une IA libre (gardées FEAT_KEEP)
     feat_queue: Vec<(Instant, i64, Value)>,
@@ -1807,6 +1811,18 @@ Ils meurent probablement en construisant hors de ta base ou sous le feu : "
                 out.push(t);
             }
         }
+        let mut team = allies.to_vec();
+        team.push(me);
+        if let Some(l) = self.trade.trade(&team).as_ref().and_then(trade::trade_line) {
+            out.push(l);
+        }
+        if let Some((target, n, total)) = self
+            .order_log
+            .get(&me)
+            .and_then(|o| trade::dominant_target(o, Instant::now()))
+        {
+            out.push(trade::diversity_line(&target, n, total));
+        }
         out
     }
 
@@ -2716,6 +2732,21 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 println!("[levier] {nick} → {}", t.label);
                 self.acted.insert(ctx);
                 self.team_order_mark(ctx, army, tag);
+                if let Action::Lever { kind: "order", fields, .. } = &t.action {
+                    // cible = zone, ou « blob N » / « base » (le verbe n'entre pas : frapper et
+                    // défendre la même zone comptent ensemble)
+                    let key = fields
+                        .iter()
+                        .find(|(f, _)| matches!(*f, "zone" | "blob" | "base"))
+                        .map(|(f, v)| if *f == "zone" { format!("la zone {v}") } else { format!("le {f} {v}") });
+                    if let Some(key) = key {
+                        let log = self.order_log.entry(army).or_default();
+                        log.push_back((Instant::now(), key));
+                        while log.len() > 40 {
+                            log.pop_front();
+                        }
+                    }
+                }
                 if matches!(&t.action, Action::Lever { kind: "give", .. }) {
                     // l'annonce passe avant le don, dont le jeu donne ensuite le montant réel
                     for p in self.promised.remove(&army).unwrap_or_default() {
@@ -3278,6 +3309,14 @@ suis le tableau d'arbitrage."
     fn check_feats(&mut self, strategic: &[(i64, Value)], now: Instant) {
         // le suivi des pics tourne toujours (sinon un pic serait vu en retard) ; la réaction non
         let mut peaks = Vec::new();
+        let snap: Vec<(i64, i64)> = self
+            .armies
+            .iter()
+            .filter_map(|a| Some((a["i"].as_i64()?, a["kmass"].as_i64()?)))
+            .collect();
+        if !snap.is_empty() {
+            self.trade.push(now, snap);
+        }
         for a in &self.armies {
             let (Some(i), Some(k)) = (a["i"].as_i64(), a["kmass"].as_i64()) else {
                 continue;
@@ -4276,6 +4315,8 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         consent: HashMap::new(),
         poi_lvl: HashMap::new(),
         feats: HashMap::new(),
+        trade: trade::TradeTrack::default(),
+        order_log: HashMap::new(),
         feat_said: HashMap::new(),
         feat_queue: Vec::new(),
         kb: match kb::Kb::new() {
