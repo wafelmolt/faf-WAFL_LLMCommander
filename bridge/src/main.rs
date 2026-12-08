@@ -49,8 +49,9 @@ const ALERT_BACKLOG_KEEP: Duration = Duration::from_secs(120);
 const MEX_SPOT_SILENCE: Duration = Duration::from_secs(900);
 /// une annonce d'extracteur au plus par IA et par joueur dans ce délai (les autres sont regroupées)
 const MEX_PAIR_SILENCE: Duration = Duration::from_secs(90);
-/// délai pendant lequel une cible déjà frappée par une IA de l'équipe n'est pas redonnée à une autre
-const TEAM_ORDER_GAP: Duration = Duration::from_secs(180);
+/// masse détruite (par les deux camps, depuis le début de la frappe) à partir de laquelle on juge
+/// qu'une frappe d'une IA alliée a engagé le combat : avant, un renfort indépendant est refusé
+const JOIN_EVIDENCE: i64 = 500;
 /// un commentaire de signal au plus par joueur pendant ce délai
 const SIGNAL_COOLDOWN: Duration = Duration::from_secs(30);
 
@@ -428,6 +429,15 @@ fn parse_args() -> Result<Config, String> {
     Ok(c)
 }
 
+/// Frappe ordonnée par le pont : référence pour juger si elle gagne (K/D en masse).
+struct StrikeTrack {
+    target: String,
+    /// requête LLM qui l'a décidée
+    req: u64,
+    kills0: i64,
+    losses0: i64,
+}
+
 enum Ev {
     Log(LogEvent),
     Llm { army: i64, chunk: llm::Chunk },
@@ -544,8 +554,11 @@ struct Bridge {
     host_refused: bool,
     /// répartition des rôles entre IA alliées : armée → (rôle, depuis quand, armée qui a décidé)
     roles: HashMap<i64, (Role, Instant, i64)>,
-    /// dernière frappe ordonnée par (IA, cible) : pas deux IA d'une équipe sur la même cible
-    team_strikes: HashMap<(i64, String), Instant>,
+    /// frappe en cours de chaque IA : cible, décision qui l'a donnée, masse tuée par son camp et par
+    /// l'adversaire au départ (pour juger du K/D avant d'envoyer un renfort)
+    team_strikes: HashMap<i64, StrikeTrack>,
+    /// numéro de la requête LLM en cours, par IA (même décision = même numéro)
+    call_req: HashMap<i64, u64>,
 }
 
 impl Bridge {
@@ -2463,6 +2476,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             tools_len / 4,
             llm::SYSTEM_PROMPT.len() / 4
         );
+        self.call_req.insert(army, self.requests);
         self.current.insert(army, ask);
         self.said.remove(&army);
         self.thought.remove(&army);
@@ -2662,7 +2676,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 }
                 println!("[levier] {nick} → {}", t.label);
                 self.acted.insert(ctx);
-                self.team_order_mark(army, tag);
+                self.team_order_mark(ctx, army, tag);
                 if matches!(&t.action, Action::Lever { kind: "give", .. }) {
                     // l'annonce passe avant le don, dont le jeu donne ensuite le montant réel
                     for p in self.promised.remove(&army).unwrap_or_default() {
@@ -2680,9 +2694,33 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         }
     }
 
-    /// Frappe déjà ordonnée à la même cible par une IA de la même équipe depuis moins de
-    /// TEAM_ORDER_GAP (game_28239085 : 4 frappes sur la zone C en 192 s, une par IA). Seulement
-    /// pour les décisions autonomes (point stratégique, alerte), jamais pour un joueur.
+    /// Masse détruite par le camp de `army` (lui et ses alliés) et par l'adversaire (cumul des armées).
+    fn kills_losses(&self, army: i64) -> (i64, i64) {
+        let allies: Vec<i64> = self
+            .army(|a| a["i"] == army)
+            .and_then(|a| a["allies"].as_array())
+            .map(|v| v.iter().filter_map(|x| x.as_i64()).collect())
+            .unwrap_or_default();
+        let (mut k, mut l) = (0, 0);
+        for a in &self.armies {
+            let (Some(i), Some(km)) = (a["i"].as_i64(), a["kmass"].as_i64()) else {
+                continue;
+            };
+            if i == army || allies.contains(&i) {
+                k += km;
+            } else {
+                l += km;
+            }
+        }
+        (k, l)
+    }
+
+    /// Frappe vers une cible déjà frappée par une autre IA de l'équipe, décidée à part (autre
+    /// requête) : refusée, sauf si cette frappe gagne. Pas de délai : la condition est le K/D en
+    /// masse du camp depuis le début de la frappe (game_28239085 : 4 frappes sur la zone C, une par
+    /// IA, sans regarder si la première réussissait). Les renforts d'une même décision (le point
+    /// d'équipe répartit une attaque coordonnée) passent toujours. Seulement pour les décisions
+    /// autonomes (point stratégique, alerte), jamais pour un joueur.
     fn team_duplicate(&self, ctx: i64, army: i64, tag: &str) -> Option<String> {
         let scope = self.current.get(&ctx).map(|a| a.scope)?;
         if !matches!(scope, Scope::Review | Scope::Alert) || !tag.starts_with("frapper ") {
@@ -2690,26 +2728,47 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         }
         let target = tag.trim_start_matches("frapper ").trim();
         let team = self.ai_team(army);
-        self.team_strikes
-            .iter()
-            .find(|((who, t), at)| {
-                *who != army && team.contains(who) && t == target && at.elapsed() < TEAM_ORDER_GAP
-            })
-            .map(|((who, _), at)| {
-                format!(
-                    "{} frappe déjà « {target} » (il y a {} s) : choisis une autre cible ou un autre levier",
-                    self.nick(*who),
-                    at.elapsed().as_secs()
-                )
-            })
+        let this_req = self.call_req.get(&ctx).copied();
+        let (kills, losses) = self.kills_losses(army);
+        for (who, s) in &self.team_strikes {
+            if *who == army || !team.contains(who) || s.target != target {
+                continue;
+            }
+            if this_req == Some(s.req) {
+                continue; // même décision : attaque coordonnée voulue
+            }
+            let (dk, dl) = ((kills - s.kills0).max(0), (losses - s.losses0).max(0));
+            let who = self.nick(*who);
+            if dk + dl < JOIN_EVIDENCE {
+                return Some(format!(
+                    "{who} frappe déjà « {target} » sans combat mesuré pour l'instant : n'envoie pas un renfort à l'aveugle, \
+choisis une autre cible ou un autre levier (ou attends que sa frappe engage)"
+                ));
+            }
+            if dk < dl {
+                return Some(format!(
+                    "la frappe de {who} sur « {target} » perd (masse détruite {dk} contre {dl} perdue depuis son départ) : \
+n'y envoie pas un renfort"
+                ));
+            }
+            // la frappe gagne (K/D ≥ 1) : le renfort est permis
+        }
+        None
     }
 
-    fn team_order_mark(&mut self, army: i64, tag: &str) {
+    fn team_order_mark(&mut self, ctx: i64, army: i64, tag: &str) {
         let tag = tag.to_lowercase();
-        if let Some(t) = tag.strip_prefix("frapper ") {
-            self.team_strikes
-                .insert((army, t.trim().to_string()), Instant::now());
+        let Some(target) = tag.strip_prefix("frapper ") else {
+            return;
+        };
+        let target = target.trim().to_string();
+        // renouvellement de la même frappe : on garde la référence de départ
+        if self.team_strikes.get(&army).is_some_and(|s| s.target == target) {
+            return;
         }
+        let (kills0, losses0) = self.kills_losses(army);
+        let req = self.call_req.get(&ctx).copied().unwrap_or(0);
+        self.team_strikes.insert(army, StrikeTrack { target, req, kills0, losses0 });
     }
 
     /// Marqueur texte sur chaque zone citée (« zone N ») : ce qu'on y sait de l'ennemi.
@@ -4142,6 +4201,7 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         humans: HashMap::new(),
         roles: HashMap::new(),
         team_strikes: HashMap::new(),
+        call_req: HashMap::new(),
         focus: None,
         host_refused: false,
         tts: None,
