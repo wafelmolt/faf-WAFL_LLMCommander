@@ -31,6 +31,8 @@ const HISTORY: usize = 12;
 /// Phrases dites au plus par réponse du LLM : le chat doit rester lisible.
 const MAX_SENTENCES: usize = 2;
 /// après un refus « aucune force disponible », l'outil ordre est retiré pendant ce délai
+/// unités terrestres libres minimum pour un ordre (DLAI : 4 pour défendre, 6 sinon)
+const MIN_FREE_FORCE: i64 = 4;
 const NO_FORCE_PAUSE: Duration = Duration::from_secs(60);
 /// Délai minimal entre deux postures différentes d'une même IA.
 const POSTURE_HYSTERESIS: Duration = Duration::from_secs(600);
@@ -1760,6 +1762,17 @@ Ils meurent probablement en construisant hors de ta base ou sous le feu : "
                 "ton groupe d'attaque est déjà en garde encore {h} s (dernier ordre défendre/tenir) : n'en redonne pas"
             ));
         }
+        if let Some(n) = lv["free_force"].as_i64() {
+            if n < MIN_FREE_FORCE {
+                parts.push(format!(
+                    "aucune force libre pour un ordre ({n} unité(s) terrestre(s) libre(s), il en faut 4 pour défendre, 6 pour frapper ou tenir) : outil ordre retiré"
+                ));
+            } else if n < 6 {
+                parts.push(format!(
+                    "{n} unités terrestres libres : défendre possible, frapper et tenir exigent 6"
+                ));
+            }
+        }
         if self
             .no_force
             .get(&me)
@@ -2341,6 +2354,13 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                     .iter()
                     .find(|t| t["army"] == army)
                     .is_some_and(|t| t["levers"]["order_cd"].is_i64())
+                    // aucune force libre (DLAI refuse sous 4 unités libres, game_28237596 : 5 frappes sur 7 refusées)
+                    || self
+                        .intel
+                        .iter()
+                        .find(|t| t["army"] == army)
+                        .and_then(|t| t["levers"]["free_force"].as_i64())
+                        .is_some_and(|n| n < MIN_FREE_FORCE)
                     || self
                         .no_force
                         .get(&army)
