@@ -273,6 +273,8 @@ Après une partie, chez toi :
 ```bash
 python3 tools/audit.py ~/.faforever/logs/game_NNN.log --bridge ~/.local/state/wafl-llm/bridge.log -o audit-NNN.xml
 python3 tools/audit.py ~/.faforever/logs/game_NNN.log --bridge ~/.local/state/wafl-llm/bridge.log --format text
+
+**Rapports de force (mesure seule, issue #66)** : le sim journalise toutes les 15 s, dans le champ `power` de l'état, la puissance des groupes de l'équipe et celle de l'ennemi connu (classes sol, air, anti-air : n, PV, DPS soutenu, salve d'ouverture, portée), la confiance `c` (part de la force ennemie vue) et, si Supply est actif, la réserve et le facteur de cadence. Aucune décision ne l'utilise encore. `python3 tools/power_calibrate.py game_*.log` compare effectifs, loi linéaire, quadratique, mélange et simulation d'Euler au bilan des pertes à 3 min (corrélation de rang, signe juste).
 ```
 Le script croise le log du jeu et la partie du journal du pont qui le concerne :
 - **cohérence** : dons annoncés mais non partis, leviers inexistants (repli, construction…), chiffres
