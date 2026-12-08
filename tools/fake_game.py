@@ -90,7 +90,10 @@ local NoUnits = { EXPERIMENTAL = true, ANTIMISSILE = true, NUKE = true, FACTORY 
 function Brain:GetListOfUnits(c, b)
   if c[1] == "COMMAND" then return {Acu(self)} end
   if NoUnits[c[1]] then return {} end
-  return {FakeUnit("AIR"), FakeUnit("LAND"), FakeUnit("AIR")}
+  -- les unites deja produites restent en vie (sinon chaque releve compterait des avions perdus)
+  self.made = self.made or {}
+  table.insert(self.made, FakeUnit("AIR")); table.insert(self.made, FakeUnit("LAND")); table.insert(self.made, FakeUnit("AIR"))
+  return {unpack(self.made)}
 end
 function Brain:GetEconomyRequested(r) return r == "MASS" and 1.0 or 50 end
 function Brain:GetEconomyStoredRatio(r) return r == "MASS" and (self.BrainType == "Human" and 0.92 or 0.3) or 0.05 end
