@@ -1517,10 +1517,49 @@ end
 
 local LeverTick  -- defini plus bas, avec les leviers
 
+--- Sonde memoire (issue « Reduire la memoire du sim », mesure SEULE) : toutes les MEM_PERIOD secondes,
+--- tas Lua en Ko (collectgarbage('count'), Lua 5.0 = Ko), effectif de chaque memorisation du mod et nombre
+--- d'unites vivantes. Avec WAFL_LLM_Debug on, un ramasse-miettes complet precede la 2e mesure (`ret` = tas
+--- retenu, sans les dechets) : coute quelques dizaines de ms, donc pas hors debug.
+local MEM_PERIOD = 60
+local function Size(t)
+    local n = 0
+    for _ in pairs(t or {}) do n = n + 1 end
+    return n
+end
+local function SizeNested(t)
+    local n = 0
+    for _, v in pairs(t or {}) do n = n + Size(v) end
+    return n
+end
+local function MemProbe()
+    local units = 0
+    for _, brain in ipairs(ArmyBrains) do
+        local ok, n = pcall(brain.GetCurrentUnits, brain, categories.ALLUNITS)
+        if ok and n then units = units + n end
+    end
+    local out = { heap = Round(collectgarbage('count')), units = units,
+        known = SizeNested(Known), own = SizeNested(OwnSeen), built = SizeNested(Built),
+        acu = Size(AcuWatch), khist = SizeNested(KHist), blobs = SizeNested(BlobTrack),
+        intel = SizeNested(LastIntel), profiles = Size(Profiles), gift = Size(LastGift),
+        mark = Size(LastMark), scout = Size(ScoutZone) + Size(ScoutBusy) }
+    if DebugChat() then
+        collectgarbage()
+        out.ret = Round(collectgarbage('count'))
+    end
+    Json.Emit('mem', out)
+end
+
 local function StateThread()
     WaitSeconds(2)
     Json.Emit('sim_hello', { proto = PROTOCOL, tick = GetGameTick() })
+    local round = 0
     while true do
+        round = round + 1
+        if round - math.floor(round / (MEM_PERIOD / STATE_PERIOD)) * (MEM_PERIOD / STATE_PERIOD) == 0 then
+            local okm, errm = pcall(MemProbe)
+            if not okm then Json.Emit('err', { where = 'mem', msg = tostring(errm) }) end
+        end
         local ok, err = pcall(EmitState)
         if not ok then Json.Emit('err', { where = 'state', msg = tostring(err) }) end
         local ok2, err2 = pcall(LeverTick)
