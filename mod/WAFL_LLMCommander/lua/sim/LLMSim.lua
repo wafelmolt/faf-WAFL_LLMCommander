@@ -7,6 +7,7 @@
 --------------------------------------------------------------------------------
 
 local Json = import('/mods/WAFL_LLMCommander/lua/Json.lua')
+local Power = import('/mods/WAFL_LLMCommander/lua/sim/LLMPower.lua')
 
 local STATE_PERIOD = 5       -- secondes de jeu entre deux resumes
 local NEAR_BASE = 0.2        -- rayon "pres de la base", en part de la taille de carte
@@ -353,8 +354,10 @@ local function TeamIntel(i, brain, markBlobs)
         local okm, err = pcall(MarkBlobs, i, found)
         if not okm then Json.Emit('err', { where = 'blob_marks', msg = tostring(err) }) end
     end
+    local okw, power = pcall(PowerIntel, i, now)
+    if not okw then Json.Emit('err', { where = 'power', msg = tostring(power) }); power = nil end
     return { army = i, zones = out, near = near, enemies = seen, levers = lv, poi = poi, forces = forces,
-        feats = feats, blobs = blobs, share = ShareOut(i) }
+        feats = feats, blobs = blobs, share = ShareOut(i), power = power }
 end
 
 
@@ -857,6 +860,143 @@ function Forces(i)
     end
     table.sort(out, function(a, b) return a.m > b.m end)
     return out
+end
+
+--------------------------------------------------------------------------------
+-- Puissance de combat (issue #66, etape 1 : MESURE SEULE, aucune decision n'en depend).
+-- Voir LLMPower.lua. Journalise, pour l'equipe de l'IA i, la puissance de ses groupes et celle
+-- de l'ennemi connu (vu depuis moins de RECENT), en lineaire et en quadratique, avec la
+-- confiance c (part vue de la force ennemie reelle, VisShare) et, si Supply est actif, le
+-- facteur de cadence alpha selon la reserve (ACU exempt : exclu de la mesure, voir #67).
+-- Limite connue : les PV d'une unite ennemie sont ses PV max reels (recherche comprise) et
+-- sa sante au dernier contact ; les bonus de degats de recherche ne sont pas pris en compte.
+--------------------------------------------------------------------------------
+local POWER_EVERY = 3        -- une mesure tous les 3 releves (15 s) : cout borne
+local PowerCount = {}
+local PowerLevelsDone = false
+
+local function PowerZone(zones, zn)
+    local z = zones[zn]
+    if not z then
+        z = { own = Power.NewSide(), en = Power.NewSide() }
+        zones[zn] = z
+    end
+    return z
+end
+
+local function SupplyAcc() return { n = 0, res = 0, alpha = 0, dry = 0 } end
+local function SupplyAdd(a, res, alpha)
+    if not res then return end
+    a.n = a.n + 1
+    a.res = a.res + res
+    a.alpha = a.alpha + alpha
+    if res < DRY then a.dry = a.dry + 1 end
+end
+local function SupplyOut(a)
+    if a.n <= 0 then return nil end
+    return { n = a.n, res = Round(a.res / a.n), alpha = Round(100 * a.alpha / a.n) / 100, dry = a.dry }
+end
+
+function PowerIntel(i, now)
+    PowerCount[i] = (PowerCount[i] or 0) + 1
+    if (PowerCount[i] - 1) % POWER_EVERY ~= 0 then return nil end
+    if not PowerLevelsDone then
+        PowerLevelsDone = true
+        local ok, m = pcall(import, '/mods/WAFL_SupplyNetwork/lua/SupplyConfig.lua')
+        if ok and m and m.Config then Power.SetLevels(m.Config.Levels) end
+    end
+    local own, en = Power.NewSide(), Power.NewSide()
+    local zones = {}
+    local supOwn, supEn, relays = SupplyAcc(), SupplyAcc(), 0
+    -- nos groupes : toute l'equipe, ACU exclu (SACU inclus)
+    local cat = categories.MOBILE * (categories.LAND + categories.NAVAL + categories.AIR)
+        - categories.ENGINEER - categories.COMMAND
+    for _, j in ipairs(TeamArmies(i)) do
+        local units = ArmyBrains[j]:GetListOfUnits(cat, false) or {}
+        for n, u in ipairs(units) do
+            if n > MAX_FORCES then break end
+            if not u.Dead then
+                local ok, bp = pcall(u.GetBlueprint, u)
+                if ok and bp then
+                    local p = Power.CombatProfile(bp)
+                    if p.dg > 0 or p.da > 0 then
+                        local okh, hp = pcall(function() return u:GetHealth() end)
+                        local res = Reserve(u)
+                        local alpha = Power.Alpha(res)
+                        SupplyAdd(supOwn, res, alpha)
+                        local air = EntityCategoryContains(categories.AIR, u)
+                        local pos = u:GetPosition()
+                        Power.AddUnit(own, p, okh and hp or p.hp, alpha, air, true)
+                        Power.AddUnit(PowerZone(zones, ZoneOf(pos[1], pos[3])).own, p, okh and hp or p.hp, alpha, air, true)
+                    end
+                end
+            end
+        end
+    end
+    -- ennemis connus (mobiles, vus recemment)
+    for _, f in pairs(Known[i] or {}) do
+        local u = f.unit
+        if f.kind == 'struct' then
+            if f.relay == nil then
+                f.relay = Cat('SUPPLYRELAY') and EntityCategoryContains(Cat('SUPPLYRELAY'), u) and true or false
+            end
+            if f.relay then relays = relays + 1 end
+        elseif f.kind and f.kind ~= 'eng' and f.pos and now - f.seen <= RECENT then
+            if f.cp == nil then
+                local ok, bp = pcall(u.GetBlueprint, u)
+                f.cp = ok and bp and Power.CombatProfile(bp) or false
+                f.mob = EntityCategoryContains(categories.MOBILE, u) and true or false
+                f.air = EntityCategoryContains(categories.AIR, u) and true or false
+                f.cmd = EntityCategoryContains(categories.COMMAND, u) and true or false
+            end
+            if f.cp and f.mob and not f.cmd and (f.cp.dg > 0 or f.cp.da > 0) then
+                if f.seen == now then
+                    local ok, frac = pcall(function() return u:GetHealth() / math.max(1, u:GetMaxHealth()) end)
+                    f.hpf = ok and frac or 1
+                    f.res = Reserve(u)
+                end
+                local okm, mx = pcall(u.GetMaxHealth, u)
+                local hp = (okm and mx or f.cp.hp) * (f.hpf or 1)
+                local alpha = Power.Alpha(f.res)
+                SupplyAdd(supEn, f.res, alpha)
+                Power.AddUnit(en, f.cp, hp, alpha, f.air, true)
+                Power.AddUnit(PowerZone(zones, ZoneOf(f.pos[1], f.pos[3])).en, f.cp, hp, alpha, f.air, true)
+            end
+        end
+    end
+    local vs = VisShare[i] or {}
+    local c = { sol = vs.land or vs.naval or 1, air = vs.air or 1 }
+    c.aa = c.sol
+    local r, rv, est = {}, {}, {}
+    for _, k in ipairs({ 'sol', 'air', 'aa' }) do
+        local e = Power.Scale(en[k], c[k], SHARE_FLOOR)
+        est[k] = Power.Out(e)
+        r[k] = Power.OutRatios(Power.Ratios(own[k], e, c[k]))
+        rv[k] = Power.OutRatios(Power.Ratios(own[k], en[k], c[k]))
+    end
+    local zout = {}
+    for zn, z in pairs(zones) do
+        local e = { z = zn }
+        local any = false
+        for _, k in ipairs({ 'sol', 'air' }) do
+            if z.own[k].n > 0 or z.en[k].n > 0 then
+                any = true
+                e[k] = { o = Power.Out(z.own[k]), e = Power.Out(z.en[k]) }
+            end
+        end
+        if any then table.insert(zout, e) end
+    end
+    table.sort(zout, function(a, b) return a.z < b.z end)
+    local sup = nil
+    if SupplyMgr then
+        sup = { own = SupplyOut(supOwn), en = SupplyOut(supEn), relays = relays }
+    end
+    return {
+        own = { sol = Power.Out(own.sol), air = Power.Out(own.air), aa = Power.Out(own.aa) },
+        en = { sol = Power.Out(en.sol), air = Power.Out(en.air), aa = Power.Out(en.aa) },
+        est = est, c = { sol = Round(c.sol * 100) / 100, air = Round(c.air * 100) / 100 },
+        r = r, rv = rv, sup = sup, zones = zout,
+    }
 end
 
 local POI_CATS = {

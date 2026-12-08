@@ -80,6 +80,11 @@ jobs:
           cargo build --release
           cargo build --release --target x86_64-pc-windows-gnu
 
+      - name: Tests de la puissance de combat (Lua, calibrage)
+        run: |
+          python3 tools/test_power.py
+          python3 tools/power_calibrate.py --selftest
+
       - name: Test de bout en bout hors jeu
         run: tools/e2e.sh bridge/target/release/wafl-llm-bridge
 
