@@ -93,7 +93,9 @@ function Brain:GetListOfUnits(c, b)
   -- les unites deja produites restent en vie (sinon chaque releve compterait des avions perdus)
   self.made = self.made or {}
   table.insert(self.made, FakeUnit("AIR")); table.insert(self.made, FakeUnit("LAND")); table.insert(self.made, FakeUnit("AIR"))
-  return {unpack(self.made)}
+  local t = {}
+  for _, u in ipairs(self.made) do table.insert(t, u) end
+  return t
 end
 function Brain:GetEconomyRequested(r) return r == "MASS" and 1.0 or 50 end
 function Brain:GetEconomyStoredRatio(r) return r == "MASS" and (self.BrainType == "Human" and 0.92 or 0.3) or 0.05 end
