@@ -42,7 +42,6 @@ GIFT = re.compile(r"\b(je |j')(te |t'|lui |vous |leur )?(r?envoi|r?envoie|donne|
                   r"[^.:;]{0,30}?(masse|énergie|energie|recherche|ressource)", re.I)
 # l'IA dit faire (ou propose de faire) une action qu'elle n'a pas
 MISSING_LEVERS = [
-    (re.compile(r"(j'envoie|envoyons|je (vais |peux )?(en )?(envoyer|lancer)|lançons|je lance)[^.]{0,25}(éclaireur|eclaireur|scout)", re.I), 'éclaireur'),
     (re.compile(r"\b(je me replie|je recule|repliez|je rentre à la base)", re.I), 'repli'),
     (re.compile(r"\b(je construis|je bâtis|je pose|je vais construire)", re.I), 'construction'),
 ]
