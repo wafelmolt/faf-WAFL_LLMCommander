@@ -34,4 +34,15 @@ AIOpts = {
             'off', 'on',
         },
     },
+    {
+        default = 1,
+        label = "LLM Commander : bissection mémoire (test)",
+        help = "full = tout actif (défaut). state = état envoyé au pont + sonde mémoire, sans leviers ni suivi des ACU. probe = sonde mémoire seule. Sert à trouver quelle partie du mod fait monter la mémoire du jeu ; en dehors de ce test, laisser sur full.",
+        key = 'WAFL_LLM_Bisect',
+        value_text = "%s",
+        value_help = "Bissection mémoire LLM Commander : %s",
+        values = {
+            'full', 'state', 'probe',
+        },
+    },
 }

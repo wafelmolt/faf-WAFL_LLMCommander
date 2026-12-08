@@ -1537,6 +1537,10 @@ local MemProbe  -- defini apres les memorisations des leviers (LastGift, LastMar
 local function StateThread()
     WaitSeconds(2)
     Json.Emit('sim_hello', { proto = PROTOCOL, tick = GetGameTick() })
+    -- Bissection de la memoire (mesure) : WAFL_LLM_Bisect = full (tout), state (etat + sonde, sans leviers ni
+    -- releves ACU) ou probe (sonde seule). Defaut full : comportement inchange.
+    local stage = ScenarioInfo and ScenarioInfo.Options and ScenarioInfo.Options.WAFL_LLM_Bisect
+    if stage ~= 'state' and stage ~= 'probe' then stage = 'full' end
     local round = 0
     while true do
         round = round + 1
@@ -1544,11 +1548,14 @@ local function StateThread()
             local okm, errm = pcall(MemProbe)
             if not okm then Json.Emit('err', { where = 'mem', msg = tostring(errm) }) end
         end
-        local ok, err = pcall(EmitState)
+        local ok, err = true, nil
+        if stage ~= 'probe' then ok, err = pcall(EmitState) end
         if not ok then Json.Emit('err', { where = 'state', msg = tostring(err) }) end
-        local ok2, err2 = pcall(LeverTick)
+        local ok2, err2 = true, nil
+        if stage == 'full' then ok2, err2 = pcall(LeverTick) end
         if not ok2 then Json.Emit('err', { where = 'levers', msg = tostring(err2) }) end
-        local ok3, err3 = pcall(AcuTick)
+        local ok3, err3 = true, nil
+        if stage == 'full' then ok3, err3 = pcall(AcuTick) end
         if not ok3 then Json.Emit('err', { where = 'acu', msg = tostring(err3) }) end
         WaitSeconds(STATE_PERIOD)
     end
