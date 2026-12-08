@@ -52,6 +52,9 @@ const MEX_PAIR_SILENCE: Duration = Duration::from_secs(90);
 /// masse détruite (par les deux camps, depuis le début de la frappe) à partir de laquelle on juge
 /// qu'une frappe d'une IA alliée a engagé le combat : avant, un renfort indépendant est refusé
 const JOIN_EVIDENCE: i64 = 500;
+/// progression (%) du barycentre de la force vers la cible à partir de laquelle une frappe sans combat
+/// compte comme « en poussée » : un renfort peut la suivre
+const JOIN_PUSH: i64 = 30;
 /// un commentaire de signal au plus par joueur pendant ce délai
 const SIGNAL_COOLDOWN: Duration = Duration::from_secs(30);
 
@@ -2752,8 +2755,8 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
     }
 
     /// Frappe vers une cible déjà frappée par une autre IA de l'équipe, décidée à part (autre
-    /// requête) : refusée, sauf si cette frappe gagne. Pas de délai : la condition est le K/D en
-    /// masse du camp depuis le début de la frappe (game_28239085 : 4 frappes sur la zone C, une par
+    /// requête) : refusée, sauf si cette frappe gagne ou pousse. Pas de délai : la condition est le K/D en
+    /// masse du camp depuis le début de la frappe, ou sa poussée géographique (game_28239085 : 4 frappes sur la zone C, une par
     /// IA, sans regarder si la première réussissait). Les renforts d'une même décision (le point
     /// d'équipe répartit une attaque coordonnée) passent toujours. Seulement pour les décisions
     /// autonomes (point stratégique, alerte), jamais pour un joueur.
@@ -2774,20 +2777,29 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 continue; // même décision : attaque coordonnée voulue
             }
             let (dk, dl) = ((kills - s.kills0).max(0), (losses - s.losses0).max(0));
-            let who = self.nick(*who);
-            if dk + dl < JOIN_EVIDENCE {
+            let who_nick = self.nick(*who);
+            // poussée géographique : progression (en %) du barycentre de la force vers la cible
+            // depuis l'ordre, mesurée par le sim (`levers.strike_push`)
+            let push = self
+                .intel
+                .iter()
+                .find(|t| t["army"] == *who)
+                .and_then(|t| t["levers"]["strike_push"].as_i64());
+            let fought = dk + dl >= JOIN_EVIDENCE;
+            if fought && dk < dl {
                 return Some(format!(
-                    "{who} frappe déjà « {target} » sans combat mesuré pour l'instant : n'envoie pas un renfort à l'aveugle, \
-choisis une autre cible ou un autre levier (ou attends que sa frappe engage)"
-                ));
-            }
-            if dk < dl {
-                return Some(format!(
-                    "la frappe de {who} sur « {target} » perd (masse détruite {dk} contre {dl} perdue depuis son départ) : \
+                    "la frappe de {who_nick} sur « {target} » perd (masse détruite {dk} contre {dl} perdue depuis son départ) : \
 n'y envoie pas un renfort"
                 ));
             }
-            // la frappe gagne (K/D ≥ 1) : le renfort est permis
+            if !fought && !push.is_some_and(|p| p >= JOIN_PUSH) {
+                return Some(format!(
+                    "{who_nick} frappe déjà « {target} » sans combat mesuré ni progression ({}) : n'envoie pas un renfort à l'aveugle, \
+choisis une autre cible ou un autre levier (ou attends que sa frappe avance ou engage)",
+                    push.map_or("poussée inconnue".to_string(), |p| format!("poussée {p} %"))
+                ));
+            }
+            // la frappe gagne (K/D ≥ 1) ou progresse sans combat : le renfort est permis
         }
         None
     }
