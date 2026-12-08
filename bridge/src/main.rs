@@ -50,6 +50,12 @@ const ALERT_BACKLOG_KEEP: Duration = Duration::from_secs(120);
 const MEX_SPOT_SILENCE: Duration = Duration::from_secs(900);
 /// une annonce d'extracteur au plus par IA et par joueur dans ce délai (les autres sont regroupées)
 const MEX_PAIR_SILENCE: Duration = Duration::from_secs(90);
+/// masse détruite (par les deux camps, depuis le début de la frappe) à partir de laquelle on juge
+/// qu'une frappe d'une IA alliée a engagé le combat : avant, un renfort indépendant est refusé
+const JOIN_EVIDENCE: i64 = 500;
+/// progression (%) du barycentre de la force vers la cible à partir de laquelle une frappe sans combat
+/// compte comme « en poussée » : un renfort peut la suivre
+const JOIN_PUSH: i64 = 30;
 /// un commentaire de signal au plus par joueur pendant ce délai
 const SIGNAL_COOLDOWN: Duration = Duration::from_secs(30);
 
@@ -105,6 +111,8 @@ struct Ask {
     urgent: bool,
     /// consigne d'une IA alliée (canal interne du pont, pas le chat) : pas de message de secours
     internal: bool,
+    /// point stratégique d'équipe : un seul appel décide pour toutes les IA pilotées de l'équipe
+    team: bool,
 }
 
 /// Garde-fous de coût, valables pour toute la durée du pont (toutes parties confondues).
@@ -425,6 +433,15 @@ fn parse_args() -> Result<Config, String> {
     Ok(c)
 }
 
+/// Frappe ordonnée par le pont : référence pour juger si elle gagne (K/D en masse).
+struct StrikeTrack {
+    target: String,
+    /// requête LLM qui l'a décidée
+    req: u64,
+    kills0: i64,
+    losses0: i64,
+}
+
 enum Ev {
     Log(LogEvent),
     Llm { army: i64, chunk: llm::Chunk },
@@ -544,6 +561,11 @@ struct Bridge {
     host_refused: bool,
     /// répartition des rôles entre IA alliées : armée → (rôle, depuis quand, armée qui a décidé)
     roles: HashMap<i64, (Role, Instant, i64)>,
+    /// frappe en cours de chaque IA : cible, décision qui l'a donnée, masse tuée par son camp et par
+    /// l'adversaire au départ (pour juger du K/D avant d'envoyer un renfort)
+    team_strikes: HashMap<i64, StrikeTrack>,
+    /// numéro de la requête LLM en cours, par IA (même décision = même numéro)
+    call_req: HashMap<i64, u64>,
 }
 
 impl Bridge {
@@ -1233,6 +1255,7 @@ impl Bridge {
                 scope: Scope::Signal,
                 urgent: false,
                 internal: false,
+                team: false,
             },
         );
     }
@@ -1385,6 +1408,7 @@ impl Bridge {
                         scope: Scope::Request,
                         urgent,
                         internal: false,
+                        team: false,
                     },
                 )
             }
@@ -1752,6 +1776,41 @@ Ils meurent probablement en construisant hors de ta base ou sous le feu : "
             });
             out.push(t);
         }
+        // Écart aérien : l'air ennemi vu est un minimum (partie game_28239085 : 2-10 avions contre 16-30
+        // réels, aucun « focus air » posé).
+        let team_air: Vec<&Value> = self
+            .armies
+            .iter()
+            .filter(|f| {
+                let i = f["i"].as_i64().unwrap_or(-1);
+                (i == me || allies.contains(&i)) && f["dead"] != true
+            })
+            .collect();
+        let ours_air: i64 = team_air.iter().map(|f| ival(f, "air")).sum();
+        let lost_air5: i64 = team_air
+            .iter()
+            .map(|f| f.get("built").map(|b| ival(b, "air_lost5")).unwrap_or(0))
+            .sum();
+        // Part vue de l'air mesurée par le sim (`share.air`) ; absente (vieux mod) : marge fixe.
+        let air_share = self
+            .team_intel(me, allies)
+            .and_then(|t| t["share"]["air"].as_f64())
+            .map(|p| p.max(AIR_SHARE_FLOOR));
+        let seen_air: i64 = self
+            .team_intel(me, allies)
+            .and_then(|t| t["enemies"].as_array())
+            .map(|v| v.iter().map(|o| ival(o, "air")).sum())
+            .unwrap_or(0);
+        let focus_air = self
+            .intel
+            .iter()
+            .find(|t| t["army"] == me)
+            .is_some_and(|t| t["levers"]["focus"].as_str() == Some("air"));
+        if secs >= AIR_GAP_FROM_SECS && !focus_air {
+            if let Some(t) = air_gap_finding(ours_air, seen_air, air_share, lost_air5) {
+                out.push(t);
+            }
+        }
         let mut team = allies.to_vec();
         team.push(me);
         if let Some(l) = self.trade.trade(&team).as_ref().and_then(trade::trade_line) {
@@ -1944,6 +2003,7 @@ unités mobiles vues depuis moins de 30 s (à leur dernière position connue) et
                 trend(z["d"].as_i64().unwrap_or(0))
             ));
         }
+        s.push_str(&describe_estimate(intel));
         if let Some(near) = intel["near"].as_array() {
             for b in near {
                 let n = b["n"].as_i64().unwrap_or(0);
@@ -2358,8 +2418,14 @@ sans nuire à la clarté ni aux règles."))
             .unwrap_or_default();
         let ai_kind = self.ai_kind(army);
         let ask_internal = ask.internal;
+        let ask_team = ask.team;
+        let team_section = if ask.team {
+            format!("{}\n", self.describe_team(army))
+        } else {
+            String::new()
+        };
         let user_content = format!(
-            "Tu es {nick}.{persona}\n{}\nDerniers messages du chat (heure de jeu ; les chiffres des messages d'IA sont masqués : \
+            "Tu es {nick}.{persona}\n{}\n{team_section}Derniers messages du chat (heure de jeu ; les chiffres des messages d'IA sont masqués : \
 ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\n\n{extracts}{}{}\n\n{message}",
             self.describe_state(army, ask.scope),
             history,
@@ -2367,7 +2433,9 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 "" => String::new(),
                 n => format!("\n\n{n}"),
             },
-            if self.cfg.tools {
+            if self.cfg.tools && ask.team {
+                format!("{}\n{}\n{}", levers::DIRE_RULE, levers::help_tools(ask.scope), levers::TEAM_RULE)
+            } else if self.cfg.tools {
                 format!("{}\n{}", levers::DIRE_RULE, levers::help_tools(ask.scope))
             } else {
                 levers::help(ask.scope).to_string()
@@ -2395,21 +2463,35 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                         .get(&army)
                         .is_some_and(|t| t.elapsed() < NO_FORCE_PAUSE);
                 let duo = self.ai_team(army).len() >= 2;
+                let team_ais = if ask_team { self.team_ais(army) } else { Vec::new() };
+                // point d'équipe : un outil reste si UNE IA de l'équipe peut s'en servir
+                let team_kinds: Vec<String> = team_ais.iter().map(|i| self.ai_kind(*i)).collect();
+                let usable = |tool: &str| {
+                    if ask_team {
+                        team_kinds.iter().any(|k| levers::tool_allowed(k, tool))
+                    } else {
+                        levers::tool_allowed(&ai_kind, tool)
+                    }
+                };
                 // aucune unité d'éclairage libre : l'outil est retiré
                 let no_scout = self
                     .intel
                     .iter()
                     .find(|t| t["army"] == army)
                     .is_some_and(|t| t["levers"]["scouts"].as_i64() == Some(0));
-                levers::tools(ask.scope)
+                let nicks: Vec<String> = team_ais.iter().map(|i| self.nick(*i)).collect();
+                let tools = levers::tools(ask.scope);
+                let tools = if ask_team { levers::with_ia(tools, &nicks) } else { tools };
+                tools
                     .into_iter()
-                    .filter(|t| !(no_order && t["name"] == "ordre"))
+                    .filter(|t| !(ask_team && t["name"] == "consigne"))
+                    .filter(|t| !(no_order && !ask_team && t["name"] == "ordre"))
                     .filter(|t| duo || t["name"] != "role")
                     .filter(|t| !(no_scout && t["name"] == "eclaireur"))
                     // pas de consigne en chaîne ; pas de don à un humain pour une consigne d'IA
                     .filter(|t| !(ask_internal && (t["name"] == "consigne" || t["name"] == "don")))
                     .filter(|t| duo || t["name"] != "consigne")
-                    .filter(|t| levers::tool_allowed(&ai_kind, t["name"].as_str().unwrap_or("")))
+                    .filter(|t| usable(t["name"].as_str().unwrap_or("")))
                     .collect()
             } else {
                 Vec::new()
@@ -2424,6 +2506,8 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             "[llm] {nick} réfléchit…{}",
             match ask.scope {
                 Scope::Alert => " (alerte automatique)",
+                Scope::Review if think && ask_team => " (point d'équipe, avec réflexion)",
+                Scope::Review if ask_team => " (point d'équipe)",
                 Scope::Review if think => " (point stratégique, avec réflexion)",
                 Scope::Review => " (point stratégique)",
                 Scope::Signal => " (signal d'un joueur)",
@@ -2447,6 +2531,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             tools_len / 4,
             llm::SYSTEM_PROMPT.len() / 4
         );
+        self.call_req.insert(army, self.requests);
         self.current.insert(army, ask);
         self.said.remove(&army);
         self.thought.remove(&army);
@@ -2552,12 +2637,58 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
     }
 
     /// Levier demandé par le modèle (balise écrite ou appel d'outil converti) : vérifié puis envoyé.
+    /// Levier d'un point d'équipe adressé à une autre IA que celle qui décide : vérifié avec les
+    /// contraintes de l'IA visée (pilote, force libre, délai d'ordre), puis exécuté pour elle.
+    fn apply_team_tool(&mut self, lead: i64, to: i64, tool: &str, tag: &str) {
+        let to_nick = self.nick(to);
+        let refuse = |me: &mut Self, why: String| {
+            println!("[équipe] {to_nick} → {tag} : refusé ({why})");
+            me.note(format!("(levier pour {to_nick} refusé par le pont : {why})"));
+        };
+        if !levers::tool_allowed(&self.ai_kind(to), tool) {
+            return refuse(self, format!("le pilote de {to_nick} n'a pas ce levier"));
+        }
+        if tool == "ordre" {
+            let lv = self.intel.iter().find(|t| t["army"] == to).map(|t| t["levers"].clone());
+            let cd = lv.as_ref().and_then(|l| l["order_cd"].as_i64());
+            let free = lv.as_ref().and_then(|l| l["free_force"].as_i64());
+            if let Some(cd) = cd {
+                return refuse(self, format!("aucun ordre avant {cd} s"));
+            }
+            if free.is_some_and(|n| n < MIN_FREE_FORCE) {
+                return refuse(self, "aucune force libre pour un ordre".into());
+            }
+        }
+        if tool == "eclaireur"
+            && self
+                .intel
+                .iter()
+                .find(|t| t["army"] == to)
+                .is_some_and(|t| t["levers"]["scouts"].as_i64() == Some(0))
+        {
+            return refuse(self, "aucune unité d'éclairage libre".into());
+        }
+        println!("[équipe] {} ordonne à {to_nick} : {tag}", self.nick(lead));
+        self.apply_tag_for(lead, to, tag);
+    }
+
     fn apply_tag(&mut self, army: i64, tag: &str) {
+        self.apply_tag_for(army, army, tag);
+    }
+
+    /// `ctx` = IA dont l'appel au LLM est en cours (la requête, le délai de parole) ; `army` = IA
+    /// qui exécute le levier (la même, sauf ordre d'un point d'équipe).
+    fn apply_tag_for(&mut self, ctx: i64, army: i64, tag: &str) {
         if let Some(arg) = tag.strip_prefix("role ") {
             self.apply_role(army, arg.trim());
             return;
         }
         let nick = self.nick(army);
+        if let Some(why) = self.team_duplicate(ctx, army, &tag.to_lowercase()) {
+            println!("[levier] {nick} → {tag} : refusé ({why})");
+            self.note(format!("(levier de {nick} refusé par le pont : {why})"));
+            return;
+        }
         if let Some(why) = self.role_conflict(army, &tag.to_lowercase()) {
             println!("[levier] {nick} → {tag} : refusé ({why})");
             self.note(format!("(levier de {nick} refusé par le pont : {why})"));
@@ -2565,7 +2696,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         }
         let (requester, scope) = self
             .current
-            .get(&army)
+            .get(&ctx)
             .map(|a| (a.requester, a.scope))
             .unwrap_or((None, Scope::Request));
         // joueurs humains alliés vivants : destinataires possibles d'un don
@@ -2599,7 +2730,8 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                     }
                 }
                 println!("[levier] {nick} → {}", t.label);
-                self.acted.insert(army);
+                self.acted.insert(ctx);
+                self.team_order_mark(ctx, army, tag);
                 if let Action::Lever { kind: "order", fields, .. } = &t.action {
                     // cible = zone, ou « blob N » / « base » (le verbe n'entre pas : frapper et
                     // défendre la même zone comptent ensemble)
@@ -2630,6 +2762,92 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 self.note(format!("(levier de {nick} refusé par le pont : {e})"));
             }
         }
+    }
+
+    /// Masse détruite par le camp de `army` (lui et ses alliés) et par l'adversaire (cumul des armées).
+    fn kills_losses(&self, army: i64) -> (i64, i64) {
+        let allies: Vec<i64> = self
+            .army(|a| a["i"] == army)
+            .and_then(|a| a["allies"].as_array())
+            .map(|v| v.iter().filter_map(|x| x.as_i64()).collect())
+            .unwrap_or_default();
+        let (mut k, mut l) = (0, 0);
+        for a in &self.armies {
+            let (Some(i), Some(km)) = (a["i"].as_i64(), a["kmass"].as_i64()) else {
+                continue;
+            };
+            if i == army || allies.contains(&i) {
+                k += km;
+            } else {
+                l += km;
+            }
+        }
+        (k, l)
+    }
+
+    /// Frappe vers une cible déjà frappée par une autre IA de l'équipe, décidée à part (autre
+    /// requête) : refusée, sauf si cette frappe gagne ou pousse. Pas de délai : la condition est le K/D en
+    /// masse du camp depuis le début de la frappe, ou sa poussée géographique (game_28239085 : 4 frappes sur la zone C, une par
+    /// IA, sans regarder si la première réussissait). Les renforts d'une même décision (le point
+    /// d'équipe répartit une attaque coordonnée) passent toujours. Seulement pour les décisions
+    /// autonomes (point stratégique, alerte), jamais pour un joueur.
+    fn team_duplicate(&self, ctx: i64, army: i64, tag: &str) -> Option<String> {
+        let scope = self.current.get(&ctx).map(|a| a.scope)?;
+        if !matches!(scope, Scope::Review | Scope::Alert) || !tag.starts_with("frapper ") {
+            return None;
+        }
+        let target = tag.trim_start_matches("frapper ").trim();
+        let team = self.ai_team(army);
+        let this_req = self.call_req.get(&ctx).copied();
+        let (kills, losses) = self.kills_losses(army);
+        for (who, s) in &self.team_strikes {
+            if *who == army || !team.contains(who) || s.target != target {
+                continue;
+            }
+            if this_req == Some(s.req) {
+                continue; // même décision : attaque coordonnée voulue
+            }
+            let (dk, dl) = ((kills - s.kills0).max(0), (losses - s.losses0).max(0));
+            let who_nick = self.nick(*who);
+            // poussée géographique : progression (en %) du barycentre de la force vers la cible
+            // depuis l'ordre, mesurée par le sim (`levers.strike_push`)
+            let push = self
+                .intel
+                .iter()
+                .find(|t| t["army"] == *who)
+                .and_then(|t| t["levers"]["strike_push"].as_i64());
+            let fought = dk + dl >= JOIN_EVIDENCE;
+            if fought && dk < dl {
+                return Some(format!(
+                    "la frappe de {who_nick} sur « {target} » perd (masse détruite {dk} contre {dl} perdue depuis son départ) : \
+n'y envoie pas un renfort"
+                ));
+            }
+            if !fought && !push.is_some_and(|p| p >= JOIN_PUSH) {
+                return Some(format!(
+                    "{who_nick} frappe déjà « {target} » sans combat mesuré ni progression ({}) : n'envoie pas un renfort à l'aveugle, \
+choisis une autre cible ou un autre levier (ou attends que sa frappe avance ou engage)",
+                    push.map_or("poussée inconnue".to_string(), |p| format!("poussée {p} %"))
+                ));
+            }
+            // la frappe gagne (K/D ≥ 1) ou progresse sans combat : le renfort est permis
+        }
+        None
+    }
+
+    fn team_order_mark(&mut self, ctx: i64, army: i64, tag: &str) {
+        let tag = tag.to_lowercase();
+        let Some(target) = tag.strip_prefix("frapper ") else {
+            return;
+        };
+        let target = target.trim().to_string();
+        // renouvellement de la même frappe : on garde la référence de départ
+        if self.team_strikes.get(&army).is_some_and(|s| s.target == target) {
+            return;
+        }
+        let (kills0, losses0) = self.kills_losses(army);
+        let req = self.call_req.get(&ctx).copied().unwrap_or(0);
+        self.team_strikes.insert(army, StrikeTrack { target, req, kills0, losses0 });
     }
 
     /// Marqueur texte sur chaque zone citée (« zone N ») : ce qu'on y sait de l'ennemi.
@@ -2757,6 +2975,8 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
     }
 
     /// Point stratégique autonome : une IA alliée libre revoit sa production et sa posture.
+    /// Une équipe de plusieurs IA pilotées n'a QU'UN point : un seul appel décide pour toutes
+    /// (renseignement partagé, partie game_28239085 : 4 IA décidaient la même chose en double).
     fn check_review(&mut self) {
         let Some(every) = self.cfg.alerts.review else {
             return;
@@ -2778,15 +2998,30 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             if last.elapsed() < every {
                 continue;
             }
-            self.review_at.insert(ai, Instant::now());
+            let team = if self.cfg.tools { self.team_ais(ai) } else { vec![ai] };
+            let team_mode = team.len() >= 2;
+            let now = Instant::now();
+            for i in &team {
+                self.review_at.insert(*i, now);
+            }
+            self.review_at.insert(ai, now);
             let n = self.review_n.entry(ai).or_insert(0);
             if *n % REVIEW_THINK_EVERY == 0 {
                 self.think_next.insert(ai);
             }
             *n += 1;
-            self.auto_roles(ai);
-            println!("[stratégie] point périodique de {}", self.nick(ai));
-            let question = "Fais ton point stratégique.".to_string();
+            let question = if team_mode {
+                println!(
+                    "[stratégie] point d'équipe décidé par {} pour {} IA",
+                    self.nick(ai),
+                    team.len()
+                );
+                "Fais le point stratégique de TOUTE ton équipe d'IA (liste ci-dessus) et répartis les ordres.".to_string()
+            } else {
+                self.auto_roles(ai);
+                println!("[stratégie] point périodique de {}", self.nick(ai));
+                "Fais ton point stratégique.".to_string()
+            };
             self.ask_llm(
                 ai,
                 Ask {
@@ -2796,10 +3031,62 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                     scope: Scope::Review,
                     urgent: false,
                     internal: false,
+                    team: team_mode,
                 },
             );
             return; // un seul appel par relevé
         }
+    }
+
+    /// IA de l'équipe de `me` (lui compris) à qui un ordre du pont peut s'adresser : vivantes,
+    /// pilotées, avec au moins un outil utilisable.
+    fn team_ais(&self, me: i64) -> Vec<i64> {
+        self.ai_team(me)
+            .into_iter()
+            .filter(|i| {
+                self.army(|a| a["i"] == *i && a["dead"] != true).is_some()
+                    && self.ai_kind(*i) != "vanilla"
+            })
+            .collect()
+    }
+
+    /// IA de l'équipe de `lead` désignée par un pseudo (préfixe, sans casse), `lead` si vide.
+    fn team_target(&self, lead: i64, name: &str) -> Option<i64> {
+        let name = name.trim().to_lowercase();
+        if name.is_empty() {
+            return Some(lead);
+        }
+        self.team_ais(lead).into_iter().find(|&i| {
+            let n = self.nick(i).to_lowercase();
+            n == name || n.starts_with(&name) || name.starts_with(&n)
+        })
+    }
+
+    /// Section de l'état d'un point d'équipe : chaque IA à piloter, son rôle et ses leviers.
+    fn describe_team(&self, lead: i64) -> String {
+        let team = self.team_ais(lead);
+        let mut s = String::from("ÉQUIPE D'IA À PILOTER (tu décides pour chacune ; renseignement partagé) :\n");
+        for i in team {
+            let a = self.army(|a| a["i"] == i);
+            let role = self
+                .roles
+                .get(&i)
+                .filter(|(_, at, _)| at.elapsed() < ROLE_TTL)
+                .map_or("rôle non fixé", |(r, _, _)| r.label());
+            s.push_str(&format!(
+                "### {}{} — pilote {}, {} ; terre {}, air {}, mer {}, ing {}\n{}\n",
+                self.nick(i),
+                if i == lead { " (toi)" } else { "" },
+                self.ai_kind(i),
+                role,
+                a.map_or(0, |a| ival(a, "land")),
+                a.map_or(0, |a| ival(a, "air")),
+                a.map_or(0, |a| ival(a, "naval")),
+                a.map_or(0, |a| ival(a, "eng")),
+                self.describe_levers(i)
+            ));
+        }
+        s
     }
 
     /// Menace qui grossit près d'une base alliée : l'IA qui la voit prévient, et peut défendre.
@@ -2889,6 +3176,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 scope: Scope::Alert,
                 urgent: false,
                 internal: false,
+                team: false,
             },
         );        if review_later {
             self.check_review();
@@ -3009,6 +3297,7 @@ suis le tableau d'arbitrage."
                 scope: Scope::Alert,
                 urgent: false,
                 internal: false,
+                team: false,
             },
         );
         true
@@ -3144,6 +3433,7 @@ suis le tableau d'arbitrage."
                 scope: Scope::Feat,
                 urgent: false,
                 internal: false,
+                team: false,
             },
         );
     }
@@ -3203,6 +3493,7 @@ suis le tableau d'arbitrage."
                 scope: Scope::Request,
                 urgent: false,
                 internal: true,
+                team: false,
             },
         );
     }
@@ -3225,7 +3516,23 @@ suis le tableau d'arbitrage."
             llm::Chunk::Tool { name, args } => match levers::tool_to_tag(&name, &args) {
                 Ok(tag) => {
                     println!("[llm] {} appelle l'outil {name} {args}", self.nick(army));
-                    self.apply_tag(army, &tag);
+                    let team_call = self.current.get(&army).is_some_and(|a| a.team);
+                    let wanted = args["ia"].as_str().unwrap_or("");
+                    if team_call && name != "role" && !wanted.trim().is_empty() {
+                        match self.team_target(army, wanted) {
+                            Some(to) if to != army => self.apply_team_tool(army, to, &name, &tag),
+                            Some(_) => self.apply_tag(army, &tag),
+                            None => {
+                                let nick = self.nick(army);
+                                println!("[équipe] {nick} : IA « {wanted} » inconnue dans l'équipe");
+                                self.note(format!(
+                                    "(levier de {nick} refusé par le pont : IA « {wanted} » inconnue dans l'équipe)"
+                                ));
+                            }
+                        }
+                    } else {
+                        self.apply_tag(army, &tag);
+                    }
                 }
                 Err(e) => {
                     let nick = self.nick(army);
@@ -3317,6 +3624,10 @@ suis le tableau d'arbitrage."
                         self.say(army, t, None);
                     }
                 }
+                // point d'équipe sans l'outil role : répartition d'office (secours)
+                if self.current.get(&army).is_some_and(|a| a.team) {
+                    self.auto_roles(army);
+                }
                 let spoke = self.spoke.remove(&army);
                 let auto = self
                     .current
@@ -3345,6 +3656,52 @@ suis le tableau d'arbitrage."
 /// Ligne « Totaux » : chiffres par camp et rapport de force, déjà calculés.
 /// Hauts faits : fenêtre du taux de destructions, seuil absolu (masse en 30 s), facteur au-dessus
 /// de l'habitude, états consécutifs au-dessus du seuil avant de réagir, puis silence de l'IA.
+/// Écart aérien : à partir de quand, marge d'erreur du renseignement aérien (l'air vu est un
+/// minimum ; estimé = vu ÷ part vue mesurée, `AIR_INTEL_MARGIN` seulement en repli), seuils d'écart et de létalité.
+const AIR_GAP_FROM_SECS: i64 = 480;
+const AIR_INTEL_MARGIN: f64 = 1.5; // repli sans part vue mesurée
+const AIR_SHARE_FLOOR: f64 = 0.1; // comme SHARE_FLOOR du sim : évite d'exploser l'estimation
+const AIR_GAP_RATIO: f64 = 2.0;
+const AIR_GAP_MIN: i64 = 8;
+const AIR_LETHAL_LOST5: i64 = 4;
+
+/// Constat « écart aérien » pour le prompt. L'écart seul ne justifie pas `focus air` : il faut que
+/// l'air ennemi soit létal (avions de l'équipe perdus ces 5 dernières minutes), sinon l'ennemi
+/// a des avions mais n'en fait rien et la masse est mieux employée ailleurs.
+///
+/// Paramètres :
+/// - `ours` : avions vivants de notre équipe (moi + alliés), tous types d'armée confondus.
+/// - `seen` : avions ennemis actuellement observés par notre équipe (minimum, jamais le réel).
+/// - `share` : part de l'air ennemi que notre équipe voit (`share.air` du sim, 0,1 à 1) ;
+///   `None` si le sim ne l'envoie pas (repli : marge fixe `AIR_INTEL_MARGIN`).
+/// - `lost5` : avions de notre équipe perdus dans les 5 dernières minutes (`built.air_lost5`),
+///   indicateur de la létalité de l'air ennemi.
+///
+/// Rend `None` si l'écart est faible (estimation < `AIR_GAP_MIN` ou < `AIR_GAP_RATIO` × `ours`).
+fn air_gap_finding(ours: i64, seen: i64, share: Option<f64>, lost5: i64) -> Option<String> {
+    let est = match share {
+        Some(p) => (seen as f64 / p).round() as i64,
+        None => (seen as f64 * AIR_INTEL_MARGIN).ceil() as i64,
+    };
+    if est < AIR_GAP_MIN || (est as f64) < AIR_GAP_RATIO * ours.max(1) as f64 {
+        return None;
+    }
+    let base = format!(
+        "ÉCART AÉRIEN : notre équipe a {ours} avion(s) ; {seen} avion(s) ennemi(s) vus (minimum ; estimé ≈ {est} d'après la part vue). "
+    );
+    Some(if lost5 >= AIR_LETHAL_LOST5 {
+        format!(
+            "{base}L'air ennemi est létal : {lost5} avion(s) de notre équipe perdus en 5 min. \
+Conseil : levier focus air (5 à 8 min) pour rétablir l'équilibre aérien, avec défense antiaérienne sur les bases ; ne pas laisser l'écart se creuser."
+        )
+    } else {
+        format!(
+            "{base}Mais l'air ennemi tue peu ({lost5} avion(s) perdu(s) en 5 min) : pas de focus air pour l'instant, \
+surveiller (la masse est mieux employée ailleurs tant qu'il ne frappe pas)."
+        )
+    })
+}
+
 const FEAT_WINDOW: Duration = Duration::from_secs(30);
 const FEAT_MIN: i64 = 2000;
 const FEAT_FACTOR: f64 = 3.0;
@@ -3978,6 +4335,8 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         hidden: HashSet::new(),
         humans: HashMap::new(),
         roles: HashMap::new(),
+        team_strikes: HashMap::new(),
+        call_req: HashMap::new(),
         focus: None,
         host_refused: false,
         tts: None,
@@ -4083,13 +4442,61 @@ fn main() {
     run(cfg, rx, tx);
 }
 
+/// Forces ennemies ESTIMÉES : unités vues par catégorie divisées par la part du renseignement
+/// (`share`, mesurée par le sim). Les chiffres « vus » sont un minimum : sans cette ligne l'IA
+/// croit ses forces supérieures à ce qu'elle voit alors qu'elle ne voit qu'une fraction.
+fn describe_estimate(intel: &Value) -> String {
+    let Some(share) = intel["share"].as_object() else {
+        return String::new();
+    };
+    let zones = intel["zones"].as_array().cloned().unwrap_or_default();
+    let mut parts = Vec::new();
+    let mut shares = Vec::new();
+    for (k, label) in [("land", "terre"), ("air", "air"), ("naval", "mer")] {
+        let seen: i64 = zones.iter().map(|z| z[k].as_i64().unwrap_or(0)).sum();
+        let Some(p) = share.get(k).and_then(|v| v.as_f64()) else {
+            continue;
+        };
+        shares.push(format!("{label} {:.0} %", p * 100.0));
+        if seen > 0 {
+            let est = (seen as f64 / p.max(0.1)).round() as i64;
+            parts.push(format!("{label} ≈ {est} (vus : {seen})"));
+        }
+    }
+    if shares.is_empty() {
+        return String::new();
+    }
+    let mut s = format!(
+        "Renseignement partiel : on ne voit que {} des unités mobiles ennemies. Les chiffres ci-dessus sont un minimum, jamais le total.",
+        shares.join(", ")
+    );
+    if !parts.is_empty() {
+        s.push_str(&format!(
+            " Forces ennemies ESTIMÉES (vu ÷ part vue) : {}. Compare tes forces à ces estimations, pas aux unités vues.",
+            parts.join(", ")
+        ));
+    }
+    s.push('\n');
+    s
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        drop_amounts, mask_numbers, promises_gift, redact_state, strip_own_name, totals_line,
+        air_gap_finding, drop_amounts, mask_numbers, promises_gift, redact_state, strip_own_name, totals_line,
         FeatTrack,
     };
     use std::time::{Duration, Instant};
+    #[test]
+    fn estimation_divise_le_vu_par_la_part() {
+        let v = serde_json::json!({"share": {"land": 0.36, "air": 0.5},
+            "zones": [{"land": 36, "air": 10}, {"land": 0, "air": 0}]});
+        let txt = crate::describe_estimate(&v);
+        assert!(txt.contains("terre ≈ 100 (vus : 36)"), "{txt}");
+        assert!(txt.contains("air ≈ 20 (vus : 10)"), "{txt}");
+        assert!(crate::describe_estimate(&serde_json::json!({"zones": []})).is_empty());
+    }
+
     #[test]
     fn feat_peaks() {
         let t0 = Instant::now();
@@ -4154,6 +4561,19 @@ mod tests {
     fn gift_promises() {
         assert!(promises_gift("Je t'envoie 3000 de masse tout de suite."));
         assert!(!promises_gift("Envoyons un éclaireur en zone N."));
+    }
+
+    #[test]
+    fn air_gap_needs_gap_and_lethality() {
+        assert!(air_gap_finding(10, 12, None, 9).is_none());
+        assert!(air_gap_finding(1, 4, None, 9).is_none());
+        let t = air_gap_finding(6, 20, None, 5).unwrap();
+        assert!(t.contains("focus air") && t.contains("létal"));
+        let t = air_gap_finding(6, 20, None, 1).unwrap();
+        assert!(t.contains("pas de focus air"));
+        // part vue 50 % : 6 avions vus valent ≈ 12, écart fort face à 3 ; part vue 100 % : 6 vus = 6 < 8, rien
+        assert!(air_gap_finding(3, 6, Some(0.5), 5).is_some());
+        assert!(air_gap_finding(3, 6, Some(1.0), 5).is_none());
         assert_eq!(
             drop_amounts("Je t'envoie 3 000 de masse et 37550 d'énergie."),
             "Je t'envoie de la masse et de l'énergie."

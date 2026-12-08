@@ -57,6 +57,16 @@ local function Visible(unit, army)
     return ok2 and seen and true or false
 end
 
+--- Union du renseignement de l'equipe : une unite est vue si UN membre de l'equipe de `army`
+--- (IA ou humain, vivant) la voit. Les parts vues et les ennemis comptes sont ainsi ceux de l'equipe.
+local function TeamVisible(unit, army, mates)
+    if Visible(unit, army) then return true end
+    for _, j in ipairs(mates) do
+        if j ~= army and Visible(unit, j) then return true end
+    end
+    return false
+end
+
 local function Kind(unit)
     if EntityCategoryContains(categories.EXPERIMENTAL, unit) then return 'exp' end
     if EntityCategoryContains(categories.STRUCTURE, unit) then return 'struct' end
@@ -69,6 +79,38 @@ end
 
 local LastIntel = {}   -- army -> derniers releves { zone -> unites mobiles }, pour la tendance
 local Known = {}       -- army -> { entityId -> fiche d'une unite ennemie deja reperee }
+
+-- Part des forces ennemies mobiles que l'equipe de l'IA connait (vues depuis moins de RECENT),
+-- par categorie : le sim connait le total reel, l'IA non. Sert a ESTIMER les forces ennemies
+-- (vu / part) avant un garde-fou offensif (partie 28239085 : terre 27-46 %, air 11-50 % vus).
+local SHARE_MIN_TOTAL = 10   -- sous ce total reel, la part n'a pas de sens : on garde l'ancienne
+local SHARE_FLOOR = 0.1      -- plancher : une estimation ne depasse jamais 10x le vu
+local SHARE_SMOOTH = 0.5     -- lissage exponentiel entre releves
+local VisShare = {}          -- army -> { land, air, naval }
+local VIS_RECENT = 300
+local function UpdateVisShare(i, total, now)
+    local cnt = { land = 0, air = 0, naval = 0 }
+    for _, f in pairs(Known[i] or {}) do
+        if cnt[f.kind] and f.seen and now - f.seen <= VIS_RECENT then cnt[f.kind] = cnt[f.kind] + 1 end
+    end
+    local vs = VisShare[i]
+    if not vs then vs = {}; VisShare[i] = vs end
+    for k, n in pairs(total) do
+        if n >= SHARE_MIN_TOTAL then
+            local share = math.min(1, cnt[k] / n)
+            vs[k] = vs[k] and (vs[k] * (1 - SHARE_SMOOTH) + share * SHARE_SMOOTH) or share
+        end
+    end
+end
+
+local function ShareOut(i)
+    local vs = VisShare[i]
+    if not vs then return nil end
+    local o = {}
+    for k, v in pairs(vs) do o[k] = math.floor(v * 100 + 0.5) / 100 end
+    return o
+end
+
 local LOST_MOBILE = 1800   -- ticks (3 min) sans revoir une unite mobile : on l'oublie
 local CHECK_RADIUS = 40    -- une unite alliee a moins de 40 de l'epave : sa destruction est vue
 
@@ -206,14 +248,24 @@ local function TeamIntel(i, brain, markBlobs)
     local units = brain:GetUnitsAroundPoint(categories.ALLUNITS - categories.WALL, center, radius, 'Enemy') or {}
     local visible = {}
     local scanned = 0
+    local total = { land = 0, air = 0, naval = 0 }
+    local mates = {}
+    for j, other in ipairs(ArmyBrains) do
+        if j ~= i and IsAlly(i, j) and not ArmyIsCivilian(j) and not other:IsDefeated() then table.insert(mates, j) end
+    end
     for _, u in ipairs(units) do
         if scanned >= MAX_SCAN then break end
         scanned = scanned + 1
-        if not u.Dead and Visible(u, i) then table.insert(visible, u) end
+        if not u.Dead then
+            local k = Kind(u)
+            if total[k] then total[k] = total[k] + 1 end
+            if TeamVisible(u, i, mates) then table.insert(visible, u) end
+        end
     end
     local now = GetGameTick()
     local seen = UpdateKnown(i, brain, visible, now, LastScanTick[i] or 0)
     LastScanTick[i] = now
+    UpdateVisShare(i, total, now)
 
     local bases = {}
     for j, other in ipairs(ArmyBrains) do
@@ -302,7 +354,7 @@ local function TeamIntel(i, brain, markBlobs)
         if not okm then Json.Emit('err', { where = 'blob_marks', msg = tostring(err) }) end
     end
     return { army = i, zones = out, near = near, enemies = seen, levers = lv, poi = poi, forces = forces,
-        feats = feats, blobs = blobs }
+        feats = feats, blobs = blobs, share = ShareOut(i) }
 end
 
 
@@ -1020,6 +1072,10 @@ local OwnSeen = {}   -- army -> { entityId -> true }
 local Built = {}     -- army -> liste { t = secondes, kind = 'land'|'air'|'naval'|'exp'|'eng' }
 local EngStat = {}   -- army -> { built = total construits, lost = total perdus, times = { secondes des pertes } }
 local ENG_LOST_WINDOW = 300
+local AirLost = {}   -- army -> { secondes des pertes d'avions } (letalite de l'air ennemi, fenetre ENG_LOST_WINDOW)
+-- Parametres : i (indice de l'armee), brain (son AIBrain). Rend { land, air, naval, exp, eng } = unites terminees
+-- dans les BUILT_WINDOW dernieres secondes, plus eng_total/eng_lost/eng_lost5 (ingenieurs) et air_lost5 (avions
+-- perdus en ENG_LOST_WINDOW secondes, indicateur de la letalite de l'air ennemi).
 local function RecentProduction(i, brain)
     local now = GetGameTimeSeconds()
     local first = OwnSeen[i] == nil
@@ -1052,16 +1108,27 @@ local function RecentProduction(i, brain)
                 eng.lost = eng.lost + 1
                 table.insert(eng.times, now)
             end
+            if kind == 'air' and not first then
+                local al = AirLost[i] or {}
+                AirLost[i] = al
+                table.insert(al, now)
+            end
             seen[id] = nil
         end
     end
+    local air5 = {}
+    for _, t in ipairs(AirLost[i] or {}) do
+        if now - t <= ENG_LOST_WINDOW then table.insert(air5, t) end
+    end
+    AirLost[i] = air5
     local recent = {}
     for _, t in ipairs(eng.times) do
         if now - t <= ENG_LOST_WINDOW then table.insert(recent, t) end
     end
     eng.times = recent
     local out = { land = 0, air = 0, naval = 0, exp = 0, eng = 0,
-        eng_total = eng.built, eng_lost = eng.lost, eng_lost5 = table.getn(recent) }
+        eng_total = eng.built, eng_lost = eng.lost, eng_lost5 = table.getn(recent),
+        air_lost5 = table.getn(air5) }
     local keep = {}
     for _, b in ipairs(list) do
         if now - b.t <= BUILT_WINDOW then
@@ -1460,32 +1527,89 @@ local function FreeForce(i)
     return n
 end
 
+-- Poussee geographique d'une frappe : barycentre des unites terrestres de combat terminees de l'IA
+-- (hors ACU et ingenieurs), et progression vers la cible depuis l'ordre. Le pont s'en sert pour juger
+-- si une frappe avance avant d'y envoyer un renfort. Mis en cache 5 s par IA.
+local ForceCentroidCache = {}
+local function ForceCentroid(i)
+    local now = GetGameTick()
+    local c = ForceCentroidCache[i]
+    if c and now - c.tick < 50 then return c.x, c.z end
+    local brain = ArmyBrains[i]
+    local sx, sz, n = 0, 0, 0
+    if brain then
+        pcall(function()
+            local cat = categories.LAND * categories.MOBILE * (categories.DIRECTFIRE + categories.INDIRECTFIRE)
+            cat = cat + categories.EXPERIMENTAL * categories.LAND * categories.MOBILE
+            cat = cat - categories.COMMAND - categories.ENGINEER
+            for _, u in ipairs(brain:GetListOfUnits(cat, false) or {}) do
+                if u and not u.Dead and u:GetFractionComplete() >= 1 then
+                    local p = u:GetPosition()
+                    sx, sz, n = sx + p[1], sz + p[3], n + 1
+                end
+            end
+        end)
+    end
+    local x, z
+    if n > 0 then x, z = sx / n, sz / n end
+    ForceCentroidCache[i] = { tick = now, x = x, z = z }
+    return x, z
+end
+
+local StrikeProg = {}  -- army -> { x, z (cible), d0 (distance du barycentre au depart) }
+local function StrikePush(i)
+    local sp = StrikeProg[i]
+    if not sp then return nil end
+    local x, z = ForceCentroid(i)
+    if not x then return nil end
+    local d = math.sqrt((x - sp.x) * (x - sp.x) + (z - sp.z) * (z - sp.z))
+    if sp.d0 < 60 then return 100 end  -- deja sur place au depart
+    return math.max(-100, math.min(100, math.floor(100 * (sp.d0 - d) / sp.d0 + 0.5)))
+end
+
 local ORDER_ENEMY_RADIUS = 100  -- defendre/tenir exige au moins un ennemi mobile vu a moins de 100 de la cible
 local AIR_THREAT_RADIUS = 150   -- orientation air : ennemis aeriens vus pres d'une base de l'equipe...
+local AIR_LOST_MIN = 4          -- ...ou au moins 4 avions de l'equipe perdus en 5 min (letalite averee)
 local AIR_THREAT_MIN = 6        -- ...au nombre de 6 au moins
 
 -- Garde-fou offensif (game_28237596, t=6657 : RUSH avec 16 unites terre contre 53-117 reelles).
 -- Refuse RUSH et frapper si nos forces mobiles sont sous la moitie des ennemis estimes. Le renseignement
 -- est partiel (terre ~20 % vu) : les ennemis comptes sont un minimum, on les majore de INTEL_MARGIN.
 local RUSH_MIN_RATIO = 0.5  -- nos forces / ennemis estimes en dessous : offensive refusee
-local INTEL_MARGIN = 2.0    -- majoration des ennemis vus (renseignement incomplet)
-local function OffenseGuard(i, brain)
+local INTEL_MARGIN = 2.0    -- majoration de repli quand la part vue n'est pas encore mesuree
+
+--- Forces mobiles ennemies estimees : vu par categorie / part vue de cette categorie (plancher
+--- SHARE_FLOOR). Categorie sans part mesuree : vu x INTEL_MARGIN. Renvoie estime, vu, details.
+local function EstimateEnemies(i)
     local now = GetGameTick()
-    local seen = 0
+    local seen = { land = 0, air = 0, naval = 0, exp = 0 }
     for _, f in pairs(Known[i] or {}) do
-        if (f.kind == 'land' or f.kind == 'air' or f.kind == 'naval' or f.kind == 'exp') and f.seen and now - f.seen <= RECENT then
-            seen = seen + 1
-        end
+        if seen[f.kind] and f.seen and now - f.seen <= RECENT then seen[f.kind] = seen[f.kind] + 1 end
     end
+    local vs = VisShare[i] or {}
+    local est, tot, parts = 0, 0, {}
+    for k, n in pairs(seen) do
+        tot = tot + n
+        local share = vs[k]
+        local e
+        if k == 'exp' then e = n  -- peu nombreux, voyants : comptes tels quels
+        elseif share then e = n / math.max(share, SHARE_FLOOR)
+        else e = n * INTEL_MARGIN end
+        est = est + e
+        if n > 0 then parts[k] = { seen = n, share = share, est = math.floor(e + 0.5) } end
+    end
+    return est, tot, parts
+end
+local function OffenseGuard(i, brain)
+    local est, seen = EstimateEnemies(i)
     if seen == 0 then return true end
     local cat = categories.MOBILE * (categories.LAND + categories.NAVAL + categories.AIR)
         - categories.ENGINEER - categories.COMMAND - Cat('SUBCOMMANDER')
     local ok, units = pcall(brain.GetListOfUnits, brain, cat, false)
     local own = ok and units and table.getn(units) or 0
-    local est = seen * INTEL_MARGIN
     if own < est * RUSH_MIN_RATIO then
         return false, 'forces trop faibles : ' .. own .. ' unités contre ' .. seen .. ' ennemis vus (≈ ' .. math.floor(est)
-            .. ' estimés, renseignement partiel) : sous la moitié, pas d\'offensive'
+            .. ' estimés d\'après la part de renseignement, sous la moitié : pas d\'offensive'
     end
     return true
 end
@@ -1538,6 +1662,12 @@ Actions.order = function(a)
     if not ok then return Lever(a, false, tostring(sent)) end
     if not sent then return Lever(a, false, 'aucune force disponible') end
     Orders[i].n = Orders[i].n - 1
+    if kind == 'strike' then
+        local cx, cz = ForceCentroid(i)
+        if cx then
+            StrikeProg[i] = { x = x, z = z, d0 = math.sqrt((cx - x) * (cx - x) + (cz - z) * (cz - z)) }
+        end
+    end
     -- defendre / tenir : le groupe d'attaque reste ORDER_HOLD s sur place une fois arrive
     -- (4e argument de PingOrder, fourni par le Coop Patch ; sans lui DLAI garde 150 s)
     if kind ~= 'strike' then HoldUntil[i] = GetGameTimeSeconds() + ORDER_HOLD end
@@ -1727,6 +1857,9 @@ end
 
 -- Orientation de la production : drapeaux de personnalite de M28, relus en continu
 -- par ses usines et ingenieurs. Valeurs d'origine retablies a l'expiration.
+-- Parametres de `a` : army (indice de l'armee de l'IA), focus ('land'|'air'|'navy'|'tech'|'rush'|'defence'|'none'),
+-- minutes (duree, 1..MAX_MINUTES, defaut 5). 'air' exige une menace aerienne avérée : au moins AIR_THREAT_MIN
+-- avions vus pres d'une base de l'equipe, ou au moins AIR_LOST_MIN avions de l'equipe perdus en 5 min.
 Actions.focus = function(a)
     local brain = FindAIBrain(a.army)
     if not brain or not brain.M28AI then return Lever(a, false, 'pas une IA M28') end
@@ -1747,8 +1880,17 @@ Actions.focus = function(a)
                 if bx then threat = math.max(threat, EnemiesNear(i, bx, bz, AIR_THREAT_RADIUS, RECENT, 'air')) end
             end
         end
-        if threat < AIR_THREAT_MIN then
-            return Lever(a, false, 'pas de menace aérienne près de nos bases (' .. threat .. ' avion(s) vus)')
+        -- Letalite averee : l'equipe a perdu des avions recemment (l'air vu pres des bases sous-estime
+        -- l'air ennemi, game_28239085 : 2-10 avions contre 16-30, aucun « focus air » pose).
+        local lost = 0
+        for j in ipairs(ArmyBrains) do
+            if (j == i or IsAlly(i, j)) and not ArmyIsCivilian(j) then
+                lost = lost + table.getn(AirLost[j] or {})
+            end
+        end
+        if threat < AIR_THREAT_MIN and lost < AIR_LOST_MIN then
+            return Lever(a, false, 'pas de menace aérienne avérée (' .. threat .. ' avion(s) vus près de nos bases, '
+                .. lost .. ' avion(s) perdu(s) en 5 min)')
         end
     end
     local minutes = math.max(1, math.min(MAX_MINUTES, tonumber(a.minutes) or 5))
@@ -1924,6 +2066,8 @@ function LeverState(i)
     if hold > 0 then st.hold_s = math.ceil(hold) end
     if n <= 0 then st.order_cd = wait end
     st.free_force = FreeForce(i)
+    local push = StrikePush(i)
+    if push then st.strike_push = push end
     local f = Focus[i]
     if f and f.untilTick > now then st.focus = f.name; st.focus_s = math.ceil((f.untilTick - now) / 10) end
     local rcd = RESEARCH_COOLDOWN - (GetGameTimeSeconds() - (LastResearch[i] or -1000))
