@@ -242,7 +242,13 @@ local TREND_SCANS = 3   -- tendance calculee sur 3 releves (15 s), pour lisser l
 --- Ce que l'equipe de l'IA `i` sait de l'ennemi, par zone, et pres de chaque base alliee.
 --- On part de la comptabilite des unites reperees (derniere position connue) plutot que
 --- de la seule vue instantanee : un eclaireur qui passe ne fait plus varier les zones de 40 unites.
+-- Bissection memoire (WAFL_LLM_Bisect = etapes) : 1 = rien, 2 = + balayage des ennemis, 3 = + memorisation et zones, 4 = tout.
+-- Pilote par StateThread selon la minute de jeu ; 4 en usage normal.
+local IntelStage = 4
+local function EmptyIntel(i) return { army = i, zones = {}, near = {}, enemies = {}, levers = {} } end
+
 local function TeamIntel(i, brain, markBlobs)
+    if IntelStage < 2 then return EmptyIntel(i) end
     local w, h = MapSize()
     local center = { w / 2, 0, h / 2 }
     local radius = math.sqrt(w * w + h * h) / 2 + 10
@@ -263,6 +269,7 @@ local function TeamIntel(i, brain, markBlobs)
             if TeamVisible(u, i, mates) then table.insert(visible, u) end
         end
     end
+    if IntelStage < 3 then return EmptyIntel(i) end
     local now = GetGameTick()
     local seen = UpdateKnown(i, brain, visible, now, LastScanTick[i] or 0)
     LastScanTick[i] = now
@@ -335,6 +342,7 @@ local function TeamIntel(i, brain, markBlobs)
     table.insert(nhist, curNear)
     while table.getn(nhist) > TREND_SCANS do table.remove(nhist, 1) end
     LastNear[i] = nhist
+    if IntelStage < 4 then return EmptyIntel(i) end
     local lv = {}
     if LeverState then lv = LeverState(i) end
     -- blobs d'abord : Danger() s'appuie sur le vecteur de chaque blob
@@ -1538,15 +1546,20 @@ local function StateThread()
     WaitSeconds(2)
     Json.Emit('sim_hello', { proto = PROTOCOL, tick = GetGameTick() })
     -- Bissection de la memoire (mesure) : WAFL_LLM_Bisect = full (tout), state (etat + sonde, sans leviers ni
-    -- releves ACU) ou probe (sonde seule). Defaut full : comportement inchange.
+    -- releves ACU), etapes (comme state, avec le renseignement active par paliers de 4 min) ou probe (sonde seule). Defaut full : comportement inchange.
     local stage = ScenarioInfo and ScenarioInfo.Options and ScenarioInfo.Options.WAFL_LLM_Bisect
-    if stage ~= 'state' and stage ~= 'probe' then stage = 'full' end
+    if stage ~= 'state' and stage ~= 'probe' and stage ~= 'etapes' then stage = 'full' end
     local round = 0
     while true do
         round = round + 1
         if round - math.floor(round / (MEM_PERIOD / STATE_PERIOD)) * (MEM_PERIOD / STATE_PERIOD) == 0 then
             local okm, errm = pcall(MemProbe)
             if not okm then Json.Emit('err', { where = 'mem', msg = tostring(errm) }) end
+        end
+        if stage == 'etapes' then
+            -- minutes de jeu 0-4 : etat seul ; 4-8 : + balayage ; 8-12 : + memorisation ; apres : tout
+            local minutes = GetGameTimeSeconds() / 60
+            IntelStage = math.min(4, 1 + math.floor(minutes / 4))
         end
         local ok, err = true, nil
         if stage ~= 'probe' then ok, err = pcall(EmitState) end
@@ -2500,7 +2513,7 @@ MemProbe = function()
         local ok, n = pcall(brain.GetCurrentUnits, brain, categories.ALLUNITS)
         if ok and n then units = units + n end
     end
-    local out = { heap = gcinfo(), units = units,
+    local out = { heap = gcinfo(), units = units, stage = IntelStage, t = Round(GetGameTimeSeconds()),
         known = SizeNested(Known), own = SizeNested(OwnSeen), built = SizeNested(Built),
         acu = Size(AcuWatch), khist = SizeNested(KHist), blobs = SizeNested(BlobTrack),
         intel = SizeNested(LastIntel), profiles = Size(Profiles), gift = Size(LastGift),
