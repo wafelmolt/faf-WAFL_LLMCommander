@@ -80,6 +80,15 @@ jobs:
           cargo build --release
           cargo build --release --target x86_64-pc-windows-gnu
 
+      - name: Cache Lua 5.0 (version du moteur FA)
+        uses: actions/cache@v4
+        with:
+          path: .cache/lua50
+          key: lua50-${{ runner.os }}-v1
+
+      - name: Chargement du mod sous Lua 5.0 (celui du jeu)
+        run: tools/check_lua50.sh
+
       - name: Tests de la puissance de combat (Lua, calibrage)
         run: |
           python3 tools/test_power.py
