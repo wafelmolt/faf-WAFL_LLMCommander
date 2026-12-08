@@ -244,7 +244,7 @@ Les messages des IA alliées sont lus à voix haute, hors ligne, par [Piper](htt
      Pour un modèle qui raisonne (Nemotron, ERNIE), ajouter
      `--extra-body '{"reasoning":{"enabled":false}}'`, sinon il peut tout dépenser en réflexion
      et répondre vide.
-   - **Réflexion dynamique** (v12) : le pont active la réflexion, effort faible, pour les seuls
+   - **Réflexion dynamique** (v12) : le pont active la réflexion, effort minimal (OpenAI/OpenRouter ; Anthropic : adaptive, effort low), pour un seul point sur 3 (le premier de chaque IA, puis un sur trois) parmi les
      points stratégiques (personne n'attend la réponse ; plafond porté à 2000 jetons), et la coupe
      ailleurs quand l'API le permet (OpenRouter : `reasoning.effort`, qui remplace `--extra-body`
      pour cet appel ; Anthropic : `thinking` adaptatif ou coupé). Aucune option à régler.
