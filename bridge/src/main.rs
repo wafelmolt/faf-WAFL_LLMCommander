@@ -1928,6 +1928,7 @@ unités mobiles vues depuis moins de 30 s (à leur dernière position connue) et
                 trend(z["d"].as_i64().unwrap_or(0))
             ));
         }
+        s.push_str(&describe_estimate(intel));
         if let Some(near) = intel["near"].as_array() {
             for b in near {
                 let n = b["n"].as_i64().unwrap_or(0);
@@ -4042,6 +4043,44 @@ fn main() {
     run(cfg, rx, tx);
 }
 
+/// Forces ennemies ESTIMÉES : unités vues par catégorie divisées par la part du renseignement
+/// (`share`, mesurée par le sim). Les chiffres « vus » sont un minimum : sans cette ligne l'IA
+/// croit ses forces supérieures à ce qu'elle voit alors qu'elle ne voit qu'une fraction.
+fn describe_estimate(intel: &Value) -> String {
+    let Some(share) = intel["share"].as_object() else {
+        return String::new();
+    };
+    let zones = intel["zones"].as_array().cloned().unwrap_or_default();
+    let mut parts = Vec::new();
+    let mut shares = Vec::new();
+    for (k, label) in [("land", "terre"), ("air", "air"), ("naval", "mer")] {
+        let seen: i64 = zones.iter().map(|z| z[k].as_i64().unwrap_or(0)).sum();
+        let Some(p) = share.get(k).and_then(|v| v.as_f64()) else {
+            continue;
+        };
+        shares.push(format!("{label} {:.0} %", p * 100.0));
+        if seen > 0 {
+            let est = (seen as f64 / p.max(0.1)).round() as i64;
+            parts.push(format!("{label} ≈ {est} (vus : {seen})"));
+        }
+    }
+    if shares.is_empty() {
+        return String::new();
+    }
+    let mut s = format!(
+        "Renseignement partiel : on ne voit que {} des unités mobiles ennemies. Les chiffres ci-dessus sont un minimum, jamais le total.",
+        shares.join(", ")
+    );
+    if !parts.is_empty() {
+        s.push_str(&format!(
+            " Forces ennemies ESTIMÉES (vu ÷ part vue) : {}. Compare tes forces à ces estimations, pas aux unités vues.",
+            parts.join(", ")
+        ));
+    }
+    s.push('\n');
+    s
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
@@ -4049,6 +4088,16 @@ mod tests {
         FeatTrack,
     };
     use std::time::{Duration, Instant};
+    #[test]
+    fn estimation_divise_le_vu_par_la_part() {
+        let v = serde_json::json!({"share": {"land": 0.36, "air": 0.5},
+            "zones": [{"land": 36, "air": 10}, {"land": 0, "air": 0}]});
+        let txt = crate::describe_estimate(&v);
+        assert!(txt.contains("terre ≈ 100 (vus : 36)"), "{txt}");
+        assert!(txt.contains("air ≈ 20 (vus : 10)"), "{txt}");
+        assert!(crate::describe_estimate(&serde_json::json!({"zones": []})).is_empty());
+    }
+
     #[test]
     fn feat_peaks() {
         let t0 = Instant::now();
