@@ -1532,23 +1532,7 @@ local function SizeNested(t)
     for _, v in pairs(t or {}) do n = n + Size(v) end
     return n
 end
-local function MemProbe()
-    local units = 0
-    for _, brain in ipairs(ArmyBrains) do
-        local ok, n = pcall(brain.GetCurrentUnits, brain, categories.ALLUNITS)
-        if ok and n then units = units + n end
-    end
-    local out = { heap = gcinfo(), units = units,
-        known = SizeNested(Known), own = SizeNested(OwnSeen), built = SizeNested(Built),
-        acu = Size(AcuWatch), khist = SizeNested(KHist), blobs = SizeNested(BlobTrack),
-        intel = SizeNested(LastIntel), profiles = Size(Profiles), gift = Size(LastGift),
-        mark = Size(LastMark), scout = Size(ScoutZone) + Size(ScoutBusy) }
-    if DebugChat() then
-        collectgarbage()
-        out.ret = gcinfo()
-    end
-    Json.Emit('mem', out)
-end
+local MemProbe  -- defini apres les memorisations des leviers (LastGift, LastMark, Scout*)
 
 local function StateThread()
     WaitSeconds(2)
@@ -2501,6 +2485,24 @@ function LeverState(i)
         end
     end
     return st
+end
+
+MemProbe = function()
+    local units = 0
+    for _, brain in ipairs(ArmyBrains) do
+        local ok, n = pcall(brain.GetCurrentUnits, brain, categories.ALLUNITS)
+        if ok and n then units = units + n end
+    end
+    local out = { heap = gcinfo(), units = units,
+        known = SizeNested(Known), own = SizeNested(OwnSeen), built = SizeNested(Built),
+        acu = Size(AcuWatch), khist = SizeNested(KHist), blobs = SizeNested(BlobTrack),
+        intel = SizeNested(LastIntel), profiles = Size(Profiles), gift = Size(LastGift),
+        mark = Size(LastMark), scout = Size(ScoutZone) + Size(ScoutBusy) }
+    if DebugChat() then
+        collectgarbage()
+        out.ret = gcinfo()
+    end
+    Json.Emit('mem', out)
 end
 
 LeverTick = function()
