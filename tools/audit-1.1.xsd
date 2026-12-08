@@ -119,10 +119,18 @@
                         <xs:enumeration value="alerte"/>
                         <xs:enumeration value="point"/>
                         <xs:enumeration value="signal"/>
+                        <xs:enumeration value="fait"/>
                       </xs:restriction>
                     </xs:simpleType>
                   </xs:attribute>
                   <xs:attribute name="n" type="xs:nonNegativeInteger" use="required"/>
+                  <!-- latence par type d'appel : réflexion activée, médiane/max du 1er texte (ms),
+                       jetons du prompt estimés par le pont et jetons d'entrée facturés (médianes) -->
+                  <xs:attribute name="reflexion" type="xs:boolean"/>
+                  <xs:attribute name="premierTexteMedian" type="xs:nonNegativeInteger"/>
+                  <xs:attribute name="premierTexteMax" type="xs:nonNegativeInteger"/>
+                  <xs:attribute name="jetonsPromptMedian" type="xs:nonNegativeInteger"/>
+                  <xs:attribute name="jetonsEntreeMedian" type="xs:nonNegativeInteger"/>
                 </xs:complexType>
               </xs:element>
             </xs:sequence>
@@ -132,6 +140,7 @@
             <xs:attribute name="refus429" type="xs:nonNegativeInteger" use="required"/>
             <xs:attribute name="cout" type="xs:decimal" use="required"/>
             <xs:attribute name="premierTexteMedian" type="xs:nonNegativeInteger"/>
+            <xs:attribute name="fournisseur" type="xs:string"/>
           </xs:complexType>
         </xs:element>
 

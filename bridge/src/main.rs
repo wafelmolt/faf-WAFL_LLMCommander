@@ -39,6 +39,9 @@ const POSTURE_HYSTERESIS: Duration = Duration::from_secs(600);
 /// une phrase trop proche d'une phrase dite par la même IA dans ce délai est coupée
 const REPEAT_WINDOW: Duration = Duration::from_secs(180);
 /// un appel au LLM au plus par IA dans ce délai pour les alertes automatiques (les autres sont regroupées)
+/// Réflexion d'un point stratégique : un point sur REVIEW_THINK_EVERY (le premier de chaque IA
+/// réfléchit) ; les autres répondent sans réflexion (~1 s au lieu de ~4 s).
+const REVIEW_THINK_EVERY: u32 = 3;
 const ALERT_LLM_GAP: Duration = Duration::from_secs(60);
 /// une alerte regroupée trop ancienne est oubliée (sa menace a déjà changé)
 const ALERT_BACKLOG_KEEP: Duration = Duration::from_secs(120);
@@ -73,8 +76,6 @@ struct Config {
     from_start: bool,
     limits: Limits,
     alerts: Alerts,
-    /// pilote aussi les IA sans allié humain (--ennemis)
-    enemies: bool,
     /// appels LLM simultanés au plus pour les appels automatiques (--parallele)
     parallel: usize,
 }
@@ -193,7 +194,8 @@ const USAGE: &str = "wafl-llm-bridge [options]
   --leviers outils|balises
                          outils (défaut) : leviers donnés en appels d'outils (function calling) ;
                          balises : leviers écrits [[...]] dans le texte (modèles sans outils)
-Réflexion dynamique : activée (effort faible) pour les points stratégiques, coupée ailleurs
+Réflexion dynamique : activée (effort minimal) pour un point stratégique sur 3 (le premier de chaque
+IA, puis un sur trois), coupée ailleurs
 quand l'API le permet ; elle remplace pour ces appels le réglage de --extra-body.
 Garde-fous de coût (pour toute la durée du pont) :
   --budget DOLLARS       au-delà, l'IA ne consulte plus le LLM (ex. 0.50)
@@ -208,10 +210,6 @@ Garde-fous de coût (pour toute la durée du pont) :
   --all-chat             répondre à tous les messages des alliés humains
                          (sinon seulement à « ia ... », « !ia ... » ou au pseudo de l'IA)
   --from-start           relire le log en cours depuis le début
-  --ennemis              pilote aussi les IA sans allié humain (équipes ennemies) : points
-                         stratégiques, alertes et consignes entre IA, jamais d'ordre de chat ;
-                         chaque IA ne voit que le renseignement et le chat de son équipe.
-                         Équipes 100 % IA muettes, sauf option de lobby « mode debug » du mod
   --parallele N          appels LLM automatiques simultanés au plus (défaut : 2)
   --no-alerts            pas d'alerte automatique des IA alliées (menace près d'une base)
   --no-feats             pas de réaction aux hauts faits (pics de destructions, cibles stratégiques)
@@ -258,7 +256,6 @@ fn parse_args() -> Result<Config, String> {
             feats: true,
         },
         from_start: false,
-        enemies: false,
         parallel: 2,
     };
     let mut kind = llm::Kind::OpenAi;
@@ -358,7 +355,6 @@ fn parse_args() -> Result<Config, String> {
                 }
             }
             "--from-start" => c.from_start = true,
-            "--ennemis" => c.enemies = true,
             "--parallele" => c.parallel = (num(&val()?, "--parallele")? as usize).max(1),
             "--no-alerts" => c.alerts.on = false,
             "--no-feats" => c.alerts.feats = false,
@@ -458,7 +454,8 @@ struct Bridge {
     history: VecDeque<(i64, Option<String>, String, Vec<i64>)>,
     /// option de lobby « mode debug » (annoncée par le sim)
     debug: bool,
-    enemies_sent: bool,
+    /// option de lobby « IA pilotées » annoncée par le sim (allies, none, team1, team2, all)
+    piloted: String,
     /// serveur LLM saturé (429) : pas d'appel automatique avant cet instant
     rate_until: Option<Instant>,
     consigne_at: HashMap<i64, Instant>,
@@ -487,6 +484,10 @@ struct Bridge {
     poi_alert_at: HashMap<(i64, String), Instant>,
     /// dernier point stratégique autonome, par IA
     review_at: HashMap<i64, Instant>,
+    /// nombre de points stratégiques autonomes lancés, par IA (cadence de la réflexion)
+    review_n: HashMap<i64, u32>,
+    /// IA dont le prochain point stratégique réfléchit
+    think_next: HashSet<i64>,
     /// dernière posture acceptée par IA et quand : hystérésis de POSTURE_HYSTERESIS
     posture_at: HashMap<i64, (String, Instant)>,
     /// partie jouée en direct chez nous (signal ui_hello ou poll de l'UI) : sinon replay ou
@@ -785,9 +786,10 @@ impl Bridge {
         }
         self.poi_alert_at.clear();
         self.review_at.clear();
+        self.review_n.clear();
+        self.think_next.clear();
         self.posture_at.clear();
         self.history.clear();
-        self.enemies_sent = false;
         self.consigne_at.clear();
         self.pending.clear();
         self.in_flight = None;
@@ -879,10 +881,11 @@ impl Bridge {
                     }
                     self.debug = d;
                 }
-                if self.cfg.enemies && !self.enemies_sent && self.live && self.cfg.mode == Mode::Llm {
-                    self.enemies_sent = true;
-                    println!("[pont] --ennemis : les IA sans allié humain sont pilotées aussi");
-                    self.queue(Action::Enemies { on: true }, None);
+                if let Some(p) = v["piloted"].as_str() {
+                    if p != self.piloted {
+                        println!("[pont] IA pilotées (option de lobby) : {p}");
+                        self.piloted = p.to_string();
+                    }
                 }
                 if let Some(i) = v["intel"].as_array() {
                     self.intel = i.clone();
@@ -2354,6 +2357,8 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 levers::help(ask.scope).to_string()
             }
         );
+        // réflexion dynamique : seulement quand personne n'attend la réponse, et pas à chaque point
+        let think = ask.scope == Scope::Review && self.think_next.remove(&army);
         let call = llm::Call {
             tools: if self.cfg.tools {
                 // plus d'ordre disponible pour l'instant : l'outil est retiré (pas de refus à dire)
@@ -2393,8 +2398,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             } else {
                 Vec::new()
             },
-            // réflexion dynamique : seulement quand personne n'attend la réponse
-            think: ask.scope == Scope::Review,
+            think,
         };
         let Some(provider) = self.cfg.llm.clone() else {
             return;
@@ -2404,7 +2408,8 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             "[llm] {nick} réfléchit…{}",
             match ask.scope {
                 Scope::Alert => " (alerte automatique)",
-                Scope::Review => " (point stratégique, avec réflexion)",
+                Scope::Review if think => " (point stratégique, avec réflexion)",
+                Scope::Review => " (point stratégique)",
                 Scope::Signal => " (signal d'un joueur)",
                 Scope::Feat => " (haut fait)",
                 Scope::Request => "",
@@ -2743,6 +2748,11 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 continue;
             }
             self.review_at.insert(ai, Instant::now());
+            let n = self.review_n.entry(ai).or_insert(0);
+            if *n % REVIEW_THINK_EVERY == 0 {
+                self.think_next.insert(ai);
+            }
+            *n += 1;
             self.auto_roles(ai);
             println!("[stratégie] point périodique de {}", self.nick(ai));
             let question = "Fais ton point stratégique.".to_string();
@@ -3197,10 +3207,12 @@ suis le tableau d'arbitrage."
                 total_ms,
                 stop,
                 usage,
+                provider,
             } => {
                 println!(
-                    "[llm] fini ({stop}) : premier texte {} ms, total {total_ms} ms",
-                    first_ms.map_or("-".into(), |m| m.to_string())
+                    "[llm] fini ({stop}) : premier texte {} ms, total {total_ms} ms{}",
+                    first_ms.map_or("-".into(), |m| m.to_string()),
+                    provider.map_or(String::new(), |p| format!(", fournisseur {p}"))
                 );
                 if let Some(u) = usage {
                     println!(
@@ -3866,7 +3878,7 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         game_tick: 0,
         history: VecDeque::new(),
         debug: false,
-        enemies_sent: false,
+        piloted: String::new(),
         rate_until: None,
         consigne_at: HashMap::new(),
         next_seq: None,
@@ -3880,6 +3892,8 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         current: HashMap::new(),
         alert_at: HashMap::new(),
         review_at: HashMap::new(),
+        review_n: HashMap::new(),
+        think_next: HashSet::new(),
         posture_at: HashMap::new(),
         review_text: HashMap::new(),
         live: false,
