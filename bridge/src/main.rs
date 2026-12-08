@@ -497,6 +497,8 @@ struct Bridge {
     last_ask: HashMap<String, Instant>,
     /// dernier signal commenté, par joueur humain
     signal_at: HashMap<i64, Instant>,
+    /// alternance des demandes entre IA alliées, par joueur
+    ai_rr: HashMap<String, usize>,
     /// synthèse vocale (--tts ou --mode ecoute)
     tts: Option<tts::Tts>,
     /// promesses de don dites sans balise : dites seulement si un don part dans la même réponse
@@ -573,19 +575,48 @@ impl Bridge {
             .join("\n")
     }
 
-    /// L'IA vivante alliée au joueur qui parle (à défaut, la première IA vivante).
-    fn ai_for(&self, player: &str) -> Option<i64> {
+    /// IA vivantes alliées au joueur qui parle (à défaut, toutes les IA vivantes), dans l'ordre des armées.
+    fn allied_ais(&self, player: &str) -> Vec<i64> {
         let is_ai = |a: &Value| a["human"] == false && a["dead"] != true;
+        let mut out = Vec::new();
         if let Some(p) = self.army(|a| a["nick"] == player) {
             if let Some(allies) = p["allies"].as_array() {
                 for j in allies {
                     if self.army(|a| &a["i"] == j && is_ai(a)).is_some() {
-                        return j.as_i64();
+                        out.extend(j.as_i64());
                     }
                 }
             }
         }
-        self.army(is_ai).and_then(|a| a["i"].as_i64())
+        if out.is_empty() {
+            out.extend(
+                self.armies
+                    .iter()
+                    .filter(|a| is_ai(a))
+                    .filter_map(|a| a["i"].as_i64()),
+            );
+        }
+        out
+    }
+
+    /// Choisit l'IA qui reçoit le message : celle dont le pseudo est cité dans le texte ;
+    /// sinon alternance entre les IA alliées du joueur (une demande sur deux à chacune).
+    fn ai_for(&mut self, player: &str, text: &str) -> Option<i64> {
+        let ais = self.allied_ais(player);
+        let lower = text.to_lowercase();
+        if let Some(&i) = ais.iter().find(|&&i| {
+            let n = self.nick(i).to_lowercase();
+            !n.is_empty() && lower.contains(&n)
+        }) {
+            return Some(i);
+        }
+        if ais.is_empty() {
+            return None;
+        }
+        let k = self.ai_rr.entry(player.to_string()).or_insert(0);
+        let i = ais[*k % ais.len()];
+        *k += 1;
+        Some(i)
     }
 
     fn queue(&mut self, a: Action, origin: Option<Instant>) {
@@ -1082,7 +1113,7 @@ impl Bridge {
         if self.cfg.mode != Mode::Llm || !self.live {
             return;
         }
-        let Some(ai) = self.ai_for(&from) else { return };
+        let Some(ai) = self.ai_for(&from, "") else { return };
         if self.busy.contains_key(&ai) {
             return; // l'IA répond déjà à quelqu'un : un signal ne prend pas son tour
         }
@@ -1179,7 +1210,7 @@ impl Bridge {
             println!("[pont] (replay ou observateur : message ignoré)");
             return;
         }
-        let Some(army) = self.ai_for(&from) else {
+        let Some(army) = self.ai_for(&from, &text) else {
             if self.armies.is_empty() {
                 println!("[pont] (pas encore d'état de partie, message ignoré)");
             }
@@ -3577,6 +3608,7 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         spoken: VecDeque::new(),
         marked: HashMap::new(),
         signal_at: HashMap::new(),
+        ai_rr: HashMap::new(),
         promised: HashMap::new(),
         consent: HashMap::new(),
         poi_lvl: HashMap::new(),
