@@ -973,9 +973,19 @@ local function ArmySummary(i, brain)
     return s
 end
 
---- Pilotage des IA ennemies (--ennemis du pont) : fixe par une action du pont, donc identique
---- chez tous les joueurs et dans le replay.
-local Enemies = false
+--- Option de lobby WAFL_LLM_Piloted (identique chez tous les joueurs et dans le replay) :
+--- allies (defaut : IA alliees d'un humain), none, team1, team2, all.
+--- Le numero d'equipe du lobby est ArmySetup.Team - 1 (Team 1 = « sans equipe »).
+local function PilotedMode()
+    local o = ScenarioInfo and ScenarioInfo.Options and ScenarioInfo.Options.WAFL_LLM_Piloted
+    if o == 'none' or o == 'team1' or o == 'team2' or o == 'all' then return o end
+    return 'allies'
+end
+
+local function LobbyTeam(brain)
+    local setup = ScenarioInfo and ScenarioInfo.ArmySetup and ScenarioInfo.ArmySetup[brain.Name]
+    return setup and setup.Team and (setup.Team - 1) or 0
+end
 
 --- Mode debug (option de lobby, lue ici : identique chez tous) : les equipes 100 % IA parlent
 --- dans le chat « tous ».
@@ -992,11 +1002,15 @@ local function TeamHasHuman(i)
     return false
 end
 
---- L'IA i est-elle pilotee par le pont : alliee d'un humain (c'est elle que les joueurs
---- interrogent), ou n'importe quelle IA si les ennemies sont pilotees aussi.
+--- L'IA i est-elle pilotee par le pont, selon l'option de lobby WAFL_LLM_Piloted.
 local function TalksToHumans(i, brain)
     if brain.BrainType == 'Human' or ArmyIsCivilian(i) or brain:IsDefeated() then return false end
-    return Enemies or TeamHasHuman(i)
+    local mode = PilotedMode()
+    if mode == 'none' then return false end
+    if mode == 'all' then return true end
+    if mode == 'team1' then return LobbyTeam(brain) == 1 end
+    if mode == 'team2' then return LobbyTeam(brain) == 2 end
+    return TeamHasHuman(i)
 end
 
 --- Production recente d'une IA : unites mobiles terminees depuis 2 min, par type.
@@ -1048,6 +1062,7 @@ function EmitState()
     for i, brain in ipairs(ArmyBrains) do
         if not ArmyIsCivilian(i) then
             local summary = ArmySummary(i, brain)
+            summary.piloted = TalksToHumans(i, brain)
             table.insert(armies, summary)
             if TalksToHumans(i, brain) then
                 local okb, built = pcall(RecentProduction, i, brain)
@@ -1066,7 +1081,7 @@ function EmitState()
             end
         end
     end
-    Json.Emit('state', { tick = GetGameTick(), armies = armies, intel = intel, debug = DebugChat() })
+    Json.Emit('state', { tick = GetGameTick(), armies = armies, intel = intel, debug = DebugChat(), piloted = PilotedMode() })
 end
 
 local LeverTick  -- defini plus bas, avec les leviers
@@ -1195,12 +1210,6 @@ Actions.say = function(a)
         group = 'all'
     end
     import('/lua/SimSyncUtils.lua').SyncAIChat({ group = group, text = text, sender = brain.Nickname })
-    return nil
-end
-
--- Le pont pilote aussi les IA ennemies (option --ennemis).
-Actions.enemies = function(a)
-    Enemies = (a.on == true or a.on == 1)
     return nil
 end
 

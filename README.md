@@ -160,7 +160,11 @@ Cohérence (mod v11) : une phrase qui annonce un don n'est dite que si un don pa
 (sinon le pont la retire), et sans montant : le jeu affiche le montant réel et ce qui l'a limité
 (« 175 de masse envoyés à X sur 300 demandés : je garde la moitié de mon stock »). Nos marqueurs
 écrivent une ligne `lever` (`"quiet":true`) dans le log, pour les distinguer de ceux de M28.
-Options : `--no-alerts`, `--alert-min N`, `--alert-cooldown S`, `--review MIN` (0 = jamais), `--ennemis` (pilote aussi les IA sans allié humain, équipes muettes sauf option de lobby « mode debug »), `--parallele N` (appels automatiques simultanés, défaut 2).
+**IA pilotées** : option de lobby « LLM Commander : IA pilotées » (section AI Options, identique chez tous) : alliées d'humains (défaut), aucune, équipe 1, équipe 2, toutes. Le sim annonce l'option dans l'état et le pont s'y conforme ; un camp piloté sans humain est autonome (sans chat). Il faut un joueur, non observateur, pour héberger le pont.
+
+**Test A/B** (DLAI+LLM face à DLAI seul) : 2 IA contre 2 IA, option « équipe 1 » (un seul camp piloté), 3 parties en alternant le camp piloté et la carte ; lancer `tools/audit.py` : la section « Comparaison A/B » donne revenu de masse 10-25 min, unités finales, masse ennemie détruite et survie par IA.
+
+Options : `--no-alerts`, `--alert-min N`, `--alert-cooldown S`, `--review MIN` (0 = jamais), `--parallele N` (appels automatiques simultanés, défaut 2).
 Le modèle voit ses délais et leviers en cours (« Tes leviers : … »). Un refus du jeu est dit dans le chat.
 
 Attention : le minimum naval de [WAFL] DarkLegacyAI Coop Patch change aussi `M28PersNavy`.

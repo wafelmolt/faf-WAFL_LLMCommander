@@ -485,6 +485,24 @@ class Audit:
                 self.find('haute', 'tech_bloquee', 0,
                           f"{nick} : aucune unité T2/T3 construite (ennemis : {max(foe_t2)} T2) — économie et recherche bloquées")
 
+    def comparison(self):
+        """Test A/B : une ligne par armée IA (pilotée par LLM Commander oui/non) : revenu de masse
+        moyen 10-25 min, effectif mobile final, masse ennemie détruite, minute de mort."""
+        g, rows = self.g, []
+        for x in g.armies:
+            if x.get('human'):
+                continue
+            i = x['i']
+            inc = [a.get('m_in', 0) for t, arm, _ in g.states if 6000 <= t <= 15000
+                   for a in arm if a['i'] == i]
+            died = next((t for t, arm, _ in g.states for a in arm if a['i'] == i and a.get('dead')), None)
+            rows.append({'i': i, 'nick': x.get('nick', '?'), 'piloted': i in g.llm_ais,
+                         'team': sorted(g.team(i)),
+                         'm_in': sum(inc) / len(inc) if inc else None,
+                         'units': sum(x.get(c, 0) for c in ('land', 'air', 'naval', 'exp')),
+                         'kmass': x.get('kmass'), 'died': died})
+        return rows
+
     def run(self):
         self.requests, self.signals = self.dialogue()
         self.coherence()
@@ -630,6 +648,13 @@ def to_text(a):
         if all(v is None for v in cats.values()):
             continue
         w(f"Renseignement {g.nick.get(ai)} : " + ', '.join(f'{CAT_FR[c]} {v:.0%}' for c, v in cats.items() if v is not None))
+    rows = a.comparison()
+    if rows and {r['piloted'] for r in rows} == {True, False}:
+        w('Comparaison A/B (IA pilotée par LLM Commander oui/non) :')
+        for r in rows:
+            w(f"  {r['nick']:<14} pilotée {'oui' if r['piloted'] else 'non'}  masse/s 10-25 min "
+              f"{fmt(r['m_in'], 0)}  unités finales {r['units']}  masse ennemie détruite {fmt(r['kmass'], 0)}  "
+              f"{'morte à ' + clock(r['died']) if r['died'] is not None else 'survit'}")
     w('Constats :')
     for level, code, tick, text in a.findings:
         w(f'  [{level}] {clock(tick)} {code} : {text}')
