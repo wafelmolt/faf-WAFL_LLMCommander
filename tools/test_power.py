@@ -9,6 +9,7 @@ from lupa import LuaRuntime
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 lua = LuaRuntime(unpack_returned_tuples=True)
 lua.execute('table.getn = function(t) return #t end')
+lua.execute('math.mod = math.fmod')
 env = lua.eval('setmetatable({}, {__index = _G})')
 src = open(os.path.join(ROOT, 'mod/WAFL_LLMCommander/lua/sim/LLMPower.lua'), encoding='utf-8').read()
 lua.eval('function(src, env) return assert(load(src, "LLMPower", "t", env))() end')(src, env)
