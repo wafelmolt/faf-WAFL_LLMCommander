@@ -1073,6 +1073,9 @@ local Built = {}     -- army -> liste { t = secondes, kind = 'land'|'air'|'naval
 local EngStat = {}   -- army -> { built = total construits, lost = total perdus, times = { secondes des pertes } }
 local ENG_LOST_WINDOW = 300
 local AirLost = {}   -- army -> { secondes des pertes d'avions } (letalite de l'air ennemi, fenetre ENG_LOST_WINDOW)
+-- Parametres : i (indice de l'armee), brain (son AIBrain). Rend { land, air, naval, exp, eng } = unites terminees
+-- dans les BUILT_WINDOW dernieres secondes, plus eng_total/eng_lost/eng_lost5 (ingenieurs) et air_lost5 (avions
+-- perdus en ENG_LOST_WINDOW secondes, indicateur de la letalite de l'air ennemi).
 local function RecentProduction(i, brain)
     local now = GetGameTimeSeconds()
     local first = OwnSeen[i] == nil
@@ -1808,6 +1811,9 @@ end
 
 -- Orientation de la production : drapeaux de personnalite de M28, relus en continu
 -- par ses usines et ingenieurs. Valeurs d'origine retablies a l'expiration.
+-- Parametres de `a` : army (indice de l'armee de l'IA), focus ('land'|'air'|'navy'|'tech'|'rush'|'defence'|'none'),
+-- minutes (duree, 1..MAX_MINUTES, defaut 5). 'air' exige une menace aerienne avérée : au moins AIR_THREAT_MIN
+-- avions vus pres d'une base de l'equipe, ou au moins AIR_LOST_MIN avions de l'equipe perdus en 5 min.
 Actions.focus = function(a)
     local brain = FindAIBrain(a.army)
     if not brain or not brain.M28AI then return Lever(a, false, 'pas une IA M28') end

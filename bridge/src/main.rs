@@ -3354,6 +3354,16 @@ const AIR_LETHAL_LOST5: i64 = 4;
 /// Constat « écart aérien » pour le prompt. L'écart seul ne justifie pas `focus air` : il faut que
 /// l'air ennemi soit létal (avions de l'équipe perdus ces 5 dernières minutes), sinon l'ennemi
 /// a des avions mais n'en fait rien et la masse est mieux employée ailleurs.
+///
+/// Paramètres :
+/// - `ours` : avions vivants de notre équipe (moi + alliés), tous types d'armée confondus.
+/// - `seen` : avions ennemis actuellement observés par notre équipe (minimum, jamais le réel).
+/// - `share` : part de l'air ennemi que notre équipe voit (`share.air` du sim, 0,1 à 1) ;
+///   `None` si le sim ne l'envoie pas (repli : marge fixe `AIR_INTEL_MARGIN`).
+/// - `lost5` : avions de notre équipe perdus dans les 5 dernières minutes (`built.air_lost5`),
+///   indicateur de la létalité de l'air ennemi.
+///
+/// Rend `None` si l'écart est faible (estimation < `AIR_GAP_MIN` ou < `AIR_GAP_RATIO` × `ours`).
 fn air_gap_finding(ours: i64, seen: i64, share: Option<f64>, lost5: i64) -> Option<String> {
     let est = match share {
         Some(p) => (seen as f64 / p).round() as i64,
