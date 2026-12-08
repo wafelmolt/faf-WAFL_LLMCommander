@@ -1745,6 +1745,11 @@ la première IA qui parle choisit avec l'outil role.\n"
                 ival(lv, "acu_push_s")
             ));
         }
+        match lv["scouts"].as_i64() {
+            Some(0) => parts.push("aucune unité d'éclairage libre (outil eclaireur retiré)".to_string()),
+            Some(n) => parts.push(format!("{n} unité(s) d'éclairage libre(s) (outil eclaireur)")),
+            None => {}
+        }
         if lv["eco_s"].as_i64().is_some() {
             parts.push(format!(
                 "priorité économie encore {} s",
@@ -2283,10 +2288,17 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                         .get(&army)
                         .is_some_and(|t| t.elapsed() < NO_FORCE_PAUSE);
                 let duo = self.ai_team(army).len() >= 2;
+                // aucune unité d'éclairage libre : l'outil est retiré
+                let no_scout = self
+                    .intel
+                    .iter()
+                    .find(|t| t["army"] == army)
+                    .is_some_and(|t| t["levers"]["scouts"].as_i64() == Some(0));
                 levers::tools(ask.scope)
                     .into_iter()
                     .filter(|t| !(no_order && t["name"] == "ordre"))
                     .filter(|t| duo || t["name"] != "role")
+                    .filter(|t| !(no_scout && t["name"] == "eclaireur"))
                     // pas de consigne en chaîne ; pas de don à un humain pour une consigne d'IA
                     .filter(|t| !(ask_internal && (t["name"] == "consigne" || t["name"] == "don")))
                     .filter(|t| duo || t["name"] != "consigne")

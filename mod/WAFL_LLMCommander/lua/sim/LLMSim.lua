@@ -1458,6 +1458,72 @@ Actions.order = function(a)
     return Lever(a, true)
 end
 
+-- Eclaireur : envoie une unite d'eclairage (categorie SCOUT) de l'IA vers le centre d'une zone, pour
+-- percer le brouillard (game_28237069 : renseignement terre 18 %, « ia fouille cote NE » sans effet).
+-- Ne passe pas par DLAI/M28 : un simple IssueMove sur l'unite. M28 peut la reprendre ensuite pour son
+-- propre usage ; l'ordre est ponctuel. Air d'abord (franchit tout), sinon terre/mer.
+local SCOUT_ZONE_GAP = 90     -- s avant de renvoyer un eclaireur vers la meme zone
+local SCOUT_GAP = 8           -- s entre deux ordres d'eclaireur d'une meme IA
+local ScoutBusy = {}          -- EntityId -> secondes de jeu jusqu'auxquelles l'eclaireur est en route
+local ScoutZone = {}          -- 'ia:zone' -> secondes de jeu du dernier envoi
+local ScoutLast = {}          -- army -> secondes de jeu du dernier ordre
+
+--- Eclaireurs libres de l'armee `i` (vivants, pas deja envoyes quelque part), air en premier.
+local function FreeScouts(i)
+    local brain = ArmyBrains[i]
+    local now = GetGameTimeSeconds()
+    local air, other = {}, {}
+    if not brain then return air, other end
+    local ok, units = pcall(function() return brain:GetListOfUnits(categories.SCOUT * categories.MOBILE, false) end)
+    if not ok or not units then return air, other end
+    for _, u in ipairs(units) do
+        if u and not u.Dead and u:GetFractionComplete() >= 1 and (ScoutBusy[u:GetEntityId()] or 0) <= now then
+            if EntityCategoryContains(categories.AIR, u) then table.insert(air, u) else table.insert(other, u) end
+        end
+    end
+    return air, other
+end
+
+Actions.scout = function(a)
+    local brain = FindAIBrain(a.army)
+    if not brain then return Lever(a, false, 'armee inconnue') end
+    local i = ArmyIndexOf(brain)
+    if type(a.zone) ~= 'string' then return Lever(a, false, 'zone manquante') end
+    local x, z = ZoneCenter(a.zone)
+    if not x then return Lever(a, false, 'zone inconnue') end
+    local now = GetGameTimeSeconds()
+    if now - (ScoutLast[i] or -1000) < SCOUT_GAP then
+        return Lever(a, false, 'délai : un éclaireur toutes les ' .. SCOUT_GAP .. ' s')
+    end
+    local zkey = i .. ':' .. a.zone
+    if now - (ScoutZone[zkey] or -1000) < SCOUT_ZONE_GAP then
+        return Lever(a, false, 'un éclaireur est déjà parti vers ' .. a.zone .. ' il y a moins de ' .. SCOUT_ZONE_GAP .. ' s')
+    end
+    local air, other = FreeScouts(i)
+    local pool = table.getn(air) > 0 and air or other
+    if table.getn(pool) == 0 then return Lever(a, false, 'aucun éclaireur libre') end
+    -- le plus proche de la cible
+    local best, bestD
+    for _, u in ipairs(pool) do
+        local p = u:GetPosition()
+        local d = (p[1] - x) * (p[1] - x) + (p[3] - z) * (p[3] - z)
+        if not bestD or d < bestD then best, bestD = u, d end
+    end
+    local pos = { x, GetSurfaceHeight(x, z), z }
+    local ok, err = pcall(function()
+        IssueClearCommands({ best })
+        IssueMove({ best }, pos)
+    end)
+    if not ok then return Lever(a, false, tostring(err)) end
+    local speed = 5
+    pcall(function() speed = math.max(best:GetBlueprint().Physics.MaxSpeed or 5, 1) end)
+    ScoutBusy[best:GetEntityId()] = now + math.min(math.sqrt(bestD) / speed + 20, 240)
+    ScoutLast[i] = now
+    ScoutZone[zkey] = now
+    SpawnPing(i, 'move', x, z)
+    return Lever(a, true)
+end
+
 -- Don de masse ou d'energie a un joueur humain allie (meme transfert que DarkLegacyAI).
 Actions.give = function(a)
     local brain = FindAIBrain(a.army)
@@ -1780,6 +1846,11 @@ function LeverState(i)
     if B and B.WAFL_GetPhase and ArmyBrains[i] then
         local okp, ph, since = pcall(B.WAFL_GetPhase, ArmyBrains[i])
         if okp and ph then st.dlai_phase = ph; st.dlai_phase_age_s = since and math.floor(since) or nil end
+    end
+    -- eclaireurs libres (levier eclaireur)
+    do
+        local air, other = FreeScouts(i)
+        st.scouts = table.getn(air) + table.getn(other)
     end
     -- plafond d'un don maintenant (la moitie du stock)
     local brain = ArmyBrains[i]
