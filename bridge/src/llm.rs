@@ -168,7 +168,7 @@ impl Provider {
         match self.kind {
             Kind::OpenAi => {
                 if call.think {
-                    b["reasoning"] = json!({ "effort": "low" });
+                    b["reasoning"] = json!({ "effort": "minimal" });
                 }
             }
             Kind::Anthropic => {
@@ -728,7 +728,7 @@ mod tests {
         p.extra_body = Some(json!({ "reasoning": { "enabled": false } }));
         let b = p.body("s", "u", &call);
         assert_eq!(b["tools"][0]["function"]["name"], "don");
-        assert_eq!(b["reasoning"]["effort"], "low");
+        assert_eq!(b["reasoning"]["effort"], "minimal");
         assert_eq!(
             p.body("s", "u", &Call::default())["reasoning"]["enabled"],
             false
