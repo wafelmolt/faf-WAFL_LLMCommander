@@ -1518,7 +1518,7 @@ end
 local LeverTick  -- defini plus bas, avec les leviers
 
 --- Sonde memoire (issue « Reduire la memoire du sim », mesure SEULE) : toutes les MEM_PERIOD secondes,
---- tas Lua en Ko (collectgarbage('count'), Lua 5.0 = Ko), effectif de chaque memorisation du mod et nombre
+--- tas Lua en Ko (gcinfo(), Lua 5.0 = Ko), effectif de chaque memorisation du mod et nombre
 --- d'unites vivantes. Avec WAFL_LLM_Debug on, un ramasse-miettes complet precede la 2e mesure (`ret` = tas
 --- retenu, sans les dechets) : coute quelques dizaines de ms, donc pas hors debug.
 local MEM_PERIOD = 60
@@ -1538,14 +1538,14 @@ local function MemProbe()
         local ok, n = pcall(brain.GetCurrentUnits, brain, categories.ALLUNITS)
         if ok and n then units = units + n end
     end
-    local out = { heap = Round(collectgarbage('count')), units = units,
+    local out = { heap = gcinfo(), units = units,
         known = SizeNested(Known), own = SizeNested(OwnSeen), built = SizeNested(Built),
         acu = Size(AcuWatch), khist = SizeNested(KHist), blobs = SizeNested(BlobTrack),
         intel = SizeNested(LastIntel), profiles = Size(Profiles), gift = Size(LastGift),
         mark = Size(LastMark), scout = Size(ScoutZone) + Size(ScoutBusy) }
     if DebugChat() then
         collectgarbage()
-        out.ret = Round(collectgarbage('count'))
+        out.ret = gcinfo()
     end
     Json.Emit('mem', out)
 end
