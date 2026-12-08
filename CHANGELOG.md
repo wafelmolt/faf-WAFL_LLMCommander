@@ -5,6 +5,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Dep
 Les archives non validées en partie s'appellent `-SNAPSHOT.aaaammjj+SHA`.
 
 ## [À venir]
+- `tools/audit.py` / schéma `tools/audit-1.1.xsd` (remplace 1.0, ajouts facultatifs, même espace de noms) : pour chaque ordre, pertes en masse de chaque camp dans les 3 min après et avant (`pertesNous`, `pertesAdversaire`, `…Avant` ; pertes d'un camp = masse tuée par l'autre, compteur `kmass`) ; élément `creux` = plus de 8 min sans ordre appliqué (constat `creux_ordres`) ; attribut `faible` et constat `frappe_zone_faible` pour une frappe vers une zone où au plus 1 ennemi mobile est vu. Testé sur game_28237069.
 - **Pilotage des IA ennemies** (demande de Wafèlmolt, 07/12) :
   - Option `--ennemis` du pont (défaut : désactivée) : pilote aussi les IA sans allié humain. Le pont envoie l'action `enemies` au sim (identique chez tous). Autonomie seulement : points stratégiques, alertes, hauts faits, jamais d'ordre de chat. Auparavant, seules les IA ayant un allié humain étaient pilotées (équipes hybrides comprises, sans pouvoir recevoir de chat de leur humain, puisque le pont ne lit que le chat de l'hôte).
   - Isolation entre équipes : chaque entrée d'historique du chat porte sa visibilité (chat d'équipe = équipe de l'auteur) ; les phrases des IA entrent dans l'historique dès qu'elles sont dites (le chat des équipes ennemies n'arrive pas au log de l'hôte). Le renseignement était déjà limité à l'équipe de l'IA.
