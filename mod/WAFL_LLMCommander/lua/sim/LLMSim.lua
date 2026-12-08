@@ -2505,6 +2505,9 @@ MemProbe = function()
     Json.Emit('mem', out)
 end
 
+-- point d'entree du banc de test hors jeu (tools/fake_game.py) : la boucle d'etat n'y tourne pas
+function EmitMem() MemProbe() end
+
 LeverTick = function()
     local now = GetGameTick()
     for i = 1, table.getn(ArmyBrains) do
