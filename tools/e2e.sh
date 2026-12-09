@@ -6,7 +6,7 @@ BIN="$(readlink -f "$1")"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 W="${E2E_DIR:-$(mktemp -d)}"; mkdir -p "$W"
 mkdir -p "$W/logs" "$W/mods"
-cp -r "$ROOT/mod/WAFL_LLMCommander" "$W/mods/"
+cp -r "${MOD_DIR:-$ROOT/mod}/WAFL_LLMCommander" "$W/mods/"
 MOCK_SHOW_PROMPT=1 python3 "$ROOT/tools/mock_llm.py" 8799 >"$W/mock.txt" 2>&1 &
 MOCK=$!
 sleep 1
@@ -57,7 +57,7 @@ grep -q "je libère mon extracteur en zone SO (120, 400)" "$W/bridge.txt" || { e
 grep -q "\[veille\] alerte de .* regroupée" "$W/bridge.txt" || { echo "ÉCHEC : alertes non regroupées"; fail=1; }
 python3 "$ROOT/tools/wafl_decode.py" "$W"/logs/*.log >"$W/decoded.log"
 grep -q 'WAFLLLM Z' "$W"/logs/*.log || { echo "ÉCHEC : le mod n'écrit pas en lettres"; fail=1; }
-grep -q '"k":"mem"' "$W/decoded.log" || { echo "ÉCHEC : sonde mémoire du sim absente du log"; fail=1; }
+[ -n "${CLASSIC:-}" ] || grep -q '"k":"mem"' "$W/decoded.log" || { echo "ÉCHEC : sonde mémoire du sim absente du log"; fail=1; }
 grep -q "erreur dans le jeu" "$W/bridge.txt" && { echo "ÉCHEC : erreur Lua dans le jeu"; grep "erreur dans le jeu" "$W/bridge.txt" | head -3; fail=1; }
 grep -q "MARQUEUR « Blob 2[0-9] u\." "$W/game.txt" || { echo "ÉCHEC : blob ennemi non marqué"; fail=1; }
 grep -q "MARQUEUR [0-9]* de l'armée 2 retiré" "$W/game.txt" || { echo "ÉCHEC : le marqueur du blob ne suit pas son centroïde"; fail=1; }
@@ -110,7 +110,7 @@ grep -qx "2:a b" "$W/jeu.txt" || { echo "ÉCHEC : --jeu a modifié les arguments
 grep -q "pont arrêté" "$W/state/wafl-llm/bridge.log" || { echo "ÉCHEC : pont non arrêté par --jeu"; fail=1; }
 grep -q "mode   : echo" "$W/state/wafl-llm/bridge.log" || { echo "ÉCHEC : pont non lancé par --jeu"; fail=1; }
 # refus de la collecte des données par le joueur qui fait tourner le pont : le pont reste inactif
-mkdir -p "$W/refus/logs" "$W/refus/mods"; cp -r "$ROOT/mod/WAFL_LLMCommander" "$W/refus/mods/"
+mkdir -p "$W/refus/logs" "$W/refus/mods"; cp -r "${MOD_DIR:-$ROOT/mod}/WAFL_LLMCommander" "$W/refus/mods/"
 "$BIN" --mode echo --logs "$W/refus/logs" --mods "$W/refus/mods" >"$W/refus/bridge.txt" 2>&1 &
 BRIDGE=$!
 sleep 1

@@ -308,5 +308,6 @@ while time.time() - start < deadline:
     if tick[0] % 100 == 0:
         sim.EmitState()
     if tick[0] % 100 == 0:
-        sim.EmitMem()
+        if sim.EmitMem:  # absent de la distribution classique
+            sim.EmitMem()
 logfile.close()
