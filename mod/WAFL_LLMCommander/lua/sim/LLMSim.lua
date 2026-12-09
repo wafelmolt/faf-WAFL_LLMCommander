@@ -20,6 +20,21 @@ local LastSeq = 0
 
 local function Round(x) return math.floor(x + 0.5) end
 
+--- Une combinaison de categories (`*`, `+`, `-`) construit un ensemble de milliers de plans d'unites, dans la memoire
+--- du moteur (hors tas Lua, donc invisible au ramasse-miettes Lua qui laisse s'accumuler ces ensembles).
+--- Construite a chaque releve, elle faisait monter la memoire du jeu de ~100 Mo/min (bissection des parties
+--- 28241681 et 28241939) : on la construit une seule fois, par cle.
+local CatMemo = {}
+local function Memo(key, build)
+    local c = CatMemo[key]
+    if c == nil then
+        local ok, v = pcall(build)
+        c = ok and v or false
+        CatMemo[key] = c
+    end
+    return c or nil
+end
+
 --------------------------------------------------------------------------------
 -- Zones : la carte est coupee en 3 x 3 (NO, N, NE, O, C, E, SO, S, SE).
 --------------------------------------------------------------------------------
@@ -144,9 +159,9 @@ local PendingFeats = {}
 local FEAT_TAGS = {
     { 'acu', function() return categories.COMMAND end },
     { 'exp', function() return categories.EXPERIMENTAL end },
-    { 'sml', function() return categories.NUKE * categories.SILO * categories.STRUCTURE end },
-    { 'smd', function() return categories.ANTIMISSILE * categories.SILO * categories.STRUCTURE end },
-    { 'arty', function() return categories.ARTILLERY * categories.STRATEGIC * categories.STRUCTURE end },
+    { 'sml', function() return Memo('nuke_silo', function() return categories.NUKE * categories.SILO * categories.STRUCTURE end) end },
+    { 'smd', function() return Memo('smd_silo', function() return categories.ANTIMISSILE * categories.SILO * categories.STRUCTURE end) end },
+    { 'arty', function() return Memo('arty_strat', function() return categories.ARTILLERY * categories.STRATEGIC * categories.STRUCTURE end) end },
 }
 local function FeatTag(u)
     for _, t in ipairs(FEAT_TAGS) do
@@ -253,7 +268,7 @@ local function TeamIntel(i, brain, markBlobs)
     local w, h = MapSize()
     local center = { w / 2, 0, h / 2 }
     local radius = math.sqrt(w * w + h * h) / 2 + 10
-    local units = brain:GetUnitsAroundPoint(categories.ALLUNITS - categories.WALL, center, radius, 'Enemy') or {}
+    local units = brain:GetUnitsAroundPoint(Memo('all_nowall', function() return categories.ALLUNITS - categories.WALL end), center, radius, 'Enemy') or {}
     local visible = {}
     local scanned = 0
     local total = { land = 0, air = 0, naval = 0 }
@@ -555,7 +570,7 @@ local function FactoryCapacity(j)
     if c and now - c.t < FACTORY_POWER_EVERY then return c.v end
     local v = 0
     local brain = ArmyBrains[j]
-    local list = brain and brain:GetListOfUnits(categories.FACTORY * categories.STRUCTURE, false) or {}
+    local list = brain and brain:GetListOfUnits(Memo('fact_struct', function() return categories.FACTORY * categories.STRUCTURE end), false) or {}
     for n, u in ipairs(list) do
         if n > 40 then break end
         if not u.Dead and u:GetFractionComplete() >= 1 then
@@ -565,7 +580,7 @@ local function FactoryCapacity(j)
             local st = 0
             for _, o in ipairs(near) do
                 if st < 4 and not o.Dead and o:GetAIBrain() == brain and o:GetFractionComplete() >= 1
-                    and EntityCategoryContains(categories.MASSSTORAGE * categories.STRUCTURE, o) then
+                    and EntityCategoryContains(Memo('massstor', function() return categories.MASSSTORAGE * categories.STRUCTURE end), o) then
                     st = st + 1
                 end
             end
@@ -836,8 +851,10 @@ end
 --- ravitaillement et unites a sec. Sert au tableau d'arbitrage du pont.
 function Forces(i)
     local brain = ArmyBrains[i]
-    local cat = categories.MOBILE * (categories.LAND + categories.NAVAL + categories.AIR)
-        - categories.ENGINEER - categories.COMMAND - Cat('SUBCOMMANDER')
+    local cat = Memo('combat_nosacu', function()
+        return categories.MOBILE * (categories.LAND + categories.NAVAL + categories.AIR)
+            - categories.ENGINEER - categories.COMMAND - Cat('SUBCOMMANDER')
+    end)
     local units = brain:GetListOfUnits(cat, false) or {}
     local zones, order = {}, {}
     for n, u in ipairs(units) do
@@ -923,8 +940,10 @@ function PowerIntel(i, now)
     local zones = {}
     local supOwn, supEn, relays = SupplyAcc(), SupplyAcc(), 0
     -- nos groupes : toute l'equipe, ACU exclu (SACU inclus)
-    local cat = categories.MOBILE * (categories.LAND + categories.NAVAL + categories.AIR)
-        - categories.ENGINEER - categories.COMMAND
+    local cat = Memo('combat_acu_out', function()
+        return categories.MOBILE * (categories.LAND + categories.NAVAL + categories.AIR)
+            - categories.ENGINEER - categories.COMMAND
+    end)
     for _, j in ipairs(TeamArmies(i)) do
         local units = ArmyBrains[j]:GetListOfUnits(cat, false) or {}
         for n, u in ipairs(units) do
@@ -1016,9 +1035,9 @@ end
 local POI_CATS = {
     { 'acu', function() return categories.COMMAND end },
     { 'sacu', function() return Cat('SUBCOMMANDER') end },
-    { 'exp', function() return categories.EXPERIMENTAL * categories.MOBILE end },
-    { 'smd', function() return categories.ANTIMISSILE * categories.SILO * categories.STRUCTURE end },
-    { 'sml', function() return categories.NUKE * categories.SILO * categories.STRUCTURE end },
+    { 'exp', function() return Memo('exp_mobile', function() return categories.EXPERIMENTAL * categories.MOBILE end) end },
+    { 'smd', function() return Memo('smd_silo', function() return categories.ANTIMISSILE * categories.SILO * categories.STRUCTURE end) end },
+    { 'sml', function() return Memo('nuke_silo', function() return categories.NUKE * categories.SILO * categories.STRUCTURE end) end },
     { 'centre', function() return Cat('EVOCAP') end },
     { 'relais', function() return Cat('SUPPLYRELAY') end },
 }
@@ -1064,7 +1083,7 @@ function Poi(i)
         if bx then table.insert(team, PoiEntry('base', j, bx, bz, threats)) end
         local far2 = (math.max(w, h) * POSTE_DIST) ^ 2
         local postes, porder = {}, {}
-        for _, u in ipairs(brain:GetListOfUnits(categories.FACTORY * categories.STRUCTURE, false) or {}) do
+        for _, u in ipairs(brain:GetListOfUnits(Memo('fact_struct', function() return categories.FACTORY * categories.STRUCTURE end), false) or {}) do
             local pos = u:GetPosition()
             if not bx or (pos[1] - bx) ^ 2 + (pos[3] - bz) ^ 2 > far2 then
                 local zn = ZoneOf(pos[1], pos[3])
@@ -1091,10 +1110,10 @@ function Poi(i)
             pcall(function()
                 if EntityCategoryContains(categories.COMMAND, u) then tag = 'acu'
                 elseif EntityCategoryContains(categories.EXPERIMENTAL, u) then tag = 'exp'
-                elseif EntityCategoryContains(categories.NUKE * categories.SILO * categories.STRUCTURE, u) then tag = 'sml'
-                elseif EntityCategoryContains(categories.ANTIMISSILE * categories.SILO * categories.STRUCTURE, u) then tag = 'smd'
-                elseif EntityCategoryContains(categories.ARTILLERY * categories.STRATEGIC * categories.STRUCTURE, u) then tag = 'arty'
-                elseif EntityCategoryContains(categories.FACTORY * categories.STRUCTURE, u) then tag = 'usine'
+                elseif EntityCategoryContains(Memo('nuke_silo', function() return categories.NUKE * categories.SILO * categories.STRUCTURE end), u) then tag = 'sml'
+                elseif EntityCategoryContains(Memo('smd_silo', function() return categories.ANTIMISSILE * categories.SILO * categories.STRUCTURE end), u) then tag = 'smd'
+                elseif EntityCategoryContains(Memo('arty_strat', function() return categories.ARTILLERY * categories.STRATEGIC * categories.STRUCTURE end), u) then tag = 'arty'
+                elseif EntityCategoryContains(Memo('fact_struct', function() return categories.FACTORY * categories.STRUCTURE end), u) then tag = 'usine'
                 end
             end)
             f.tag = tag
@@ -1162,9 +1181,9 @@ local function ArmySummary(i, brain)
     s.e_pct = Round(brain:GetEconomyStoredRatio('ENERGY') * 100)
     local x, z = StartPos(brain)
     if x then s.home = ZoneOf(x, z) end
-    s.land = CountUnits(brain, categories.LAND * categories.MOBILE - categories.ENGINEER)
-    s.air = CountUnits(brain, categories.AIR * categories.MOBILE)
-    s.naval = CountUnits(brain, categories.NAVAL * categories.MOBILE)
+    s.land = CountUnits(brain, Memo('land_mobile_noeng', function() return categories.LAND * categories.MOBILE - categories.ENGINEER end))
+    s.air = CountUnits(brain, Memo('air_mobile', function() return categories.AIR * categories.MOBILE end))
+    s.naval = CountUnits(brain, Memo('naval_mobile', function() return categories.NAVAL * categories.MOBILE end))
     s.eng = CountUnits(brain, categories.ENGINEER)
     s.struct = CountUnits(brain, categories.STRUCTURE)
     s.exp = CountUnits(brain, categories.EXPERIMENTAL)
@@ -1429,7 +1448,7 @@ local function AcuDied(e, how)
     local t0 = GetGameTimeSeconds()
     local ctx = { foes_n = 0, foes_mass = 0 }
     pcall(function()
-        local foes = brain:GetUnitsAroundPoint(categories.MOBILE + categories.STRUCTURE * categories.DEFENSE,
+        local foes = brain:GetUnitsAroundPoint(Memo('mob_or_def', function() return categories.MOBILE + categories.STRUCTURE * categories.DEFENSE end),
             { rec.x, 0, rec.z }, 40, 'Enemy') or {}
         for _, f in ipairs(foes) do
             ctx.foes_n = ctx.foes_n + 1
@@ -1907,9 +1926,11 @@ local function FreeForce(i)
     if brain then
         pcall(function()
             local M = import(DLAI .. 'M28UnitInfo.lua')
-            local cat = (M and M.refCategoryLandCombat) or (categories.LAND * categories.MOBILE * (categories.DIRECTFIRE + categories.INDIRECTFIRE))
-            cat = cat + categories.EXPERIMENTAL * categories.LAND * categories.MOBILE
-            cat = cat - categories.COMMAND - categories.ENGINEER
+            local cat = Memo('landcombat_m28', function()
+                local c = (M and M.refCategoryLandCombat) or (categories.LAND * categories.MOBILE * (categories.DIRECTFIRE + categories.INDIRECTFIRE))
+                c = c + categories.EXPERIMENTAL * categories.LAND * categories.MOBILE
+                return c - categories.COMMAND - categories.ENGINEER
+            end)
             local seen = {}
             for _, u in ipairs(brain:GetListOfUnits(cat, false) or {}) do
                 if u and not u.Dead and u:GetFractionComplete() >= 1 and not seen[u] then
@@ -1936,9 +1957,11 @@ local function ForceCentroid(i)
     local sx, sz, n = 0, 0, 0
     if brain then
         pcall(function()
-            local cat = categories.LAND * categories.MOBILE * (categories.DIRECTFIRE + categories.INDIRECTFIRE)
-            cat = cat + categories.EXPERIMENTAL * categories.LAND * categories.MOBILE
-            cat = cat - categories.COMMAND - categories.ENGINEER
+            local cat = Memo('landcombat', function()
+                local c = categories.LAND * categories.MOBILE * (categories.DIRECTFIRE + categories.INDIRECTFIRE)
+                c = c + categories.EXPERIMENTAL * categories.LAND * categories.MOBILE
+                return c - categories.COMMAND - categories.ENGINEER
+            end)
             for _, u in ipairs(brain:GetListOfUnits(cat, false) or {}) do
                 if u and not u.Dead and u:GetFractionComplete() >= 1 then
                     local p = u:GetPosition()
@@ -2000,8 +2023,10 @@ end
 local function OffenseGuard(i, brain)
     local est, seen = EstimateEnemies(i)
     if seen == 0 then return true end
-    local cat = categories.MOBILE * (categories.LAND + categories.NAVAL + categories.AIR)
-        - categories.ENGINEER - categories.COMMAND - Cat('SUBCOMMANDER')
+    local cat = Memo('combat_nosacu', function()
+        return categories.MOBILE * (categories.LAND + categories.NAVAL + categories.AIR)
+            - categories.ENGINEER - categories.COMMAND - Cat('SUBCOMMANDER')
+    end)
     local ok, units = pcall(brain.GetListOfUnits, brain, cat, false)
     local own = ok and units and table.getn(units) or 0
     if own < est * RUSH_MIN_RATIO then
@@ -2089,7 +2114,7 @@ local function FreeScouts(i)
     local now = GetGameTimeSeconds()
     local air, other = {}, {}
     if not brain then return air, other end
-    local ok, units = pcall(function() return brain:GetListOfUnits(categories.SCOUT * categories.MOBILE, false) end)
+    local ok, units = pcall(function() return brain:GetListOfUnits(Memo('scout_mobile', function() return categories.SCOUT * categories.MOBILE end), false) end)
     if not ok or not units then return air, other end
     for _, u in ipairs(units) do
         if u and not u.Dead and u:GetFractionComplete() >= 1 and (ScoutBusy[u:GetEntityId()] or 0) <= now then
