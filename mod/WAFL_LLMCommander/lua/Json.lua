@@ -67,11 +67,39 @@ end
 
 function Encode(v) return EncodeValue(v, 0) end
 
---- Ecrit une ligne `WAFLLLM {json}` dans le log du jeu.
+-- Le LOG du moteur garde en memoire environ 300 octets par caractere de ponctuation ou de classes melangees (bancs 28243455 a
+-- 28243636 : 5 fois plus que des lettres seules, qui coutent le moins). Les lignes vers le pont sont donc ecrites en lettres
+-- seules : `WAFLLLM Z` + base 52 (a-z A-Z, 3 octets -> 5 lettres, remplissage par des octets nuls a retirer). Voir bridge/src/follow.rs.
+local ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+local LETTER = {}
+for i = 1, 52 do LETTER[i - 1] = string.sub(ALPHABET, i, i) end
+
+---@param raw string
+---@return string
+function EncodeLetters(raw)
+    local len = string.len(raw)
+    local out, n = {}, 0
+    for i = 1, len, 3 do
+        local v = string.byte(raw, i) * 65536 + (string.byte(raw, i + 1) or 0) * 256 + (string.byte(raw, i + 2) or 0)
+        local q5 = math.floor(v / 52)
+        local d5 = v - q5 * 52
+        local q4 = math.floor(q5 / 52)
+        local d4 = q5 - q4 * 52
+        local q3 = math.floor(q4 / 52)
+        local d3 = q4 - q3 * 52
+        local q2 = math.floor(q3 / 52)
+        local d2 = q3 - q2 * 52
+        n = n + 1
+        out[n] = LETTER[q2] .. LETTER[d2] .. LETTER[d3] .. LETTER[d4] .. LETTER[d5]
+    end
+    return table.concat(out)
+end
+
+--- Ecrit une ligne `WAFLLLM Z<lettres>` dans le log du jeu (le JSON, encode en lettres seules).
 ---@param kind string
 ---@param data table
 function Emit(kind, data)
     data = data or {}
     data.k = kind
-    LOG('WAFLLLM ' .. Encode(data))
+    LOG('WAFLLLM Z' .. EncodeLetters(Encode(data)))
 end
