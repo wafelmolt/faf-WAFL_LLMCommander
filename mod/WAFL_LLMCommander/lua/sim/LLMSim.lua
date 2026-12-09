@@ -1945,6 +1945,12 @@ end
 -- Mesure du temps aller-retour : le pont compare le tick de reception au sien.
 Actions.ping = function(a)
     Json.Emit('pong', { tick = GetGameTick(), id = a.id })
+    -- reponse visible meme si l'equipe de l'IA n'a aucun humain (observateur, hote sans armee) :
+    -- le joueur a demande le ping, le chat « tous » est le seul canal qui l'atteint
+    local brain = FindAIBrain(a.army)
+    if brain then
+        import('/lua/SimSyncUtils.lua').SyncAIChat({ group = 'all', text = 'pong', sender = brain.Nickname })
+    end
     return nil
 end
 

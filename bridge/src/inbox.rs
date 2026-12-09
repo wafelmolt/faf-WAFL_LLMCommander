@@ -15,7 +15,7 @@ pub enum Action {
         group: &'static str,
     },
     /// Aller-retour de mesure.
-    Ping { id: String },
+    Ping { id: String, army: i64 },
     /// Levier sur une IA (étape 3) : `type` = order | give | focus | posture,
     /// champs texte (le sim convertit les nombres avec tonumber).
     Lever {
@@ -61,8 +61,8 @@ pub fn render(seq: u64, actions: &[Action]) -> String {
                 lua_str(group),
                 lua_str(text)
             )),
-            Action::Ping { id } => s.push_str(&format!(
-                "    {{ type = \"ping\", id = {} }},\n",
+            Action::Ping { id, army } => s.push_str(&format!(
+                "    {{ type = \"ping\", id = {}, army = {army} }},\n",
                 lua_str(id)
             )),
             Action::Lever { army, kind, fields } => {
