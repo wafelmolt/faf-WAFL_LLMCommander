@@ -1566,13 +1566,68 @@ local function SizeNested(t)
 end
 local MemProbe  -- defini apres les memorisations des leviers (LastGift, LastMark, Scout*)
 
+--- Banc d'appels moteur (WAFL_LLM_Bisect = bench) : apres 2 min de jeu, un appel moteur different par fenetre de
+--- BENCH_WINDOW secondes, repete ~5 000 fois par seconde sur les unites de l'IA 1. Aucune decision, aucun envoi
+--- au pont. La pente de fa-mem.log de la fenetre qui monte nettement au-dessus de la base (~15 Mo/min) designe
+--- l'appel qui fait croitre la memoire du jeu. `bench` (indice de fenetre) figure dans la sonde `mem`.
+local BENCH_START = 120
+local BENCH_WINDOW = 120
+local BenchIndex = 0
+local BENCH_TESTS = {
+    -- { nom, fonction(brain, unites, n) }
+    { 'noop', function(brain, units, n) for _ = 1, n do pcall(function() return 1 end) end end },
+    { 'list', function(brain, units, n)
+        for _ = 1, n / 50 do brain:GetListOfUnits(categories.MOBILE, false) end end },
+    { 'around', function(brain, units, n)
+        local w, h = MapSize()
+        local cat = Memo('all_nowall', function() return categories.ALLUNITS - categories.WALL end)
+        for _ = 1, n / 125 do brain:GetUnitsAroundPoint(cat, { w / 2, 0, h / 2 }, math.sqrt(w * w + h * h) / 2 + 10, 'Enemy') end end },
+    { 'pos', function(brain, units, n)
+        local k = table.getn(units)
+        for j = 1, n do local u = units[1 + math.floor(j - math.floor(j / k) * k)]; if u and not u.Dead then u:GetPosition() end end end },
+    { 'bp', function(brain, units, n)
+        local k = table.getn(units)
+        for j = 1, n do local u = units[1 + math.floor(j - math.floor(j / k) * k)]; if u and not u.Dead then u:GetBlueprint() end end end },
+    { 'health', function(brain, units, n)
+        local k = table.getn(units)
+        for j = 1, n do local u = units[1 + math.floor(j - math.floor(j / k) * k)]; if u and not u.Dead then u:GetHealth(); u:GetMaxHealth() end end end },
+    { 'ecc', function(brain, units, n)
+        local k = table.getn(units)
+        local cat = categories.LAND
+        for j = 1, n do local u = units[1 + math.floor(j - math.floor(j / k) * k)]; if u and not u.Dead then EntityCategoryContains(cat, u) end end end },
+    { 'catalg', function(brain, units, n)
+        for _ = 1, n / 25 do local c = categories.MOBILE * (categories.LAND + categories.AIR) - categories.ENGINEER end end },
+    { 'emit', function(brain, units, n)
+        local pad = string.rep('x', 12000)
+        for _ = 1, 4 do Json.Emit('bench', { pad = pad }) end end },
+}
+local function BenchThread()
+    local brain = ArmyBrains[1]
+    local N = 2500
+    while true do
+        WaitSeconds(0.5)
+        local secs = GetGameTimeSeconds()
+        local w = math.floor((secs - BENCH_START) / BENCH_WINDOW) + 1
+        BenchIndex = 0
+        if w >= 1 and w <= table.getn(BENCH_TESTS) then
+            BenchIndex = w
+            local units = brain:GetListOfUnits(categories.MOBILE, false) or {}
+            if table.getn(units) > 0 then
+                local ok, err = pcall(BENCH_TESTS[w][2], brain, units, N)
+                if not ok then Json.Emit('err', { where = 'bench', test = BENCH_TESTS[w][1], msg = tostring(err) }) end
+            end
+        end
+    end
+end
+
 local function StateThread()
     WaitSeconds(2)
     Json.Emit('sim_hello', { proto = PROTOCOL, tick = GetGameTick() })
     -- Bissection de la memoire (mesure) : WAFL_LLM_Bisect = full (tout), state (etat + sonde, sans leviers ni
     -- releves ACU), etapes (comme state, avec le renseignement active par paliers de 4 min) ou probe (sonde seule). Defaut full : comportement inchange.
     local stage = ScenarioInfo and ScenarioInfo.Options and ScenarioInfo.Options.WAFL_LLM_Bisect
-    if stage ~= 'state' and stage ~= 'probe' and stage ~= 'etapes' then stage = 'full' end
+    if stage ~= 'state' and stage ~= 'probe' and stage ~= 'etapes' and stage ~= 'bench' then stage = 'full' end
+    if stage == 'bench' then ForkThread(BenchThread) end
     local round = 0
     while true do
         round = round + 1
@@ -1587,7 +1642,7 @@ local function StateThread()
             if secs >= 120 then IntelStage = math.min(8, 4 + math.floor((secs - 120) / 180)) end
         end
         local ok, err = true, nil
-        if stage ~= 'probe' then ok, err = pcall(EmitState) end
+        if stage ~= 'probe' and stage ~= 'bench' then ok, err = pcall(EmitState) end
         if not ok then Json.Emit('err', { where = 'state', msg = tostring(err) }) end
         local ok2, err2 = true, nil
         if stage == 'full' then ok2, err2 = pcall(LeverTick) end
@@ -2544,7 +2599,7 @@ MemProbe = function()
         local ok, n = pcall(brain.GetCurrentUnits, brain, categories.ALLUNITS)
         if ok and n then units = units + n end
     end
-    local out = { heap = gcinfo(), units = units, stage = IntelStage, t = Round(GetGameTimeSeconds()),
+    local out = { heap = gcinfo(), units = units, stage = IntelStage, t = Round(GetGameTimeSeconds()), bench = BenchIndex,
         known = SizeNested(Known), own = SizeNested(OwnSeen), built = SizeNested(Built),
         acu = Size(AcuWatch), khist = SizeNested(KHist), blobs = SizeNested(BlobTrack),
         intel = SizeNested(LastIntel), profiles = Size(Profiles), gift = Size(LastGift),
