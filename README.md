@@ -13,7 +13,7 @@ Version courante : fichier `VERSION` (`0.2.0-preview`, pré-version non validée
 - `tools/mock_llm.py` : faux serveur LLM local (flux OpenAI ou Anthropic) pour tester sans clé.
 
 ## Fonctionnement
-- **Jeu → pont** : le mod écrit des lignes `WAFLLLM {json}` dans le log de la partie :
+- **Jeu → pont** : le mod écrit des lignes `WAFLLLM Z<lettres>` dans le log de la partie (le JSON encodé en base 52, lettres seules, car le `LOG` du moteur garde beaucoup plus de mémoire pour la ponctuation ; `tools/wafl_decode.py` décode un log, l’ancien format `WAFLLLM {json}` reste lu) :
   `ui_hello`, `sim_hello`, `chat`, `state` (toutes les 5 s, avec `intel`), `sent`, `ack`, `pong`,
   `poll` (diagnostic toutes les 15 s), `master`, `ignored`, `err`.
 - **Pont → jeu** : le pont écrit `inbox/bNNNNNN.lua` (`Batch = { seq, actions = {...} }`).

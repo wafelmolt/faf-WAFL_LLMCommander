@@ -21,6 +21,8 @@ import statistics
 import sys
 import xml.etree.ElementTree as ET
 
+from wafl_decode import wafllm_json
+
 SCHEMA_VERSION = '1.1'
 NS = 'urn:wafl:llmcommander:audit:1'
 TICKS = 10                      # ticks de simulation par seconde de jeu
@@ -102,11 +104,11 @@ class Game:
                     if m:
                         self.samples.append((hms(m[1]), hms(m[2]), mb(m[3])))
                     continue
-                i = line.find('WAFLLLM {')
-                if i < 0:
+                raw = wafllm_json(line)
+                if raw is None:
                     continue
                 try:
-                    v = json.loads(line[i + 8:])
+                    v = json.loads(raw)
                 except ValueError:
                     continue
                 tick = v.get('tick', tick)
