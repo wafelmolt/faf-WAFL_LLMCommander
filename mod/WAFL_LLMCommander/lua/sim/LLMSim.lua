@@ -1642,6 +1642,7 @@ local BENCH_SETS = {
 -- bench4 (28243455 : fenetre `emit` de bench3 = +900 Mo en ~30 s, `encode` seul = plat, donc c'est LOG() d'une ligne d'etat
 -- de 7,7 Ko qui coute ~3 Mo/appel, alors que 12 Ko de 'x' (bench1) ne coutait rien) : meme ligne, caracteres changes, pour savoir
 -- ce que le LOG du moteur n'aime pas. Fenetres de 60 s alignees sur la sonde, 4 appels/s.
+do
 local BenchStr = nil
 local function BenchLine(variant)
     if BenchStr == nil then
@@ -1663,9 +1664,11 @@ BENCH_SETS.bench4 = { window = 60, calls = 2, tests = {
     { 'braces', function(brain, n) local l = BenchLine('braces'); for _ = 1, n do LOG(l) end end },
     { 'raw', function(brain, n) local l = BenchLine('raw'); for _ = 1, n do LOG(l) end end },
 } }
+end
 -- bench5 (28243492, resultat de bench4) : `pad` (x) +69 Mo/min, `uniq` +79, `quotes` +721, `braces` +704, `raw` non atteint ;
 -- ni les guillemets ni les accolades ne sont seuls fautifs. Meme ligne reduite a 2 Ko (4 appels/s), variantes par classe de
 -- caracteres + SPEW/WARN a la place de LOG.
+do
 local Bench5 = nil
 local function Bench5Line(v)
     if Bench5 == nil then
@@ -1693,6 +1696,7 @@ BENCH_SETS.bench5 = { window = 60, calls = 2, tests = {
     { 'warn', function(brain, n) local l = Bench5Line('raw'); for _ = 1, n do WARN(l) end end },
     { 'raw', function(brain, n) local l = Bench5Line('raw'); for _ = 1, n do LOG(l) end end },
 } }
+end
 BENCH_SETS.bench = BENCH_SETS.bench3
 local function BenchThread(set)
     local brain = ArmyBrains[1]
