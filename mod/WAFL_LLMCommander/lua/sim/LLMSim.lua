@@ -10,7 +10,20 @@ local Json = import('/mods/WAFL_LLMCommander/lua/Json.lua')
 local Power = import('/mods/WAFL_LLMCommander/lua/sim/LLMPower.lua')
 
 local STATE_PERIOD = 5       -- secondes de jeu entre deux tours de la boucle (leviers, releves ACU)
-local STATE_EVERY = 2        -- un resume d'etat tous les STATE_EVERY tours (10 s) : le LOG du moteur garde la memoire des lignes
+-- Cadence de l'etat (le LOG du moteur garde la memoire des lignes : 10 s par defaut). Option de lobby
+-- WAFL_LLM_StatePeriod (5, 10 ou 15 s), lue au demarrage du fil d'etat ; annoncee au pont dans sim_hello.
+-- every : un resume tous les `every` tours ; secs : periode reelle ; scans/trend : fenetre de tendance
+-- (~15 s de jeu, au moins 1 releve) ; closing : baisse de distance minimale d'un ennemi qui se rapproche.
+local Cad = { every = 2, secs = 10, scans = 2, trend = 20, closing = 6 }
+local function SetCadence(secs)
+    secs = tonumber(secs)
+    if secs ~= 5 and secs ~= 15 then secs = 10 end
+    Cad.secs = secs
+    Cad.every = secs / STATE_PERIOD
+    Cad.scans = math.max(1, math.floor(15 / secs + 0.5))
+    Cad.trend = Cad.scans * secs
+    Cad.closing = 0.6 * secs   -- 3 pour 5 s
+end
 local NEAR_BASE = 0.2        -- rayon "pres de la base", en part de la taille de carte
 local MAX_SCAN = 1500        -- unites ennemies examinees au plus par resume
 local MAX_TEXT = 300         -- caracteres max par message de chat d'IA
@@ -253,7 +266,6 @@ local LastNear = {}    -- army -> derniers releves { base -> unites mobiles enne
 
 --- Ce que l'equipe de l'IA `i` voit de l'ennemi, par zone, et pres de chaque base alliee.
 local RECENT = 300      -- ticks (30 s) : une unite mobile compte dans sa zone si vue depuis moins longtemps
-local TREND_SCANS = 3   -- tendance calculee sur 3 releves (15 s), pour lisser le scintillement de la vision
 
 --- Ce que l'equipe de l'IA `i` sait de l'ennemi, par zone, et pres de chaque base alliee.
 --- On part de la comptabilite des unites reperees (derniere position connue) plutot que
@@ -348,7 +360,7 @@ local function TeamIntel(i, brain, markBlobs)
         end
     end
     table.insert(hist, cur)
-    while table.getn(hist) > TREND_SCANS do table.remove(hist, 1) end
+    while table.getn(hist) > Cad.scans do table.remove(hist, 1) end
     LastIntel[i] = hist
     local nhist = LastNear[i] or {}
     local prevNear = nhist[1] or {}
@@ -359,7 +371,7 @@ local function TeamIntel(i, brain, markBlobs)
         table.insert(near, { army = b.army, zone = ZoneOf(b.x, b.z), n = b.n, d = b.n - (prevNear[b.army] or 0) })
     end
     table.insert(nhist, curNear)
-    while table.getn(nhist) > TREND_SCANS do table.remove(nhist, 1) end
+    while table.getn(nhist) > Cad.scans do table.remove(nhist, 1) end
     LastNear[i] = nhist
     if IntelStage < 4 then return EmptyIntel(i) end --#DEBUG
     local lv = {}
@@ -482,7 +494,6 @@ end
 --- moins de 60 s. Risque = ennemis qui pourraient y etre en moins de 60 s mais ne s'en rapprochent
 --- pas (immobiles, qui s'eloignent, ou plus vus depuis le releve). Seul le danger fait le niveau.
 --- Unite d'un blob suivi : le vecteur du blob (cap, distance de passage minimale) remplace le test par unite.
-local CLOSING = 3            -- se rapproche : distance en baisse d'au moins 3 depuis le releve precedent
 local function Danger(threats, x, z, now)
     local d = { n = 0, m = 0, an = 0, am = 0, eta = nil, rn = 0, rm = 0, k = {} }
     for _, f in ipairs(threats) do
@@ -518,7 +529,7 @@ local function Danger(threats, x, z, now)
                 local closing = false
                 if f.seen == now and f.ppos and f.pseen and now - f.pseen <= 120 then
                     local px, pz = f.ppos[1] - x, f.ppos[3] - z
-                    closing = math.sqrt(px * px + pz * pz) - dist >= CLOSING
+                    closing = math.sqrt(px * px + pz * pz) - dist >= Cad.closing
                 end
                 if closing then
                     d.an = d.an + 1
@@ -1777,7 +1788,8 @@ end
 
 local function StateThread()
     WaitSeconds(2)
-    Json.Emit('sim_hello', { proto = PROTOCOL, tick = GetGameTick() })
+    SetCadence(ScenarioInfo and ScenarioInfo.Options and ScenarioInfo.Options.WAFL_LLM_StatePeriod)
+    Json.Emit('sim_hello', { proto = PROTOCOL, tick = GetGameTick(), state_period = Cad.secs, trend_secs = Cad.trend })
     --#DEBUG-BEGIN
     -- Bissection de la memoire (mesure) : WAFL_LLM_Bisect = full (tout), state (etat + sonde, sans leviers ni
     -- releves ACU), etapes (comme state, avec le renseignement active par paliers de 4 min) ou probe (sonde seule). Defaut full : comportement inchange.
@@ -1803,7 +1815,7 @@ local function StateThread()
         end
         --#DEBUG-END
         local ok, err = true, nil
-        if stage ~= 'probe' and not benchSet and round - math.floor(round / STATE_EVERY) * STATE_EVERY == 1 then ok, err = pcall(EmitState) end
+        if stage ~= 'probe' and not benchSet and math.mod(round - 1, Cad.every) == 0 then ok, err = pcall(EmitState) end
         if not ok then Json.Emit('err', { where = 'state', msg = tostring(err) }) end
         local ok2, err2 = true, nil
         if stage == 'full' then ok2, err2 = pcall(LeverTick) end

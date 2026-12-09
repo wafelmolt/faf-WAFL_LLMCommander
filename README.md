@@ -14,7 +14,7 @@ Version courante : fichier `VERSION` (`0.2.0-preview`, pré-version non validée
 
 ## Fonctionnement
 - **Jeu → pont** : le mod écrit des lignes `WAFLLLM Z<lettres>` dans le log de la partie (le JSON encodé en base 52, lettres seules, car le `LOG` du moteur garde beaucoup plus de mémoire pour la ponctuation ; `tools/wafl_decode.py` décode un log, l’ancien format `WAFLLLM {json}` reste lu) :
-  `ui_hello`, `sim_hello`, `chat`, `state` (toutes les 5 s, avec `intel`), `sent`, `ack`, `pong`,
+  `ui_hello`, `sim_hello`, `chat`, `state` (toutes les `state_period` s de jeu, annoncées dans `sim_hello` avec `trend_secs`, avec `intel`), `sent`, `ack`, `pong`,
   `poll` (diagnostic toutes les 15 s), `master`, `ignored`, `err`.
 - **Pont → jeu** : le pont écrit `inbox/bNNNNNN.lua` (`Batch = { seq, actions = {...} }`).
   L'UI liste l'inbox toutes les 0,3 s (`DiskFindFiles` : `DiskGetFileInfo` ne voit pas les fichiers créés après le lancement), lit `b<next>.lua`
@@ -42,7 +42,7 @@ Version courante : fichier `VERSION` (`0.2.0-preview`, pré-version non validée
   (ils restent dans le log pour l'analyse).
 
 ## Points clés et danger (0.1.0-preview)
-À chaque résumé (5 s), le mod calcule pour l'équipe de chaque IA alliée : ACU, SACU, expérimentaux,
+À chaque résumé (`state_period`, 10 s), le mod calcule pour l'équipe de chaque IA alliée : ACU, SACU, expérimentaux,
 défenses antimissiles, lance-missiles, Centre logistique, relais menacés, bases et postes avancés, avec leur
 position exacte, leur santé et un indice de danger (nul, faible, moyen, élevé, critique) : ennemis connus à
 portée de tir (portée max des armes du blueprint) et ceux qui peuvent l'être en moins de 60 s (vitesse du

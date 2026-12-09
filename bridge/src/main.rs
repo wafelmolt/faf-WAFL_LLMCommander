@@ -468,6 +468,10 @@ struct Bridge {
     /// Ce que chaque IA alliée d'un humain voit de l'ennemi (par zone, près des bases).
     intel: Vec<Value>,
     game_tick: i64,
+    /// période d'envoi de l'état (secondes de jeu) annoncée par le sim dans `sim_hello` ; mise à jour à chaque nouvel envoi
+    state_period: Option<f64>,
+    /// fenêtre (secondes de jeu) des tendances `d` du renseignement, annoncée par le sim
+    trend_secs: Option<f64>,
     /// derniers messages du chat et notes du pont : (tick, auteur, texte)
     history: VecDeque<(i64, Option<String>, String, Vec<i64>)>,
     /// option de lobby « mode debug » (annoncée par le sim)
@@ -858,7 +862,14 @@ impl Bridge {
                     );
                 }
             }
-            "sim_hello" => println!("[pont] jeu prêt (sim)"),
+            "sim_hello" => {
+                self.state_period = v["state_period"].as_f64().filter(|p| *p > 0.0);
+                self.trend_secs = v["trend_secs"].as_f64().filter(|p| *p > 0.0);
+                println!(
+                    "[pont] jeu prêt (sim), état toutes les {} s de jeu",
+                    self.period()
+                );
+            }
             "poll" => {
                 self.live = !self.host_refused;
                 if self.next_seq.is_none() {
@@ -3090,6 +3101,12 @@ choisis une autre cible ou un autre levier (ou attends que sa frappe avance ou e
     }
 
     /// Menace qui grossit près d'une base alliée : l'IA qui la voit prévient, et peut défendre.
+    /// Période d'envoi de l'état, en secondes de jeu : celle du sim (`sim_hello`), sinon
+    /// {STATE_PERIOD_FALLBACK} (vieux sim sans annonce).
+    fn period(&self) -> f64 {
+        self.state_period.unwrap_or(STATE_PERIOD_FALLBACK)
+    }
+
     fn check_alerts(&mut self) {
         if self.cfg.mode != Mode::Llm || !self.live {
             return;
@@ -3164,8 +3181,10 @@ choisis une autre cible ou un autre levier (ou attends que sa frappe avance ou e
             "[alerte] {n} ennemis près de la base de {who} (zone {zone}, +{d}) : {} est prévenue",
             self.nick(ai)
         );
+        let win = self.trend_secs.unwrap_or(self.period());
+        let rate = (d as f64 * 60.0 / win).round() as i64;
         let question = format!(
-            "ALERTE AUTOMATIQUE : {n} unités mobiles ennemies près de la base de {who} (zone {zone}), en hausse de {d} depuis le dernier état (10 s)."
+            "ALERTE AUTOMATIQUE : {n} unités mobiles ennemies près de la base de {who} (zone {zone}), en hausse de {d} en {win} s (≈ {rate} par minute)."
         );
         self.ask_llm(
             ai,
@@ -3317,6 +3336,7 @@ suis le tableau d'arbitrage."
         if !snap.is_empty() {
             self.trade.push(now, snap);
         }
+        let period = self.period();
         for a in &self.armies {
             let (Some(i), Some(k)) = (a["i"].as_i64(), a["kmass"].as_i64()) else {
                 continue;
@@ -3324,7 +3344,7 @@ suis le tableau d'arbitrage."
             if a["dead"] == true {
                 continue;
             }
-            if let Some((rate, base)) = self.feats.entry(i).or_default().update(now, k) {
+            if let Some((rate, base)) = self.feats.entry(i).or_default().update(now, k, period) {
                 peaks.push((i, rate, base));
             }
         }
@@ -3705,7 +3725,12 @@ surveiller (la masse est mieux employée ailleurs tant qu'il ne frappe pas)."
 const FEAT_WINDOW: Duration = Duration::from_secs(30);
 const FEAT_MIN: i64 = 2000;
 const FEAT_FACTOR: f64 = 3.0;
-const FEAT_SUSTAIN: u32 = 2;
+/// Période d'état supposée tant que le sim ne l'a pas annoncée (sim sans `state_period`).
+const STATE_PERIOD_FALLBACK: f64 = 10.0;
+/// Durée de pic (secondes de jeu) avant de réagir, quelle que soit la période d'état.
+const FEAT_SUSTAIN_SECS: f64 = 20.0;
+/// Constante de temps (secondes de jeu) de l'habitude de pic : ~4 min.
+const FEAT_HABIT_SECS: f64 = 245.0;
 const FEAT_SILENCE: Duration = Duration::from_secs(180);
 const FEAT_SILENCE_ACU: Duration = Duration::from_secs(30);
 const FEAT_KEEP: Duration = Duration::from_secs(20);
@@ -3750,14 +3775,15 @@ impl Role {
 struct FeatTrack {
     samples: VecDeque<(Instant, i64)>,
     base: Option<f64>,
-    hot: u32,
+    hot_secs: f64,
     fired: bool,
 }
 
 impl FeatTrack {
     /// Nouvel échantillon ; rend (taux sur 30 s, habitude) au moment de réagir : pic soutenu
-    /// (FEAT_SUSTAIN états de suite), une seule fois par pic.
-    fn update(&mut self, now: Instant, kmass: i64) -> Option<(i64, i64)> {
+    /// (FEAT_SUSTAIN_SECS de jeu de suite), une seule fois par pic. `period` = secondes de jeu
+    /// écoulées depuis l'état précédent.
+    fn update(&mut self, now: Instant, kmass: i64, period: f64) -> Option<(i64, i64)> {
         self.samples.push_back((now, kmass));
         while self
             .samples
@@ -3774,14 +3800,15 @@ impl FeatTrack {
         let base = *self.base.get_or_insert(rate as f64);
         let peak = rate >= FEAT_MIN && rate as f64 >= FEAT_FACTOR * base;
         if !peak {
-            self.hot = 0;
+            self.hot_secs = 0.0;
             self.fired = false;
-            // habitude sur ~5 min (un état toutes les 10 s) ; les pics ne la gonflent pas
-            self.base = Some(base * 0.96 + rate as f64 * 0.04);
+            // habitude sur ~FEAT_HABIT_SECS, quelle que soit la période ; les pics ne la gonflent pas
+            let a = 1.0 - (-period / FEAT_HABIT_SECS).exp();
+            self.base = Some(base * (1.0 - a) + rate as f64 * a);
             return None;
         }
-        self.hot += 1;
-        if self.hot >= FEAT_SUSTAIN && !self.fired {
+        self.hot_secs += period;
+        if self.hot_secs >= FEAT_SUSTAIN_SECS && !self.fired {
             self.fired = true;
             return Some((rate, base.round() as i64));
         }
@@ -4272,6 +4299,8 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         armies: Vec::new(),
         intel: Vec::new(),
         game_tick: 0,
+        state_period: None,
+        trend_secs: None,
         history: VecDeque::new(),
         debug: false,
         piloted: String::new(),
@@ -4484,7 +4513,7 @@ fn describe_estimate(intel: &Value) -> String {
 mod tests {
     use super::{
         air_gap_finding, drop_amounts, mask_numbers, promises_gift, redact_state, strip_own_name, totals_line,
-        FeatTrack,
+        FeatTrack, FEAT_SUSTAIN_SECS,
     };
     use std::time::{Duration, Instant};
     #[test]
@@ -4497,28 +4526,63 @@ mod tests {
         assert!(crate::describe_estimate(&serde_json::json!({"zones": []})).is_empty());
     }
 
-    #[test]
-    fn feat_peaks() {
+    /// Même scénario pour toute période d'état : calme 2 min, puis bataille ; une seule
+    /// réaction, après FEAT_SUSTAIN_SECS de pic (à une période près).
+    fn feat_run(period: u64) {
         let t0 = Instant::now();
         let at = |s: u64| t0 + Duration::from_secs(s);
+        let p = period as f64;
+        // le taux est un taux de masse par seconde, indépendant de la période
+        let calm = (300 * period) / 5;
+        let hot = (3000 * period) / 5;
         let mut f = FeatTrack::default();
-        // 2 minutes calmes : 300 de masse détruite toutes les 5 s (1 800 en 30 s, sous le seuil)
         let mut k = 0;
-        for s in (0..=120).step_by(5) {
-            assert_eq!(f.update(at(s), k), None);
-            k += 300;
+        for s in (0..=120).step_by(period as usize) {
+            assert_eq!(f.update(at(s), k, p), None, "période {period}");
+            k += calm as i64;
         }
-        // grosse bataille : 3 000 toutes les 5 s ; réaction au 2e état au-dessus du seuil, une fois
+        let start = 120 + period;
         let mut fired = Vec::new();
-        for s in (125..=180).step_by(5) {
-            k += 3000;
-            if let Some(p) = f.update(at(s), k) {
-                fired.push((s, p));
+        let mut s = start;
+        while s <= 240 {
+            k += hot as i64;
+            if let Some(r) = f.update(at(s), k, p) {
+                fired.push((s, r));
             }
+            s += period;
         }
-        assert_eq!(fired.len(), 1, "{fired:?}");
-        assert!(fired[0].0 <= 135, "{fired:?}");
+        assert_eq!(fired.len(), 1, "période {period} : {fired:?}");
+        let react = fired[0].0 - start + period; // durée de pic écoulée
+        assert!(
+            react as f64 >= FEAT_SUSTAIN_SECS && (react as f64) < FEAT_SUSTAIN_SECS + p,
+            "période {period} : réaction après {react} s"
+        );
         assert!(fired[0].1 .0 >= 6000);
+    }
+
+    #[test]
+    fn feat_peaks() {
+        for period in [5, 10, 15] {
+            feat_run(period);
+        }
+    }
+
+    #[test]
+    fn feat_habit_independent_of_period() {
+        // même durée de jeu à taux constant : l'habitude converge pareil, quelle que soit la période
+        let t0 = Instant::now();
+        let mut out = Vec::new();
+        for period in [5u64, 10, 15] {
+            let mut f = FeatTrack::default();
+            let mut k = 0;
+            for s in (0..=600).step_by(period as usize) {
+                f.update(t0 + Duration::from_secs(s), k, period as f64);
+                k += (100 * period / 5) as i64 * if s < 300 { 1 } else { 4 };
+            }
+            out.push(f.base.unwrap());
+        }
+        let (a, b, c) = (out[0], out[1], out[2]);
+        assert!((a - b).abs() / a < 0.08 && (a - c).abs() / a < 0.12, "{out:?}");
     }
 
     #[test]

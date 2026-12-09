@@ -37,6 +37,17 @@ AIOpts = {
     --#DEBUG-BEGIN
     {
         default = 1,
+        label = "LLM Commander : période de l'état (s)",
+        help = "Secondes de jeu entre deux envois de l'état au pont : 10 (défaut), 5 ou 15. Plus court = pont plus réactif mais plus de mémoire consommée par le journal du moteur (limite 4 Go du jeu) ; plus long = l'inverse. Le sim annonce la valeur au pont, qui adapte ses calculs.",
+        key = 'WAFL_LLM_StatePeriod',
+        value_text = "%s",
+        value_help = "Période de l'état LLM Commander : %s s",
+        values = {
+            '10', '5', '15',
+        },
+    },
+    {
+        default = 1,
         label = "LLM Commander : bissection mémoire (test)",
         help = "full = tout actif (défaut). state = état envoyé au pont + sonde mémoire, sans leviers ni suivi des ACU. probe = sonde mémoire seule. bench1 = banc d'appels moteur isolés, bench2 = banc de fonctions du sim, bench3 (= bench) = banc d'EmitState découpé, bench4, bench5 et bench6 = bancs du LOG d'une ligne d'état (contenu, classes de caractères, alphabets d'encodage) (un test différent par fenêtre à partir de 2 min, rien n'est envoyé au pont). etapes = comme state, avec le renseignement ennemi activé par paliers de 3 min de jeu à partir de 2 min (leviers+blobs, puis points d'intérêt, forces, marqueurs, puissance). Sert à trouver quelle partie du mod fait monter la mémoire du jeu ; en dehors de ce test, laisser sur full.",
         key = 'WAFL_LLM_Bisect',
