@@ -2,6 +2,7 @@
 //! lit les nouvelles lignes au fur et à mesure et extrait les lignes
 //! `WAFLLLM {json}` écrites par le mod.
 
+use crate::packet::{self, Out, Rebuilder};
 use serde_json::Value;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -15,6 +16,8 @@ pub enum LogEvent {
     NewGame(PathBuf),
     /// Une ligne `WAFLLLM {...}` du mod, avec l'instant où on l'a lue.
     Line(Value, Instant),
+    /// Trou dans les paquets d'état : le pont doit redemander un état complet au sim.
+    Resync,
 }
 
 /// Lecture toutes les 100 ms : une simple consultation de la taille du fichier,
@@ -24,6 +27,8 @@ const RESCAN: Duration = Duration::from_secs(2);
 const TAG: &str = "WAFLLLM ";
 /// Les lignes du mod sont écrites en lettres seules (`WAFLLLM Z<base 52>`) : voir `lua/Json.lua`.
 const LETTERS_FLAG: char = 'Z';
+/// Paquets d'état (complet ou delta, éventuellement compressé) : voir `packet.rs`.
+const PACKET_FLAG: char = 'Y';
 
 /// Décode le JSON d'une ligne `WAFLLLM`. Accepte l'ancien format `WAFLLLM {json}` et le nouveau `WAFLLLM Z<lettres>`
 /// (base 52, 3 octets pour 5 lettres, remplissage par des octets nuls retirés en fin).
@@ -31,26 +36,7 @@ fn decode_payload(payload: &str) -> Result<String, String> {
     let Some(letters) = payload.strip_prefix(LETTERS_FLAG) else {
         return Ok(payload.to_string());
     };
-    if letters.len() % 5 != 0 {
-        return Err(format!("longueur {} non multiple de 5", letters.len()));
-    }
-    let mut bytes = Vec::with_capacity(letters.len() / 5 * 3);
-    for group in letters.as_bytes().chunks(5) {
-        let mut v: u32 = 0;
-        for &c in group {
-            let d = match c {
-                b'A'..=b'Z' => c - b'A',
-                b'a'..=b'z' => c - b'a' + 26,
-                _ => return Err(format!("caractère {:?} hors alphabet", c as char)),
-            };
-            v = v * 52 + u32::from(d);
-        }
-        bytes.extend_from_slice(&[(v >> 16) as u8, (v >> 8) as u8, v as u8]);
-    }
-    while bytes.last() == Some(&0) {
-        bytes.pop();
-    }
-    String::from_utf8(bytes).map_err(|e| e.to_string())
+    String::from_utf8(packet::decode_letters(letters)?).map_err(|e| e.to_string())
 }
 
 fn newest_log(dir: &Path) -> Option<PathBuf> {
@@ -74,6 +60,7 @@ pub fn spawn(dir: PathBuf, from_start: bool, tx: Sender<LogEvent>) {
         let mut file: Option<File> = None;
         let mut pos: u64 = 0;
         let mut partial: Vec<u8> = Vec::new();
+        let mut rebuilder = Rebuilder::default();
         let mut last_scan = Instant::now() - RESCAN;
         let mut first = true;
         loop {
@@ -91,6 +78,7 @@ pub fn spawn(dir: PathBuf, from_start: bool, tx: Sender<LogEvent>) {
                                     0
                                 };
                                 partial.clear();
+                                rebuilder.reset();
                                 file = Some(f);
                                 current = Some(newest.clone());
                                 let _ = tx.send(LogEvent::NewGame(newest));
@@ -126,6 +114,20 @@ pub fn spawn(dir: PathBuf, from_start: bool, tx: Sender<LogEvent>) {
                             let line = String::from_utf8_lossy(&line);
                             if let Some(at) = line.find(TAG) {
                                 let payload = line[at + TAG.len()..].trim();
+                                if let Some(p) = payload.strip_prefix(PACKET_FLAG) {
+                                    match rebuilder.handle(p) {
+                                        Ok(Some(Out::State(v))) => {
+                                            let _ = tx.send(LogEvent::Line(v, now));
+                                        }
+                                        Ok(Some(Out::Gap)) => {
+                                            eprintln!("[pont] trou dans les paquets d'état : état complet demandé");
+                                            let _ = tx.send(LogEvent::Resync);
+                                        }
+                                        Ok(None) => {}
+                                        Err(e) => eprintln!("[pont] paquet d'état illisible ({e}) : {payload}"),
+                                    }
+                                    continue;
+                                }
                                 let json = match decode_payload(payload) {
                                     Ok(j) => j,
                                     Err(e) => {
