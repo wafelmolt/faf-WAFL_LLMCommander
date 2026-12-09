@@ -1663,6 +1663,36 @@ BENCH_SETS.bench4 = { window = 60, calls = 2, tests = {
     { 'braces', function(brain, n) local l = BenchLine('braces'); for _ = 1, n do LOG(l) end end },
     { 'raw', function(brain, n) local l = BenchLine('raw'); for _ = 1, n do LOG(l) end end },
 } }
+-- bench5 (28243492, resultat de bench4) : `pad` (x) +69 Mo/min, `uniq` +79, `quotes` +721, `braces` +704, `raw` non atteint ;
+-- ni les guillemets ni les accolades ne sont seuls fautifs. Meme ligne reduite a 2 Ko (4 appels/s), variantes par classe de
+-- caracteres + SPEW/WARN a la place de LOG.
+local Bench5 = nil
+local function Bench5Line(v)
+    if Bench5 == nil then
+        local raw = string.sub('WAFLLLM ' .. Json.Encode(BenchPre), 1, 2000)
+        Bench5 = {
+            raw = raw,
+            prefx = 'WAFLLLM ' .. string.rep('x', 1992),
+            alnum = (string.gsub(raw, '[^%w]', 'a')),
+            spaces = (string.gsub(raw, '[^%w]', ' ')),
+            punct = (string.gsub(raw, '%w', '')),
+            digits = (string.gsub(raw, '%D', '')),
+            letters = (string.gsub(raw, '[^%a]', '')),
+        }
+    end
+    return Bench5[v]
+end
+BENCH_SETS.bench5 = { window = 60, calls = 2, tests = {
+    { 'prefx', function(brain, n) local l = Bench5Line('prefx'); for _ = 1, n do LOG(l) end end },
+    { 'alnum', function(brain, n) local l = Bench5Line('alnum'); for _ = 1, n do LOG(l) end end },
+    { 'spaces', function(brain, n) local l = Bench5Line('spaces'); for _ = 1, n do LOG(l) end end },
+    { 'punct', function(brain, n) local l = Bench5Line('punct'); for _ = 1, n do LOG(l) end end },
+    { 'digits', function(brain, n) local l = Bench5Line('digits'); for _ = 1, n do LOG(l) end end },
+    { 'letters', function(brain, n) local l = Bench5Line('letters'); for _ = 1, n do LOG(l) end end },
+    { 'spew', function(brain, n) local l = Bench5Line('raw'); for _ = 1, n do SPEW(l) end end },
+    { 'warn', function(brain, n) local l = Bench5Line('raw'); for _ = 1, n do WARN(l) end end },
+    { 'raw', function(brain, n) local l = Bench5Line('raw'); for _ = 1, n do LOG(l) end end },
+} }
 BENCH_SETS.bench = BENCH_SETS.bench3
 local function BenchThread(set)
     local brain = ArmyBrains[1]
