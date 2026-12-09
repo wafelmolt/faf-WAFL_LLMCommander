@@ -1566,56 +1566,41 @@ local function SizeNested(t)
 end
 local MemProbe  -- defini apres les memorisations des leviers (LastGift, LastMark, Scout*)
 
---- Banc d'appels moteur (WAFL_LLM_Bisect = bench) : apres 2 min de jeu, un appel moteur different par fenetre de
---- BENCH_WINDOW secondes, repete ~5 000 fois par seconde sur les unites de l'IA 1. Aucune decision, aucun envoi
---- au pont. La pente de fa-mem.log de la fenetre qui monte nettement au-dessus de la base (~15 Mo/min) designe
---- l'appel qui fait croitre la memoire du jeu. `bench` (indice de fenetre) figure dans la sonde `mem`.
+--- Banc de fonctions du sim (WAFL_LLM_Bisect = bench) : apres 2 min de jeu, une fonction REELLE du sim par fenetre de
+--- BENCH_WINDOW secondes, appelee BENCH_CALLS fois toutes les 0,5 s (quelques dizaines de fois le rythme normal).
+--- Aucun envoi au pont, aucune decision. La fenetre dont la pente de fa-mem.log depasse nettement la base
+--- (~15 Mo/min) designe la fonction qui fait croitre la memoire du jeu. `bench` = indice de fenetre dans la sonde `mem`.
+--- Resultat du 1er banc (appels moteur isoles : GetListOfUnits, GetUnitsAroundPoint, GetPosition, GetBlueprint,
+--- GetHealth, EntityCategoryContains, combinaison de categories, LOG) : aucun ne fait monter la memoire (~17 Mo/min).
 local BENCH_START = 120
-local BENCH_WINDOW = 120
+local BENCH_WINDOW = 90
+local BENCH_CALLS = 6
 local BenchIndex = 0
 local BENCH_TESTS = {
-    -- { nom, fonction(brain, unites, n) }
-    { 'noop', function(brain, units, n) for _ = 1, n do pcall(function() return 1 end) end end },
-    { 'list', function(brain, units, n)
-        for _ = 1, n / 50 do brain:GetListOfUnits(categories.MOBILE, false) end end },
-    { 'around', function(brain, units, n)
-        local w, h = MapSize()
-        local cat = Memo('all_nowall', function() return categories.ALLUNITS - categories.WALL end)
-        for _ = 1, n / 125 do brain:GetUnitsAroundPoint(cat, { w / 2, 0, h / 2 }, math.sqrt(w * w + h * h) / 2 + 10, 'Enemy') end end },
-    { 'pos', function(brain, units, n)
-        local k = table.getn(units)
-        for j = 1, n do local u = units[1 + math.floor(j - math.floor(j / k) * k)]; if u and not u.Dead then u:GetPosition() end end end },
-    { 'bp', function(brain, units, n)
-        local k = table.getn(units)
-        for j = 1, n do local u = units[1 + math.floor(j - math.floor(j / k) * k)]; if u and not u.Dead then u:GetBlueprint() end end end },
-    { 'health', function(brain, units, n)
-        local k = table.getn(units)
-        for j = 1, n do local u = units[1 + math.floor(j - math.floor(j / k) * k)]; if u and not u.Dead then u:GetHealth(); u:GetMaxHealth() end end end },
-    { 'ecc', function(brain, units, n)
-        local k = table.getn(units)
-        local cat = categories.LAND
-        for j = 1, n do local u = units[1 + math.floor(j - math.floor(j / k) * k)]; if u and not u.Dead then EntityCategoryContains(cat, u) end end end },
-    { 'catalg', function(brain, units, n)
-        for _ = 1, n / 25 do local c = categories.MOBILE * (categories.LAND + categories.AIR) - categories.ENGINEER end end },
-    { 'emit', function(brain, units, n)
-        local pad = string.rep('x', 12000)
-        for _ = 1, 4 do Json.Emit('bench', { pad = pad }) end end },
+    { 'poi', function(brain, n) for _ = 1, n do Poi(1) end end },
+    { 'forces', function(brain, n) for _ = 1, n do Forces(1) end end },
+    { 'blobs', function(brain, n) for _ = 1, n do Blobs(1, GetGameTick()) end end },
+    { 'power', function(brain, n) for _ = 1, n do PowerIntel(1, GetGameTick()) end end },
+    { 'intel', function(brain, n) for _ = 1, n do TeamIntel(1, brain, false) end end },
+    { 'state', function(brain, n) for _ = 1, n / 3 do EmitState() end end },
+    { 'summary', function(brain, n)
+        for _ = 1, n do
+            for i, b in ipairs(ArmyBrains) do
+                if not ArmyIsCivilian(i) then ArmySummary(i, b); RecentProduction(i, b) end
+            end
+        end end },
+    { 'noop', function(brain, n) for _ = 1, n * 100 do pcall(function() return 1 end) end end },
 }
 local function BenchThread()
     local brain = ArmyBrains[1]
-    local N = 2500
     while true do
         WaitSeconds(0.5)
-        local secs = GetGameTimeSeconds()
-        local w = math.floor((secs - BENCH_START) / BENCH_WINDOW) + 1
+        local w = math.floor((GetGameTimeSeconds() - BENCH_START) / BENCH_WINDOW) + 1
         BenchIndex = 0
         if w >= 1 and w <= table.getn(BENCH_TESTS) then
             BenchIndex = w
-            local units = brain:GetListOfUnits(categories.MOBILE, false) or {}
-            if table.getn(units) > 0 then
-                local ok, err = pcall(BENCH_TESTS[w][2], brain, units, N)
-                if not ok then Json.Emit('err', { where = 'bench', test = BENCH_TESTS[w][1], msg = tostring(err) }) end
-            end
+            local ok, err = pcall(BENCH_TESTS[w][2], brain, BENCH_CALLS)
+            if not ok then Json.Emit('err', { where = 'bench', test = BENCH_TESTS[w][1], msg = tostring(err) }) end
         end
     end
 end
