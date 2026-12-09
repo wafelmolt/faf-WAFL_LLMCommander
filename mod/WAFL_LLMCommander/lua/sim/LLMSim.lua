@@ -1557,6 +1557,9 @@ end
 -- journalise seulement les changements (`k:'acu_cmd'`). Partie 28243197 (video : ACU a mouvements
 -- erratiques) : le log ne dit pas qui change l'ordre ; une alternance rapide de types (Move / Attack /
 -- BuildMobile / Guard...) revele plusieurs pilotes. Mesure seule, aucune decision modifiee.
+-- Dans un bloc do...end : Lua 5.0 limite le chunk a 200 locales.
+local AcuCmdThread
+do
 local ACU_CMD_PERIOD = 2
 local AcuCmd = {}   -- entityId -> { sig, t0, n = changements dans la fenetre, w0 }
 
@@ -1615,13 +1618,14 @@ local function AcuCmdTick()
     end
 end
 
-local function AcuCmdThread()
+function AcuCmdThread()
     WaitSeconds(5)
     while true do
         local ok, err = pcall(AcuCmdTick)
         if not ok then Json.Emit('err', { where = 'acu_cmd', msg = tostring(err) }) end
         WaitSeconds(ACU_CMD_PERIOD)
     end
+end
 end
 
 local LeverTick  -- defini plus bas, avec les leviers
