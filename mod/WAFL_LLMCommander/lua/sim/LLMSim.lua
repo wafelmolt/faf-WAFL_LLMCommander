@@ -1313,7 +1313,8 @@ local function RecentProduction(i, brain)
     return out
 end
 
-function EmitState()
+--- Construit l'etat de toutes les armees (sans l'ecrire) : separe pour que le banc mesure construction et ecriture.
+function BuildState()
     local armies = {}
     local intel = {}
     local marked = {}   -- equipes dont une IA pose deja les marqueurs de blobs
@@ -1339,7 +1340,11 @@ function EmitState()
             end
         end
     end
-    Json.Emit('state', { tick = GetGameTick(), armies = armies, intel = intel, debug = DebugChat(), piloted = PilotedMode() })
+    return { tick = GetGameTick(), armies = armies, intel = intel, debug = DebugChat(), piloted = PilotedMode() }
+end
+
+function EmitState()
+    Json.Emit('state', BuildState())
 end
 
 -- ===== Mesure de la valeur des ACU (issue #67, etape 1 : journalisation SEULE, aucune decision changee) =====
@@ -1570,26 +1575,26 @@ local MemProbe  -- defini apres les memorisations des leviers (LastGift, LastMar
 --- BENCH_WINDOW secondes, appelee BENCH_CALLS fois toutes les 0,5 s (quelques dizaines de fois le rythme normal).
 --- Aucun envoi au pont, aucune decision. La fenetre dont la pente de fa-mem.log depasse nettement la base
 --- (~15 Mo/min) designe la fonction qui fait croitre la memoire du jeu. `bench` = indice de fenetre dans la sonde `mem`.
+--- Resultat du 2e banc (28243384) : Poi, Forces, Blobs, PowerIntel isoles ne montent pas ; TeamIntel +154 Mo/min ;
+--- EmitState environ 9 Mo de memoire du moteur par appel, d'ou ~100 Mo/min au rythme normal (1 appel / 5 s).
 --- Resultat du 1er banc (appels moteur isoles : GetListOfUnits, GetUnitsAroundPoint, GetPosition, GetBlueprint,
 --- GetHealth, EntityCategoryContains, combinaison de categories, LOG) : aucun ne fait monter la memoire (~17 Mo/min).
 local BENCH_START = 120
 local BENCH_WINDOW = 90
 local BENCH_CALLS = 6
 local BenchIndex = 0
+local BenchPre = nil   -- etat construit une fois, rejoue par les fenetres encode/emit
 local BENCH_TESTS = {
-    { 'poi', function(brain, n) for _ = 1, n do Poi(1) end end },
-    { 'forces', function(brain, n) for _ = 1, n do Forces(1) end end },
-    { 'blobs', function(brain, n) for _ = 1, n do Blobs(1, GetGameTick()) end end },
-    { 'power', function(brain, n) for _ = 1, n do PowerIntel(1, GetGameTick()) end end },
-    { 'intel', function(brain, n) for _ = 1, n do TeamIntel(1, brain, false) end end },
-    { 'state', function(brain, n) for _ = 1, n / 3 do EmitState() end end },
+    { 'encode', function(brain, n) for _ = 1, n do Json.Encode(BenchPre) end end },
+    { 'emit', function(brain, n) for _ = 1, n do Json.Emit('state', BenchPre) end end },
     { 'summary', function(brain, n)
         for _ = 1, n do
             for i, b in ipairs(ArmyBrains) do
                 if not ArmyIsCivilian(i) then ArmySummary(i, b); RecentProduction(i, b) end
             end
         end end },
-    { 'noop', function(brain, n) for _ = 1, n * 100 do pcall(function() return 1 end) end end },
+    { 'build', function(brain, n) for _ = 1, n / 3 do BuildState() end end },
+    { 'state', function(brain, n) for _ = 1, n / 3 do EmitState() end end },
 }
 local function BenchThread()
     local brain = ArmyBrains[1]
@@ -1599,6 +1604,7 @@ local function BenchThread()
         BenchIndex = 0
         if w >= 1 and w <= table.getn(BENCH_TESTS) then
             BenchIndex = w
+            if BenchPre == nil then BenchPre = BuildState() end
             local ok, err = pcall(BENCH_TESTS[w][2], brain, BENCH_CALLS)
             if not ok then Json.Emit('err', { where = 'bench', test = BENCH_TESTS[w][1], msg = tostring(err) }) end
         end
