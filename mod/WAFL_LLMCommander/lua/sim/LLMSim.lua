@@ -9,7 +9,8 @@
 local Json = import('/mods/WAFL_LLMCommander/lua/Json.lua')
 local Power = import('/mods/WAFL_LLMCommander/lua/sim/LLMPower.lua')
 
-local STATE_PERIOD = 5       -- secondes de jeu entre deux resumes
+local STATE_PERIOD = 5       -- secondes de jeu entre deux tours de la boucle (leviers, releves ACU)
+local STATE_EVERY = 2        -- un resume d'etat tous les STATE_EVERY tours (10 s) : le LOG du moteur garde la memoire des lignes
 local NEAR_BASE = 0.2        -- rayon "pres de la base", en part de la taille de carte
 local MAX_SCAN = 1500        -- unites ennemies examinees au plus par resume
 local MAX_TEXT = 300         -- caracteres max par message de chat d'IA
@@ -1793,7 +1794,7 @@ local function StateThread()
             if secs >= 120 then IntelStage = math.min(8, 4 + math.floor((secs - 120) / 180)) end
         end
         local ok, err = true, nil
-        if stage ~= 'probe' and not benchSet then ok, err = pcall(EmitState) end
+        if stage ~= 'probe' and not benchSet and round - math.floor(round / STATE_EVERY) * STATE_EVERY == 1 then ok, err = pcall(EmitState) end
         if not ok then Json.Emit('err', { where = 'state', msg = tostring(err) }) end
         local ok2, err2 = true, nil
         if stage == 'full' then ok2, err2 = pcall(LeverTick) end
