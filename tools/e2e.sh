@@ -55,7 +55,9 @@ grep -q "ACU (commandant) de toi : zone SO (85, 440), santé 70 %, danger faible
     || { echo "ÉCHEC : ACU de l'IA absent des points clés"; fail=1; }
 grep -q "je libère mon extracteur en zone SO (120, 400)" "$W/bridge.txt" || { echo "ÉCHEC : libération d'extracteur non annoncée"; fail=1; }
 grep -q "\[veille\] alerte de .* regroupée" "$W/bridge.txt" || { echo "ÉCHEC : alertes non regroupées"; fail=1; }
-grep -q '"k":"mem"' "$W"/logs/* || { echo "ÉCHEC : sonde mémoire du sim absente du log"; fail=1; }
+python3 "$ROOT/tools/wafl_decode.py" "$W"/logs/*.log >"$W/decoded.log"
+grep -q 'WAFLLLM Z' "$W"/logs/*.log || { echo "ÉCHEC : le mod n'écrit pas en lettres"; fail=1; }
+grep -q '"k":"mem"' "$W/decoded.log" || { echo "ÉCHEC : sonde mémoire du sim absente du log"; fail=1; }
 grep -q "erreur dans le jeu" "$W/bridge.txt" && { echo "ÉCHEC : erreur Lua dans le jeu"; grep "erreur dans le jeu" "$W/bridge.txt" | head -3; fail=1; }
 grep -q "MARQUEUR « Blob 2[0-9] u\." "$W/game.txt" || { echo "ÉCHEC : blob ennemi non marqué"; fail=1; }
 grep -q "MARQUEUR [0-9]* de l'armée 2 retiré" "$W/game.txt" || { echo "ÉCHEC : le marqueur du blob ne suit pas son centroïde"; fail=1; }
@@ -99,7 +101,7 @@ for want in 'repondu="true"' 'type="give"' 'type="demande"'; do
     if ! grep -q "$want" "$W/audit.xml"; then echo "ÉCHEC : « $want » absent de l'audit"; fail=1; fi
 done
 python3 "$ROOT/tools/audit.py" "$W"/logs/*.log --bridge "$W/bridge.txt" --format text
-if grep -q '"k":"err"' "$W"/logs/*.log; then echo "ÉCHEC : erreur Lua dans le log"; grep '"k":"err"' "$W"/logs/*.log; fail=1; fi
+if grep -q '"k":"err"' "$W/decoded.log"; then echo "ÉCHEC : erreur Lua dans le log"; grep '"k":"err"' "$W/decoded.log"; fail=1; fi
 # lancement côte à côte (--jeu) : jeu lancé avec ses arguments intacts, code rendu, pont arrêté
 printf '#!/usr/bin/env bash\necho "$#:$2" >"%s/jeu.txt"; sleep 2; exit 3\n' "$W" >"$W/jeu.sh"; chmod +x "$W/jeu.sh"
 set +e; XDG_STATE_HOME="$W/state" "$BIN" --logs "$W/logs" --mods "$W/mods" --jeu "$W/jeu.sh" /init "a b"; code=$?; set -e

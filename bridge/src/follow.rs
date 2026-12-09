@@ -22,6 +22,36 @@ pub enum LogEvent {
 const POLL: Duration = Duration::from_millis(100);
 const RESCAN: Duration = Duration::from_secs(2);
 const TAG: &str = "WAFLLLM ";
+/// Les lignes du mod sont écrites en lettres seules (`WAFLLLM Z<base 52>`) : voir `lua/Json.lua`.
+const LETTERS_FLAG: char = 'Z';
+
+/// Décode le JSON d'une ligne `WAFLLLM`. Accepte l'ancien format `WAFLLLM {json}` et le nouveau `WAFLLLM Z<lettres>`
+/// (base 52, 3 octets pour 5 lettres, remplissage par des octets nuls retirés en fin).
+fn decode_payload(payload: &str) -> Result<String, String> {
+    let Some(letters) = payload.strip_prefix(LETTERS_FLAG) else {
+        return Ok(payload.to_string());
+    };
+    if letters.len() % 5 != 0 {
+        return Err(format!("longueur {} non multiple de 5", letters.len()));
+    }
+    let mut bytes = Vec::with_capacity(letters.len() / 5 * 3);
+    for group in letters.as_bytes().chunks(5) {
+        let mut v: u32 = 0;
+        for &c in group {
+            let d = match c {
+                b'A'..=b'Z' => c - b'A',
+                b'a'..=b'z' => c - b'a' + 26,
+                _ => return Err(format!("caractère {:?} hors alphabet", c as char)),
+            };
+            v = v * 52 + u32::from(d);
+        }
+        bytes.extend_from_slice(&[(v >> 16) as u8, (v >> 8) as u8, v as u8]);
+    }
+    while bytes.last() == Some(&0) {
+        bytes.pop();
+    }
+    String::from_utf8(bytes).map_err(|e| e.to_string())
+}
 
 fn newest_log(dir: &Path) -> Option<PathBuf> {
     let mut best: Option<(std::time::SystemTime, PathBuf)> = None;
@@ -95,8 +125,15 @@ pub fn spawn(dir: PathBuf, from_start: bool, tx: Sender<LogEvent>) {
                             let line: Vec<u8> = partial.drain(..=i).collect();
                             let line = String::from_utf8_lossy(&line);
                             if let Some(at) = line.find(TAG) {
-                                let json = line[at + TAG.len()..].trim();
-                                match serde_json::from_str::<Value>(json) {
+                                let payload = line[at + TAG.len()..].trim();
+                                let json = match decode_payload(payload) {
+                                    Ok(j) => j,
+                                    Err(e) => {
+                                        eprintln!("[pont] ligne illisible ({e}) : {payload}");
+                                        continue;
+                                    }
+                                };
+                                match serde_json::from_str::<Value>(&json) {
                                     Ok(v) => {
                                         let _ = tx.send(LogEvent::Line(v, now));
                                     }
@@ -110,4 +147,26 @@ pub fn spawn(dir: PathBuf, from_start: bool, tx: Sender<LogEvent>) {
             thread::sleep(POLL);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::decode_payload;
+
+    #[test]
+    fn ancien_format_inchange() {
+        assert_eq!(decode_payload(r#"{"k":"mem"}"#).unwrap(), r#"{"k":"mem"}"#);
+    }
+
+    #[test]
+    fn lettres_vers_json() {
+        // sortie de Json.lua EncodeLetters sous Lua 5.0 pour {"k":"x"}
+        assert_eq!(decode_payload("ZBFUTPAPxciBDzil").unwrap(), r#"{"k":"x"}"#);
+    }
+
+    #[test]
+    fn rejette_le_hors_alphabet() {
+        assert!(decode_payload("ZAAAA1").is_err());
+        assert!(decode_payload("ZAAAA+AAAA").is_err());
+    }
 }
