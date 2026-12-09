@@ -258,14 +258,16 @@ local TREND_SCANS = 3   -- tendance calculee sur 3 releves (15 s), pour lisser l
 --- Ce que l'equipe de l'IA `i` sait de l'ennemi, par zone, et pres de chaque base alliee.
 --- On part de la comptabilite des unites reperees (derniere position connue) plutot que
 --- de la seule vue instantanee : un eclaireur qui passe ne fait plus varier les zones de 40 unites.
+--#DEBUG-BEGIN
 -- Bissection memoire (WAFL_LLM_Bisect = etapes) : 1 = rien, 2 = + balayage des ennemis, 3 = + memorisation et zones,
 -- 4 = + leviers et blobs, 5 = + points d'interet, 6 = + forces, 7 = + marqueurs de blobs, 8 = tout.
 -- Pilote par StateThread selon le temps de jeu ; 8 en usage normal.
 local IntelStage = 8
+--#DEBUG-END
 local function EmptyIntel(i) return { army = i, zones = {}, near = {}, enemies = {}, levers = {} } end
 
 local function TeamIntel(i, brain, markBlobs)
-    if IntelStage < 2 then return EmptyIntel(i) end
+    if IntelStage < 2 then return EmptyIntel(i) end --#DEBUG
     local w, h = MapSize()
     local center = { w / 2, 0, h / 2 }
     local radius = math.sqrt(w * w + h * h) / 2 + 10
@@ -286,7 +288,7 @@ local function TeamIntel(i, brain, markBlobs)
             if TeamVisible(u, i, mates) then table.insert(visible, u) end
         end
     end
-    if IntelStage < 3 then return EmptyIntel(i) end
+    if IntelStage < 3 then return EmptyIntel(i) end --#DEBUG
     local now = GetGameTick()
     local seen = UpdateKnown(i, brain, visible, now, LastScanTick[i] or 0)
     LastScanTick[i] = now
@@ -359,30 +361,30 @@ local function TeamIntel(i, brain, markBlobs)
     table.insert(nhist, curNear)
     while table.getn(nhist) > TREND_SCANS do table.remove(nhist, 1) end
     LastNear[i] = nhist
-    if IntelStage < 4 then return EmptyIntel(i) end
+    if IntelStage < 4 then return EmptyIntel(i) end --#DEBUG
     local lv = {}
     if LeverState then lv = LeverState(i) end
     -- blobs d'abord : Danger() s'appuie sur le vecteur de chaque blob
     local okb, blobs, found = pcall(Blobs, i, now)
     if not okb then Json.Emit('err', { where = 'blobs', msg = tostring(blobs) }); blobs = nil end
-    if IntelStage < 5 then return { army = i, zones = out, near = near, enemies = seen, levers = lv, blobs = blobs } end
+    if IntelStage < 5 then return { army = i, zones = out, near = near, enemies = seen, levers = lv, blobs = blobs } end --#DEBUG
     local okp, poi = pcall(Poi, i)
     if not okp then Json.Emit('err', { where = 'poi', msg = tostring(poi) }); poi = nil end
     if okb and okp and poi and found then
         local okj, err = pcall(ProjectBlobs, found, poi.team)
         if not okj then Json.Emit('err', { where = 'blob_proj', msg = tostring(err) }) end
     end
-    if IntelStage < 6 then return { army = i, zones = out, near = near, enemies = seen, levers = lv, blobs = blobs, poi = poi } end
+    if IntelStage < 6 then return { army = i, zones = out, near = near, enemies = seen, levers = lv, blobs = blobs, poi = poi } end --#DEBUG
     local okf, forces = pcall(Forces, i)
     if not okf then Json.Emit('err', { where = 'forces', msg = tostring(forces) }); forces = nil end
     local feats = PendingFeats[i]
     PendingFeats[i] = nil
-    if IntelStage < 7 then markBlobs = false end
+    if IntelStage < 7 then markBlobs = false end --#DEBUG
     if okb and markBlobs then
         local okm, err = pcall(MarkBlobs, i, found)
         if not okm then Json.Emit('err', { where = 'blob_marks', msg = tostring(err) }) end
     end
-    if IntelStage < 8 then return { army = i, zones = out, near = near, enemies = seen, levers = lv, blobs = blobs, poi = poi, forces = forces, feats = feats } end
+    if IntelStage < 8 then return { army = i, zones = out, near = near, enemies = seen, levers = lv, blobs = blobs, poi = poi, forces = forces, feats = feats } end --#DEBUG
     local okw, power = pcall(PowerIntel, i, now)
     if not okw then Json.Emit('err', { where = 'power', msg = tostring(power) }); power = nil end
     return { army = i, zones = out, near = near, enemies = seen, levers = lv, poi = poi, forces = forces,
@@ -1555,6 +1557,7 @@ end
 
 local LeverTick  -- defini plus bas, avec les leviers
 
+--#DEBUG-BEGIN
 --- Sonde memoire (issue « Reduire la memoire du sim », mesure SEULE) : toutes les MEM_PERIOD secondes,
 --- tas Lua en Ko (gcinfo(), Lua 5.0 = Ko), effectif de chaque memorisation du mod et nombre
 --- d'unites vivantes. Avec WAFL_LLM_Debug on, un ramasse-miettes complet precede la 2e mesure (`ret` = tas
@@ -1770,19 +1773,24 @@ local function BenchThread(set)
         end
     end
 end
+--#DEBUG-END
 
 local function StateThread()
     WaitSeconds(2)
     Json.Emit('sim_hello', { proto = PROTOCOL, tick = GetGameTick() })
+    --#DEBUG-BEGIN
     -- Bissection de la memoire (mesure) : WAFL_LLM_Bisect = full (tout), state (etat + sonde, sans leviers ni
     -- releves ACU), etapes (comme state, avec le renseignement active par paliers de 4 min) ou probe (sonde seule). Defaut full : comportement inchange.
     local stage = ScenarioInfo and ScenarioInfo.Options and ScenarioInfo.Options.WAFL_LLM_Bisect
     if stage ~= 'state' and stage ~= 'probe' and stage ~= 'etapes' and not BENCH_SETS[stage or ''] then stage = 'full' end
     local benchSet = BENCH_SETS[stage]
     if benchSet then ForkThread(BenchThread, benchSet) end
+    --#DEBUG-END
+    --#CLASSIC local stage, benchSet = 'full', nil
     local round = 0
     while true do
         round = round + 1
+        --#DEBUG-BEGIN
         if round - math.floor(round / (MEM_PERIOD / STATE_PERIOD)) * (MEM_PERIOD / STATE_PERIOD) == 0 then
             local okm, errm = pcall(MemProbe)
             if not okm then Json.Emit('err', { where = 'mem', msg = tostring(errm) }) end
@@ -1793,6 +1801,7 @@ local function StateThread()
             IntelStage = 3
             if secs >= 120 then IntelStage = math.min(8, 4 + math.floor((secs - 120) / 180)) end
         end
+        --#DEBUG-END
         local ok, err = true, nil
         if stage ~= 'probe' and not benchSet and round - math.floor(round / STATE_EVERY) * STATE_EVERY == 1 then ok, err = pcall(EmitState) end
         if not ok then Json.Emit('err', { where = 'state', msg = tostring(err) }) end
@@ -2745,6 +2754,7 @@ function LeverState(i)
     return st
 end
 
+--#DEBUG-BEGIN
 MemProbe = function()
     local units = 0
     for _, brain in ipairs(ArmyBrains) do
@@ -2765,6 +2775,7 @@ end
 
 -- point d'entree du banc de test hors jeu (tools/fake_game.py) : la boucle d'etat n'y tourne pas
 function EmitMem() MemProbe() end
+--#DEBUG-END
 
 LeverTick = function()
     local now = GetGameTick()

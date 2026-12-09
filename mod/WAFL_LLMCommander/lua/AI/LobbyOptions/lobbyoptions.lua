@@ -34,6 +34,7 @@ AIOpts = {
             'off', 'on',
         },
     },
+    --#DEBUG-BEGIN
     {
         default = 1,
         label = "LLM Commander : bissection mémoire (test)",
@@ -45,4 +46,5 @@ AIOpts = {
             'full', 'state', 'probe', 'etapes', 'bench', 'bench1', 'bench2', 'bench3', 'bench4', 'bench5', 'bench6',
         },
     },
+    --#DEBUG-END
 }
