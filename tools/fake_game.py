@@ -255,10 +255,10 @@ def chat(sender, text):
         lua.eval('function(x, z) rawget(_G, "WAFL_LLM_Event")("mex_gift", {army = 2, to = 1, x = x, z = z, kind = "mex", bp = "ueb1202", tech = 2, storages = 1}) end')(float(x), float(z))
         return
     if text.startswith('!tueexp '):
-        # « !tueexp X Z » : un expérimental ennemi vu en (X, Z), détruit 6 s plus tard (haut fait)
+        # « !tueexp X Z » : un expérimental ennemi vu en (X, Z), détruit 25 s plus tard (au moins un état entre les deux) (haut fait)
         _, x, z = text.split()
         print(f'  [jeu] un expérimental ennemi en ({x}, {z}) va être détruit')
-        lua.eval('function(x, z) local u = _addEnemy("EXPERIMENTAL", x, z); u.killAt = GetGameTick() + 60 end')(float(x), float(z))
+        lua.eval('function(x, z) local u = _addEnemy("EXPERIMENTAL", x, z); u.killAt = GetGameTick() + 250 end')(float(x), float(z))
         return
     if text.startswith('!menace '):
         # « !menace X Z N » : N terrestres ennemies vues en (X, Z) (veille des menaces, arbitrage)
@@ -304,8 +304,8 @@ while time.time() - start < deadline:
     # une itération de la boucle de l'UI toutes les 0,3 s
     if tick[0] % 3 == 0:
         ui.PollOnce()
-    # résumé d'état du sim toutes les 5 s
-    if tick[0] % 50 == 0:
+    # résumé d état du sim toutes les 10 s (STATE_PERIOD * STATE_EVERY)
+    if tick[0] % 100 == 0:
         sim.EmitState()
     if tick[0] % 100 == 0:
         sim.EmitMem()
