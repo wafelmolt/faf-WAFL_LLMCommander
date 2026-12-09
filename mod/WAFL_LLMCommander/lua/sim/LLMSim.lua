@@ -1580,33 +1580,81 @@ local MemProbe  -- defini apres les memorisations des leviers (LastGift, LastMar
 --- Resultat du 1er banc (appels moteur isoles : GetListOfUnits, GetUnitsAroundPoint, GetPosition, GetBlueprint,
 --- GetHealth, EntityCategoryContains, combinaison de categories, LOG) : aucun ne fait monter la memoire (~17 Mo/min).
 local BENCH_START = 120
-local BENCH_WINDOW = 90
-local BENCH_CALLS = 6
 local BenchIndex = 0
-local BenchPre = nil   -- etat construit une fois, rejoue par les fenetres encode/emit
-local BENCH_TESTS = {
-    { 'encode', function(brain, n) for _ = 1, n do Json.Encode(BenchPre) end end },
-    { 'emit', function(brain, n) for _ = 1, n do Json.Emit('state', BenchPre) end end },
-    { 'summary', function(brain, n)
-        for _ = 1, n do
-            for i, b in ipairs(ArmyBrains) do
-                if not ArmyIsCivilian(i) then ArmySummary(i, b); RecentProduction(i, b) end
-            end
-        end end },
-    { 'build', function(brain, n) for _ = 1, n / 3 do BuildState() end end },
-    { 'state', function(brain, n) for _ = 1, n / 3 do EmitState() end end },
+local BenchPre = nil   -- etat construit une fois, rejoue par les fenetres encode/emit (v3)
+-- Chaque test : { nom, fonction(brain, n, unites) }. Trois jeux selectionnables par WAFL_LLM_Bisect :
+-- bench1 = appels moteur isoles (120 s/fenetre), bench2 = fonctions du sim (90 s), bench3 (ou bench) = EmitState decoupe (90 s).
+local function Cycle(units, j)
+    local k = table.getn(units)
+    return units[1 + math.floor(j - math.floor(j / k) * k)]
+end
+local BENCH_SETS = {
+    bench1 = { window = 120, calls = 2500, tests = {
+        { 'noop', function(brain, n) for _ = 1, n do pcall(function() return 1 end) end end },
+        { 'list', function(brain, n) for _ = 1, n / 50 do brain:GetListOfUnits(categories.MOBILE, false) end end },
+        { 'around', function(brain, n)
+            local w, h = MapSize()
+            local cat = Memo('all_nowall', function() return categories.ALLUNITS - categories.WALL end)
+            for _ = 1, n / 125 do brain:GetUnitsAroundPoint(cat, { w / 2, 0, h / 2 }, math.sqrt(w * w + h * h) / 2 + 10, 'Enemy') end end },
+        { 'pos', function(brain, n, units)
+            for j = 1, n do local u = Cycle(units, j); if u and not u.Dead then u:GetPosition() end end end },
+        { 'bp', function(brain, n, units)
+            for j = 1, n do local u = Cycle(units, j); if u and not u.Dead then u:GetBlueprint() end end end },
+        { 'health', function(brain, n, units)
+            for j = 1, n do local u = Cycle(units, j); if u and not u.Dead then u:GetHealth(); u:GetMaxHealth() end end end },
+        { 'ecc', function(brain, n, units)
+            local cat = categories.LAND
+            for j = 1, n do local u = Cycle(units, j); if u and not u.Dead then EntityCategoryContains(cat, u) end end end },
+        { 'catalg', function(brain, n)
+            for _ = 1, n / 25 do local c = categories.MOBILE * (categories.LAND + categories.AIR) - categories.ENGINEER end end },
+        { 'emit', function(brain, n)
+            local pad = string.rep('x', 12000)
+            for _ = 1, 4 do Json.Emit('bench', { pad = pad }) end end },
+    } },
+    bench2 = { window = 90, calls = 6, tests = {
+        { 'poi', function(brain, n) for _ = 1, n do Poi(1) end end },
+        { 'forces', function(brain, n) for _ = 1, n do Forces(1) end end },
+        { 'blobs', function(brain, n) for _ = 1, n do Blobs(1, GetGameTick()) end end },
+        { 'power', function(brain, n) for _ = 1, n do PowerIntel(1, GetGameTick()) end end },
+        { 'intel', function(brain, n) for _ = 1, n do TeamIntel(1, brain, false) end end },
+        { 'state', function(brain, n) for _ = 1, n / 3 do EmitState() end end },
+        { 'summary', function(brain, n)
+            for _ = 1, n do
+                for i, b in ipairs(ArmyBrains) do
+                    if not ArmyIsCivilian(i) then ArmySummary(i, b); RecentProduction(i, b) end
+                end
+            end end },
+        { 'noop', function(brain, n) for _ = 1, n * 100 do pcall(function() return 1 end) end end },
+    } },
+    bench3 = { window = 90, calls = 6, tests = {
+        { 'encode', function(brain, n) for _ = 1, n do Json.Encode(BenchPre) end end },
+        { 'emit', function(brain, n) for _ = 1, n do Json.Emit('state', BenchPre) end end },
+        { 'summary', function(brain, n)
+            for _ = 1, n do
+                for i, b in ipairs(ArmyBrains) do
+                    if not ArmyIsCivilian(i) then ArmySummary(i, b); RecentProduction(i, b) end
+                end
+            end end },
+        { 'build', function(brain, n) for _ = 1, n / 3 do BuildState() end end },
+        { 'state', function(brain, n) for _ = 1, n / 3 do EmitState() end end },
+    } },
 }
-local function BenchThread()
+BENCH_SETS.bench = BENCH_SETS.bench3
+local function BenchThread(set)
     local brain = ArmyBrains[1]
+    local tests = set.tests
     while true do
         WaitSeconds(0.5)
-        local w = math.floor((GetGameTimeSeconds() - BENCH_START) / BENCH_WINDOW) + 1
+        local w = math.floor((GetGameTimeSeconds() - BENCH_START) / set.window) + 1
         BenchIndex = 0
-        if w >= 1 and w <= table.getn(BENCH_TESTS) then
+        if w >= 1 and w <= table.getn(tests) then
             BenchIndex = w
             if BenchPre == nil then BenchPre = BuildState() end
-            local ok, err = pcall(BENCH_TESTS[w][2], brain, BENCH_CALLS)
-            if not ok then Json.Emit('err', { where = 'bench', test = BENCH_TESTS[w][1], msg = tostring(err) }) end
+            local units = brain:GetListOfUnits(categories.MOBILE, false) or {}
+            if table.getn(units) > 0 then
+                local ok, err = pcall(tests[w][2], brain, set.calls, units)
+                if not ok then Json.Emit('err', { where = 'bench', test = tests[w][1], msg = tostring(err) }) end
+            end
         end
     end
 end
@@ -1617,8 +1665,9 @@ local function StateThread()
     -- Bissection de la memoire (mesure) : WAFL_LLM_Bisect = full (tout), state (etat + sonde, sans leviers ni
     -- releves ACU), etapes (comme state, avec le renseignement active par paliers de 4 min) ou probe (sonde seule). Defaut full : comportement inchange.
     local stage = ScenarioInfo and ScenarioInfo.Options and ScenarioInfo.Options.WAFL_LLM_Bisect
-    if stage ~= 'state' and stage ~= 'probe' and stage ~= 'etapes' and stage ~= 'bench' then stage = 'full' end
-    if stage == 'bench' then ForkThread(BenchThread) end
+    if stage ~= 'state' and stage ~= 'probe' and stage ~= 'etapes' and not BENCH_SETS[stage or ''] then stage = 'full' end
+    local benchSet = BENCH_SETS[stage]
+    if benchSet then ForkThread(BenchThread, benchSet) end
     local round = 0
     while true do
         round = round + 1
@@ -1633,7 +1682,7 @@ local function StateThread()
             if secs >= 120 then IntelStage = math.min(8, 4 + math.floor((secs - 120) / 180)) end
         end
         local ok, err = true, nil
-        if stage ~= 'probe' and stage ~= 'bench' then ok, err = pcall(EmitState) end
+        if stage ~= 'probe' and not benchSet then ok, err = pcall(EmitState) end
         if not ok then Json.Emit('err', { where = 'state', msg = tostring(err) }) end
         local ok2, err2 = true, nil
         if stage == 'full' then ok2, err2 = pcall(LeverTick) end
