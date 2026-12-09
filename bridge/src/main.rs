@@ -3165,7 +3165,7 @@ choisis une autre cible ou un autre levier (ou attends que sa frappe avance ou e
             self.nick(ai)
         );
         let question = format!(
-            "ALERTE AUTOMATIQUE : {n} unités mobiles ennemies près de la base de {who} (zone {zone}), en hausse de {d} depuis 5 s."
+            "ALERTE AUTOMATIQUE : {n} unités mobiles ennemies près de la base de {who} (zone {zone}), en hausse de {d} depuis le dernier état (10 s)."
         );
         self.ask_llm(
             ai,
@@ -3776,8 +3776,8 @@ impl FeatTrack {
         if !peak {
             self.hot = 0;
             self.fired = false;
-            // habitude sur ~5 min (un état toutes les 5 s) ; les pics ne la gonflent pas
-            self.base = Some(base * 0.98 + rate as f64 * 0.02);
+            // habitude sur ~5 min (un état toutes les 10 s) ; les pics ne la gonflent pas
+            self.base = Some(base * 0.96 + rate as f64 * 0.04);
             return None;
         }
         self.hot += 1;

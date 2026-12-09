@@ -171,6 +171,7 @@ function GetGameTimeSeconds() return GetGameTick() / 10 end
 function GetSurfaceHeight(x, z) return 10 end
 function ForkThread(f, ...) end
 function WaitSeconds(s) end
+function gcinfo() return collectgarbage('count') end  -- Lua 5.0 : tas en Ko
 function Brain:TakeResource(k, n) local s = self.stock or 350; local t = math.min(s, n); self.stock = s - t; return t end
 function Brain:GiveResource(k, n) _event("don reçu par " .. self.Nickname .. " : " .. n .. " " .. k) end
 function Brain:GetArmyStat(name, d) return {Value = 4000} end
@@ -306,4 +307,6 @@ while time.time() - start < deadline:
     # résumé d'état du sim toutes les 5 s
     if tick[0] % 50 == 0:
         sim.EmitState()
+    if tick[0] % 100 == 0:
+        sim.EmitMem()
 logfile.close()
