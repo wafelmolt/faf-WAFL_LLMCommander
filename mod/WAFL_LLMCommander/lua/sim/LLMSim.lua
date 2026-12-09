@@ -1697,6 +1697,59 @@ BENCH_SETS.bench5 = { window = 60, calls = 2, tests = {
     { 'raw', function(brain, n) local l = Bench5Line('raw'); for _ = 1, n do LOG(l) end end },
 } }
 end
+-- bench6 (28243525, resultat de bench5) : le cout du LOG suit la variete du contenu (chiffres seuls ou 'x' : ~0 ; lettres seules :
+-- faible ; ponctuation et melanges : fort). Meme source de 1500 octets (debut de l'etat JSON) encodee dans 8 alphabets,
+-- 4 lignes/s ; le brut sert de reference. Cout par octet utile = (pente - base) / (1500 x 240 lignes).
+do
+local function DigitsFor(base)
+    local k, p = 1, base
+    while p < 16777216 do k = k + 1; p = p * base end
+    return k
+end
+local function Enc(raw, alphabet)
+    local base = string.len(alphabet)
+    local k = DigitsFor(base)
+    local len = string.len(raw)
+    local out, n = {}, 0
+    local i = 1
+    while i <= len do
+        local b1, b2, b3 = string.byte(raw, i), string.byte(raw, i + 1), string.byte(raw, i + 2)
+        local v = b1 * 65536 + (b2 or 0) * 256 + (b3 or 0)
+        local piece = ''
+        for _ = 1, k do
+            local q = math.floor(v / base)
+            local d = v - q * base
+            piece = string.sub(alphabet, d + 1, d + 1) .. piece
+            v = q
+        end
+        n = n + 1
+        out[n] = piece
+        i = i + 3
+    end
+    return table.concat(out)
+end
+local BENCH_ALPHA = {
+    hex = '0123456789abcdef', ap = 'abcdefghijklmnop', b26 = 'abcdefghijklmnopqrstuvwxyz',
+    b36 = '0123456789abcdefghijklmnopqrstuvwxyz', b52 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz',
+    b58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz',
+    b62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz',
+    b64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/',
+}
+local Bench6Src = nil
+local function Bench6Test(name)
+    return { name, function(brain, n)
+        if Bench6Src == nil then Bench6Src = string.sub(Json.Encode(BenchPre), 1, 1500) end
+        local line
+        if name == 'json' then line = 'WAFLLLM ' .. Bench6Src
+        else line = 'WAFLLLM ' .. Enc(Bench6Src, BENCH_ALPHA[name]) end
+        for _ = 1, n do LOG(line) end
+    end }
+end
+BENCH_SETS.bench6 = { window = 60, calls = 2, tests = {
+    Bench6Test('ap'), Bench6Test('b26'), Bench6Test('b52'), Bench6Test('b36'), Bench6Test('hex'),
+    Bench6Test('b58'), Bench6Test('b62'), Bench6Test('b64'), Bench6Test('json'),
+} }
+end
 BENCH_SETS.bench = BENCH_SETS.bench3
 local function BenchThread(set)
     local brain = ArmyBrains[1]
