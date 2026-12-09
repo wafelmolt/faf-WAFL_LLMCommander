@@ -1639,6 +1639,30 @@ local BENCH_SETS = {
         { 'state', function(brain, n) for _ = 1, n / 3 do EmitState() end end },
     } },
 }
+-- bench4 (28243455 : fenetre `emit` de bench3 = +900 Mo en ~30 s, `encode` seul = plat, donc c'est LOG() d'une ligne d'etat
+-- de 7,7 Ko qui coute ~3 Mo/appel, alors que 12 Ko de 'x' (bench1) ne coutait rien) : meme ligne, caracteres changes, pour savoir
+-- ce que le LOG du moteur n'aime pas. Fenetres de 60 s alignees sur la sonde, 4 appels/s.
+local BenchStr = nil
+local function BenchLine(variant)
+    if BenchStr == nil then
+        BenchStr = {}
+        local raw = 'WAFLLLM ' .. Json.Encode(BenchPre)
+        BenchStr.raw = raw
+        BenchStr.pad = string.rep('x', string.len(raw))
+        BenchStr.quotes = (string.gsub(raw, '"', "'"))
+        BenchStr.braces = (string.gsub(raw, '[{}%[%]]', ' '))
+    end
+    return BenchStr[variant]
+end
+BENCH_SETS.bench4 = { window = 60, calls = 2, tests = {
+    { 'pad', function(brain, n) local l = BenchLine('pad'); for _ = 1, n do LOG(l) end end },
+    { 'uniq', function(brain, n)
+        local l = BenchLine('pad')
+        for i = 1, n do LOG(i .. ':' .. GetGameTick() .. l) end end },
+    { 'quotes', function(brain, n) local l = BenchLine('quotes'); for _ = 1, n do LOG(l) end end },
+    { 'braces', function(brain, n) local l = BenchLine('braces'); for _ = 1, n do LOG(l) end end },
+    { 'raw', function(brain, n) local l = BenchLine('raw'); for _ = 1, n do LOG(l) end end },
+} }
 BENCH_SETS.bench = BENCH_SETS.bench3
 local function BenchThread(set)
     local brain = ArmyBrains[1]
