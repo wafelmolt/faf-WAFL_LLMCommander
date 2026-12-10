@@ -9,6 +9,7 @@ Archives not yet validated in a game are named `-SNAPSHOT.yyyymmdd+SHA`.
 > Identifiers, lobby options, tool names, log lines and in-game keywords (`ordre`, `frapper`, `defendre`, `point stratégique`…) are kept in French, as they appear in the code and logs.
 
 ## [0.2.0-preview] — 08/12/2026 (not validated in a game)
+- Fix: team grouping now follows the engine's real alliances (read on both sides) instead of assuming teams; lobby option `WAFL_LLM_Piloted` accepts `team1`…`team8` and pilots a single real team (never a mix of two); the bridge logs each army's lobby team and real allies at start. Test: 2 teams of 2 AIs.
 - CI: every push to `release/*` publishes a rolling pre-release `bridge-<VERSION>` (Linux and Windows bridge binaries, launcher, `SHA256SUMS.txt`), so the pack, which only ships the mod part, can point to the matching bridge.
 - Load order: Evolving Unit Cap and EvolvingCap DLAI Compat removed from the `after` list (merged into Supply Network v23 and SupplyNetwork DLAI Compat v22). No functional change.
 - `tools/audit.py`: the `creux_ordres` finding (8 min without an applied order) now reports the ACU death tick and the number of orders the game refused inside the gap; a gap after the army's ACU died is level `info` (suffered, not a pilot failure). Game 28244998: 0 HTTP 429, 0 refused batches, 144 LLM calls; the gaps of armies 1 and 3 followed their ACU deaths (armies 3 and 1 at 50:04 and 52:22) and `no force available` refusals.
