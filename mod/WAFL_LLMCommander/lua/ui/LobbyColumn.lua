@@ -7,6 +7,8 @@
 -- La liste des modeles vient de inbox/models.lua, ecrit par le pont au demarrage ; sans ce fichier,
 -- la colonne reste une case a cocher.
 --
+-- La cle WAFL_LLM doit exister dans PlayerData (voir PatchPlayerData).
+--
 -- POURQUOI PAS UN HOOK de lobby.lua : (1) le jeu n'applique pas les hooks du lobby pour ce mod
 -- (test du 10/12, game_28250025) ; (2) GUI, gameInfo et lobbyComm sont des locales du lobby.lua, donc
 -- invisibles pour un hook. Seul code de mod qui tourne dans le lobby : lua/AI/LobbyOptions/lobbyoptions.lua,
@@ -126,7 +128,7 @@ local function Refresh(slotNum, playerInfo)
     local icon = slot.wafl_llm_icon
     if playerInfo and playerInfo.Human == false then
         box:Show()
-        local v = playerInfo.WAFL_LLM
+        local _, v = pcall(function() return playerInfo.WAFL_LLM end)   -- table surveillee : cle inconnue = erreur
         if v == true or (type(v) == 'string' and v ~= '') then
             box:SetText(string.sub(LabelOf(v), 1, 12))
             box:SetColor('ff66ff66')
@@ -155,7 +157,22 @@ local function PatchLobby()
     LOG('WAFL_LLM lobby: SetSlotInfo remplace')
 end
 
+--- PlayerData (donnees d'un joueur du lobby) est une WatchedValueTable : seules les cles de sa table par
+--- defaut existent, lire ou ecrire une autre cle est une erreur. On ajoute WAFL_LLM a la table donnee
+--- a __init (modification sur place de la classe : lobby.lua en garde une copie locale du nom).
+local function PatchPlayerData()
+    local PD = import('/lua/ui/lobby/data/playerdata.lua').PlayerData
+    local OldInit = PD.__init
+    PD.__init = function(self, mapping)
+        mapping = mapping or {}
+        if mapping.WAFL_LLM == nil then mapping.WAFL_LLM = '' end
+        OldInit(self, mapping)
+    end
+    LOG('WAFL_LLM lobby: PlayerData remplace')
+end
+
 function Install()
+    PatchPlayerData()
     local CL = import('/lua/ui/controls/columnlayout.lua')
     local Orig = CL.ColumnLayout
     CL.ColumnLayout = ClassUI(Orig) {
