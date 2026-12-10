@@ -30,4 +30,4 @@ print(table.getn(arg) .. " fichiers Lua, " .. bad .. " en échec sous Lua 5.0")
 if bad > 0 then os.exit(1) end
 LUA
 cd "$ROOT"
-find mod -name '*.lua' -print0 | sort -z | xargs -0 "$BIN" "$CACHE/check.lua"
+find "${MOD_DIR:-mod}" -name '*.lua' -print0 | sort -z | xargs -0 "$BIN" "$CACHE/check.lua"

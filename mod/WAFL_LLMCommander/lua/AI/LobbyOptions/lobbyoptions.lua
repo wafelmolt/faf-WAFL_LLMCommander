@@ -34,6 +34,18 @@ AIOpts = {
             'off', 'on',
         },
     },
+    --#DEBUG-BEGIN
+    {
+        default = 1,
+        label = "LLM Commander : période de l'état (s)",
+        help = "Secondes de jeu entre deux envois de l'état au pont : 10 (défaut), 5 ou 15. Plus court = pont plus réactif mais plus de mémoire consommée par le journal du moteur (limite 4 Go du jeu) ; plus long = l'inverse. Le sim annonce la valeur au pont, qui adapte ses calculs.",
+        key = 'WAFL_LLM_StatePeriod',
+        value_text = "%s",
+        value_help = "Période de l'état LLM Commander : %s s",
+        values = {
+            '10', '5', '15',
+        },
+    },
     {
         default = 1,
         label = "LLM Commander : bissection mémoire (test)",
@@ -45,4 +57,5 @@ AIOpts = {
             'full', 'state', 'probe', 'etapes', 'bench', 'bench1', 'bench2', 'bench3', 'bench4', 'bench5', 'bench6',
         },
     },
+    --#DEBUG-END
 }
