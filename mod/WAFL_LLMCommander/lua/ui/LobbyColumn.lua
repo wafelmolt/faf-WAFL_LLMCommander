@@ -164,7 +164,14 @@ local function PatchLobby()
         local ok, err = pcall(Refresh, slotNum, playerInfo)
         if not ok then WARN('WAFL_LLM lobby: ' .. tostring(err)) end
     end
-    LOG('WAFL_LLM lobby: SetSlotInfo remplace')
+    -- slot vide ou ferme : le lobby appelle ClearSlotInfo, pas SetSlotInfo
+    local OldClear = Lobby.ClearSlotInfo
+    Lobby.ClearSlotInfo = function(slotIndex)
+        OldClear(slotIndex)
+        local ok, err = pcall(Refresh, slotIndex, nil)
+        if not ok then WARN('WAFL_LLM lobby: ' .. tostring(err)) end
+    end
+    LOG('WAFL_LLM lobby: SetSlotInfo et ClearSlotInfo remplaces')
 end
 
 --- PlayerData (donnees d'un joueur du lobby) est une WatchedValueTable : seules les cles de sa table par
