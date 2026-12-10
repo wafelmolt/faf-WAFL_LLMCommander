@@ -1586,6 +1586,81 @@ local function AcuTick()
     end
 end
 
+-- Trace des ordres d'ACU : l'ordre en tete de file de chaque ACU d'IA M28, toutes les ACU_CMD_PERIOD s,
+-- journalise seulement les changements (`k:'acu_cmd'`). Partie 28243197 (video : ACU a mouvements
+-- erratiques) : le log ne dit pas qui change l'ordre ; une alternance rapide de types (Move / Attack /
+-- BuildMobile / Guard...) revele plusieurs pilotes. Mesure seule, aucune decision modifiee.
+-- Dans un bloc do...end : Lua 5.0 limite le chunk a 200 locales.
+local AcuCmdThread
+do
+local ACU_CMD_PERIOD = 2
+local AcuCmd = {}   -- entityId -> { sig, t0, n = changements dans la fenetre, w0 }
+
+local function CmdField(v)
+    local t = type(v)
+    if t == 'number' then return tostring(Round(v)) end
+    if t == 'string' or t == 'boolean' then return tostring(v) end
+    if t == 'table' then
+        if v[1] and v[3] then return Round(v[1]) .. ',' .. Round(v[3]) end
+        if v.x and v.z then return Round(v.x) .. ',' .. Round(v.z) end
+        return nil
+    end
+    if v ~= nil and v.GetEntityId then
+        local bp = ''
+        pcall(function() bp = v:GetUnitId() or '' end)
+        return 'e' .. tostring(v:GetEntityId()) .. bp
+    end
+    return nil
+end
+
+local function AcuCmdTick()
+    local now = GetGameTimeSeconds()
+    for i, brain in ipairs(ArmyBrains) do
+        if not ArmyIsCivilian(i) and brain.M28AI then
+            for _, u in ipairs(brain:GetListOfUnits(categories.COMMAND, false) or {}) do
+                if u and not u.Dead and u:GetFractionComplete() >= 1 then
+                    local q = u:GetCommandQueue() or {}
+                    local c = q[1]
+                    local parts = {}
+                    if c then
+                        for k, v in pairs(c) do
+                            local f = CmdField(v)
+                            if f then table.insert(parts, tostring(k) .. '=' .. f) end
+                        end
+                        table.sort(parts)
+                    end
+                    local sig = c and table.concat(parts, ' ') or 'aucun'
+                    local e = u:GetEntityId()
+                    local old = AcuCmd[e]
+                    if not old then
+                        AcuCmd[e] = { sig = sig, w0 = now, n = 0 }
+                    elseif old.sig ~= sig then
+                        if now - old.w0 > 30 then old.w0 = now; old.n = 0 end
+                        old.n = old.n + 1
+                        old.sig = sig
+                        local p = u:GetPosition()
+                        Json.Emit('acu_cmd', {
+                            army = i, nick = AcuNote(brain), cmd = sig, q = table.getn(q), n30 = old.n,
+                            x = Round(p[1]), z = Round(p[3]), zone = ZoneOf(p[1], p[3]),
+                            push = (brain.WAFL_ACUPushUntil or 0) > now, t = Round(now),
+                        })
+                    end
+                end
+            end
+        end
+    end
+end
+
+function AcuCmdThread()
+    WaitSeconds(5)
+    while true do
+        local ok, err = pcall(AcuCmdTick)
+        if not ok then Json.Emit('err', { where = 'acu_cmd', msg = tostring(err) }) end
+        WaitSeconds(ACU_CMD_PERIOD)
+    end
+end
+end
+
 local LeverTick  -- defini plus bas, avec les leviers
 
 --#DEBUG-BEGIN
@@ -1928,6 +2003,7 @@ function Start()
         if not ok then Json.Emit('err', { where = 'blueprints', msg = tostring(err) }) end
     end)
     ForkThread(StateThread)
+    ForkThread(AcuCmdThread)
 end
 
 --- Retrouve une armee d'IA vivante par index ou par pseudo.
