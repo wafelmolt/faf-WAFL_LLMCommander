@@ -297,3 +297,6 @@ le schéma en 1.x ; un changement incompatible, en 2.0 avec un nouvel espace de 
 
 ## Suite prévue
 Voir la section « À venir » de `CHANGELOG.md`.
+
+## License
+MIT, see `LICENSE`. Copyright (c) 2026 Wafèlmolt.
