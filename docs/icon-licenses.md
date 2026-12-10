@@ -18,6 +18,9 @@ Regenerate with `tools/gen_icons.py` (sources in `tools/icons-src/`). Checked 20
 |---|---|---|---|
 | `openrouter.dds` | OpenRouter | Lobe `openrouter-color.svg` (colour #C8FF00), unmodified | Rule identified on https://openrouter.ai/brand : do not stretch, recolour or rework the logos; the "Volt" colour is for dark backgrounds. Used as is, only scaled to 16 px. The Lobe file was not compared byte for byte with the official download: replace it with the official glyph if in doubt. |
 | `anthropic.dds` | Anthropic / Claude | Remix `anthropic-fill` | Anthropic requires written permission for its names and logos beyond plain-text statements (https://code.claude.com/docs/en/legal-and-compliance). Remix licence does not grant trademark rights. **Not permission-cleared**: kept on Thibaud's ordering, drop to monogram if Anthropic objects. |
+| `claude.dds` | Claude models | Remix `claude-fill` | Same Anthropic rule as `anthropic.dds` (written permission required). Not permission-cleared. |
+| `gemini.dds` | Gemini | Remix `gemini-fill` | Brand rule not read. Remix §4.1 only. Not permission-cleared. |
+| `grok.dds` | Grok (xAI) | Remix `grok-ai-fill` | Brand rule not read. Remix §4.1 only. Not permission-cleared. |
 | `openai.dds` | OpenAI | Remix `openai-fill` | Brand rule not read. Remix §4.1 only. Not permission-cleared. |
 | `google.dds` | Google, Gemma, Gemini | Remix `google-fill` | Brand rule not read. Remix §4.1 only. Not permission-cleared. |
 | `meta.dds` | Meta, Llama | Remix `meta-fill` | Brand rule not read. Remix §4.1 only. Not permission-cleared. |

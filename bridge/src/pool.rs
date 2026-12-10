@@ -42,9 +42,10 @@ pub struct Spec {
 fn guess_icon(model: &str, base_url: &str) -> &'static str {
     let (m, u) = (model.to_lowercase(), base_url.to_lowercase());
     let table = [
-        ("claude", "anthropic"),
+        ("claude", "claude"),
         ("gpt", "openai"),
-        ("gemini", "google"),
+        ("gemini", "gemini"),
+        ("grok", "grok"),
         ("gemma", "google"),
         ("llama", "meta"),
         ("mistral", "mistral"),
@@ -59,6 +60,44 @@ fn guess_icon(model: &str, base_url: &str) -> &'static str {
         .or_else(|| u.contains("openrouter").then_some("openrouter"))
         .or_else(|| (u.contains("11434") || u.contains("ollama")).then_some("ollama"))
         .unwrap_or("generic")
+}
+
+/// Nom lisible d'un modèle : « claude-haiku-5-5 » → « Claude Haiku 5.5 », « qwen3:8b » → « Qwen3 8B ».
+/// Retire le préfixe fournisseur (avant « / ») et les dates (8 chiffres).
+fn pretty_label(model: &str) -> String {
+    let name = model.rsplit('/').next().unwrap_or(model);
+    let mut out: Vec<String> = Vec::new();
+    for t in name.split(['-', '_', ':']).filter(|t| !t.is_empty()) {
+        let all_digits = t.chars().all(|c| c.is_ascii_digit());
+        if all_digits && t.len() >= 8 {
+            continue;
+        }
+        let prev_num = out
+            .last()
+            .is_some_and(|p| p.chars().all(|c| c.is_ascii_digit() || c == '.'));
+        if all_digits && prev_num {
+            out.last_mut().unwrap().push_str(&format!(".{t}"));
+            continue;
+        }
+        let is_size = t.len() > 1
+            && t[..t.len() - 1].chars().all(|c| c.is_ascii_digit())
+            && t.ends_with(['b', 'B']);
+        out.push(
+            if is_size || ["gpt", "glm"].contains(&t.to_lowercase().as_str()) {
+                t.to_uppercase()
+            } else {
+                let mut c = t.chars();
+                c.next()
+                    .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+                    .unwrap_or_default()
+            },
+        );
+    }
+    if out.is_empty() {
+        model.to_string()
+    } else {
+        out.join(" ")
+    }
 }
 
 fn id_ok(id: &str) -> bool {
@@ -102,9 +141,7 @@ pub fn entry(d: &Defaults, s: Spec) -> Result<Entry, String> {
             .icon
             .filter(|i| id_ok(i) && !i.contains(['/', ':', '+']))
             .unwrap_or_else(|| guess_icon(&model, &base_url).into()),
-        label: s
-            .label
-            .unwrap_or_else(|| id.rsplit('/').next().unwrap_or(&id).to_string()),
+        label: s.label.unwrap_or_else(|| pretty_label(&model)),
         id,
         provider: Provider {
             kind,
@@ -212,7 +249,27 @@ mod tests {
         assert_eq!(find(&p, None).id, "a");
         assert_eq!(
             render_lua(&p),
-            "Models = {\n  { id = 'a', label = 'Qwen 8B', icon = 'qwen' },\n  { id = 'b/x', label = 'x', icon = 'generic' },\n}\n"
+            "Models = {\n  { id = 'a', label = 'Qwen 8B', icon = 'qwen' },\n  { id = 'b/x', label = 'M2', icon = 'generic' },\n}\n"
+        );
+    }
+
+    #[test]
+    fn pretty_labels_and_icons() {
+        for (m, l) in [
+            ("claude-haiku-5-5", "Claude Haiku 5.5"),
+            ("anthropic/claude-haiku-5.5", "Claude Haiku 5.5"),
+            ("claude-3-5-sonnet-20241022", "Claude 3.5 Sonnet"),
+            ("gpt-4o", "GPT 4o"),
+            ("qwen3:8b", "Qwen3 8B"),
+            ("particle-ai/particle-1:free", "Particle 1 Free"),
+        ] {
+            assert_eq!(pretty_label(m), l, "{m}");
+        }
+        assert_eq!(guess_icon("claude-haiku-5-5", ""), "claude");
+        assert_eq!(guess_icon("x/gemini-2", ""), "gemini");
+        assert_eq!(
+            guess_icon("m", "https://openrouter.ai/api/v1"),
+            "openrouter"
         );
     }
 

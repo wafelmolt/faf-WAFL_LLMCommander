@@ -13,6 +13,9 @@ SRC = pathlib.Path(__file__).resolve().parent / "icons-src"
 # nom -> SVG de Remix Icon (recoloré en blanc, modification permise par sa licence §2.2) ou de Lobe Icons (tel quel)
 SVG = {
     "anthropic": ("remix-anthropic.svg", True),
+    "claude": ("remix-claude.svg", True),
+    "gemini": ("remix-gemini.svg", True),
+    "grok": ("remix-grok-ai.svg", True),
     "openai": ("remix-openai.svg", True),
     "google": ("remix-google.svg", True),
     "meta": ("remix-meta.svg", True),
