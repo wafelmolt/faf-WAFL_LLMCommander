@@ -10,6 +10,8 @@ pub struct Entry {
     pub id: String,
     /// Texte affiché dans le lobby.
     pub label: String,
+    /// Nom d'un fichier de `textures/llm/` (sans extension).
+    pub icon: String,
     pub provider: Provider,
 }
 
@@ -28,11 +30,35 @@ pub struct Defaults {
 pub struct Spec {
     pub id: String,
     pub label: Option<String>,
+    pub icon: Option<String>,
     pub kind: Option<Kind>,
     pub model: Option<String>,
     pub base_url: Option<String>,
     pub key_env: Option<String>,
     pub effort: Option<String>,
+}
+
+/// Icône du fournisseur d'après le nom du modèle, sinon l'adresse de l'API.
+fn guess_icon(model: &str, base_url: &str) -> &'static str {
+    let (m, u) = (model.to_lowercase(), base_url.to_lowercase());
+    let table = [
+        ("claude", "anthropic"),
+        ("gpt", "openai"),
+        ("gemini", "google"),
+        ("gemma", "google"),
+        ("llama", "meta"),
+        ("mistral", "mistral"),
+        ("mixtral", "mistral"),
+        ("deepseek", "deepseek"),
+        ("qwen", "qwen"),
+    ];
+    table
+        .iter()
+        .find(|(k, _)| m.contains(k))
+        .map(|(_, i)| *i)
+        .or_else(|| u.contains("openrouter").then_some("openrouter"))
+        .or_else(|| (u.contains("11434") || u.contains("ollama")).then_some("ollama"))
+        .unwrap_or("generic")
 }
 
 fn id_ok(id: &str) -> bool {
@@ -72,6 +98,10 @@ pub fn entry(d: &Defaults, s: Spec) -> Result<Entry, String> {
     }
     let id = if s.id.is_empty() { model.clone() } else { s.id };
     Ok(Entry {
+        icon: s
+            .icon
+            .filter(|i| id_ok(i) && !i.contains(['/', ':', '+']))
+            .unwrap_or_else(|| guess_icon(&model, &base_url).into()),
         label: s.label.unwrap_or_else(|| id.clone()),
         id,
         provider: Provider {
@@ -93,6 +123,7 @@ pub fn entry(d: &Defaults, s: Spec) -> Result<Entry, String> {
 /// provider = "anthropic"
 /// key_env = "ANTHROPIC_API_KEY"   # variable d'environnement de la clé, jamais la clé
 /// label = "Haiku 5.5"
+/// icon = "anthropic"             # facultatif : sinon déduit du modèle / de l'adresse (textures/llm/)
 /// ```
 pub fn from_toml(d: &Defaults, text: &str) -> Result<Vec<Entry>, String> {
     let mut specs: Vec<Spec> = Vec::new();
@@ -108,6 +139,7 @@ pub fn from_toml(d: &Defaults, text: &str) -> Result<Vec<Entry>, String> {
             match k.trim() {
                 "model" => sp.model = Some(v),
                 "label" => sp.label = Some(v),
+                "icon" => sp.icon = Some(v),
                 "base_url" => sp.base_url = Some(v),
                 "key_env" => sp.key_env = Some(v),
                 "effort" => sp.effort = Some(v),
@@ -142,9 +174,10 @@ pub fn render_lua(pool: &[Entry]) -> String {
     for e in pool.iter().filter(|e| id_ok(&e.id)) {
         let _ = writeln!(
             out,
-            "  {{ id = '{}', label = '{}' }},",
+            "  {{ id = '{}', label = '{}', icon = '{}' }},",
             e.id,
-            clean(&e.label)
+            clean(&e.label),
+            e.icon
         );
     }
     out.push_str("}\n");
@@ -177,7 +210,7 @@ mod tests {
         assert_eq!(find(&p, None).id, "a");
         assert_eq!(
             render_lua(&p),
-            "Models = {\n  { id = 'a', label = 'Qwen 8B' },\n  { id = 'b/x', label = 'b/x' },\n}\n"
+            "Models = {\n  { id = 'a', label = 'Qwen 8B', icon = 'qwen' },\n  { id = 'b/x', label = 'b/x', icon = 'generic' },\n}\n"
         );
     }
 
