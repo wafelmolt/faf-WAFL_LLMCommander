@@ -1380,8 +1380,9 @@ impl Bridge {
             self.ping_counter += 1;
             let id = format!("p{}", self.ping_counter);
             self.pings.insert(id.clone(), at);
-            self.queue(Action::Ping { id }, Some(at));
-            self.say(army, "pong", Some(at));
+            // le sim répond « pong » en chat « tous », même si l'équipe de l'IA n'a aucun
+            // humain (observateur, hôte sans armée) : sinon l'IA reste muette (game 28244998)
+            self.queue(Action::Ping { id, army }, Some(at));
             return;
         }
         // urgence du joueur : « ia !! … », « … !! », « urgent », « urgence »
