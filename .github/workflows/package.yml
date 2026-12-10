@@ -1,5 +1,6 @@
 # [WAFL] LLM Commander - compile, teste et empaquette le mod et le pont.
 # Archive : WAFL_LLMCommander_<VERSION>-SNAPSHOT.aaaammjj+SHA (branches, PR)
+#           bridge-<VERSION> : pré-version glissante (pont Linux/Windows seuls) mise à jour à chaque push sur release/*
 #           WAFL_LLMCommander_<VERSION> (tag v<VERSION> : publiée en Release, pré-version si suffixe -preview ; VERSION = fichier VERSION)
 name: package
 
@@ -7,7 +8,7 @@ name: package
 # un nouveau commit annule la CI encore en cours de la même branche.
 on:
   push:
-    branches: [main]
+    branches: [main, "release/**"]
     tags: ["v*", "[0-9]*"]
   pull_request:
   workflow_dispatch:
@@ -162,3 +163,22 @@ jobs:
           PRE=""; case "$GITHUB_REF_NAME" in *-*) PRE="--prerelease";; esac
           gh release create "$GITHUB_REF_NAME" $PRE "dist/${{ steps.name.outputs.pkg }}.zip" "dist/${{ steps.name.outputs.debugpkg }}.zip" \
             --title "${{ steps.name.outputs.pkg }}" --notes "Auteur : Wafèlmolt. Voir CHANGELOG.md."
+
+      # Pont seul, pour le pack : le pack n'embarque que la partie mod. Pré-version glissante
+      # « bridge-<VERSION> », recréée à chaque push sur release/* (le pack nightly y pointe).
+      - name: Pré-version du pont (push sur release/*)
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          N=$(tr -d '[:space:]' < VERSION); TAG="bridge-$N"; SHA=$(git rev-parse --short HEAD)
+          S="${{ steps.name.outputs.suffix }}"
+          mkdir -p bridge-out
+          cp bridge/target/release/wafl-llm-bridge "bridge-out/wafl-llm-bridge-linux$S"
+          cp bridge/target/x86_64-pc-windows-gnu/release/wafl-llm-bridge.exe "bridge-out/wafl-llm-bridge-windows$S.exe"
+          cp launcher/wafl-llm-run.sh launcher/env.example bridge-out/
+          (cd bridge-out && sha256sum * > SHA256SUMS.txt)
+          gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
+          gh release create "$TAG" --prerelease --target "$GITHUB_SHA" bridge-out/* \
+            --title "Bridge $N ($SHA)" \
+            --notes "Rust bridge (Linux, Windows) built from $GITHUB_REF_NAME @ $SHA, matching the mod in pack release/* of the same commit. Put the binary in the mod's bin/ folder. Author: Wafèlmolt."
