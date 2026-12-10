@@ -1631,6 +1631,17 @@ local function AcuCmdTick()
                     end
                     local sig = c and table.concat(parts, ' ') or 'aucun'
                     local e = u:GetEntityId()
+                    -- orders attempted by M28 since the last sample (Coop Patch hook AI/M28Orders.lua), then cleared
+                    local ord = nil
+                    local lg = u.WAFL_OrderLog
+                    if lg and table.getn(lg) > 0 then
+                        local o = {}
+                        for _, x in ipairs(lg) do
+                            table.insert(o, x.tag .. (x.n > 1 and ('*' .. x.n) or ''))
+                        end
+                        ord = table.concat(o, ' | ')
+                        u.WAFL_OrderLog = nil
+                    end
                     local old = AcuCmd[e]
                     if not old then
                         AcuCmd[e] = { sig = sig, w0 = now, n = 0 }
@@ -1641,7 +1652,7 @@ local function AcuCmdTick()
                         local p = u:GetPosition()
                         Json.Emit('acu_cmd', {
                             army = i, nick = AcuNote(brain), cmd = sig, q = table.getn(q), n30 = old.n,
-                            x = Round(p[1]), z = Round(p[3]), zone = ZoneOf(p[1], p[3]),
+                            x = Round(p[1]), z = Round(p[3]), zone = ZoneOf(p[1], p[3]), ord = ord,
                             push = (brain.WAFL_ACUPushUntil or 0) > now, t = Round(now),
                         })
                     end
