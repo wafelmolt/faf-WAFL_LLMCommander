@@ -16,7 +16,8 @@ Status: design only. No behaviour change in this PR. Stacked on PR #86.
 ### 2. Pool in the bridge (feasible, moderate)
 - Today: one `llm::Provider` in `Config.llm` (`--model`).
 - Plan: repeatable `--model ID` (or `--pool FILE`, TOML next to `voix.toml`) → `Vec<(id, Provider)>`; each army's `ask_llm` picks the provider from the army's `WAFL_LLM` id (sent in `sim_hello` / army info), default = first entry.
-- Same API key/base URL per pool in v1; per-entry `base_url`/`key_env` is a later step.
+- Config sources (decided): both a `models.toml` (`~/.config/wafl-llm/`, next to `voix.toml`) and repeated `--model`; `--model` overrides the TOML.
+- Credentials (decided): each entry has its own `base_url` and `key_env` (name of the environment variable holding that model's key, read at startup); unset values fall back to the global `--base-url` / provider default key variable. Keys never go in the TOML.
 - Rate limits: one request queue per provider, to be checked (free tiers answer 429 ~1 in 4).
 
 ### 3. Rolling selector (feasible, small)
@@ -29,10 +30,8 @@ Status: design only. No behaviour change in this PR. Stacked on PR #86.
 - Source proposed: Lobe Icons (https://lobehub.com/icons). Code is MIT, but the logos are trademarks of their owners: needs a per-logo review before bundling. **Not verified here** (the repository is outside this session's GitHub scope).
 - Plan: ~8 providers (Anthropic, OpenAI, Google, Meta, Mistral, DeepSeek, Qwen, generic) rasterised to 16x16 `.dds` (DXT5) under `mod/WAFL_LLMCommander/textures/llm/`; lobby shows a `Bitmap` next to the text. Unknown provider → generic icon. FA lobby already loads mod `.dds` by path (ModsManager icons).
 
-## Open questions for the maintainer
-1. Pool config: repeated `--model` flags, or a `models.toml` file?
-2. Icons: bundle only providers whose licence is checked, with a generic fallback?
-3. Same key/base URL for the whole pool, or per-model?
+## Open questions
+1. Icons: bundle only providers whose licence is checked, with a generic fallback?
 
 ## Suggested order
 A. Selector + string option + bridge pool (items 2-3), icon-less. B. Icons. Each its own PR.
