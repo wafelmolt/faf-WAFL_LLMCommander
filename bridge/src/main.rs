@@ -12,6 +12,7 @@ mod kb;
 mod launch;
 mod levers;
 mod llm;
+mod packet;
 mod trade;
 mod tts;
 
@@ -4377,6 +4378,7 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         match rx.recv_timeout(Duration::from_millis(100)) {
             Ok(Ev::Log(LogEvent::NewGame(p))) => b.on_new_game(p),
             Ok(Ev::Log(LogEvent::Line(v, at))) => b.on_line(v, at),
+            Ok(Ev::Log(LogEvent::Resync)) => b.queue(Action::State, None),
             Ok(Ev::Llm { army, chunk }) => b.on_llm(army, chunk),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,

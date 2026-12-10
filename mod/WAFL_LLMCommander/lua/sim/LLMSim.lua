@@ -1357,8 +1357,28 @@ function BuildState()
     return { tick = GetGameTick(), armies = armies, intel = intel, debug = DebugChat(), piloted = PilotedMode() }
 end
 
-function EmitState()
-    Json.Emit('state', BuildState())
+-- Etat en deltas (issue #76) : un etat complet au depart, sur demande du pont (Actions.state, apres un trou de sequence) et tous
+-- les Delta.every paquets ; sinon le patch depuis le dernier etat envoye. `armies` (cle `i`) et `intel` (cle `army`) passent en
+-- cartes indexees par numero d'armee pour que le diff ne depende pas de la position ; le pont les remet en listes triees.
+-- (une seule locale : le chunk est a 199 sur 200, limite de Lua 5.0)
+local Delta = { sent = nil, seq = -1, since = 0, every = 12 }
+
+function EmitState(full)
+    local s = BuildState()
+    for _, f in ipairs({ { 'armies', 'i' }, { 'intel', 'army' } }) do
+        local m = {}
+        for _, e in ipairs(s[f[1]]) do m[tostring(e[f[2]])] = e end
+        s[f[1]] = m
+    end
+    Delta.seq = math.mod(Delta.seq + 1, 2704)
+    if full or not Delta.sent or Delta.since >= Delta.every then
+        Json.EmitPacket('F', Delta.seq, s)
+        Delta.since = 0
+    else
+        Json.EmitPacket('D', Delta.seq, Json.Diff(Delta.sent, s))
+        Delta.since = Delta.since + 1
+    end
+    Delta.sent = Json.Copy(s)
 end
 
 -- ===== Mesure de la valeur des ACU (issue #67, etape 1 : journalisation SEULE, aucune decision changee) =====
@@ -2026,7 +2046,7 @@ end
 
 -- Demande un resume d'etat immediat.
 Actions.state = function(a)
-    EmitState()
+    EmitState(true)
     return nil
 end
 

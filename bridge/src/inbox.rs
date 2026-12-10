@@ -23,8 +23,7 @@ pub enum Action {
         kind: &'static str,
         fields: Vec<(&'static str, String)>,
     },
-    /// Demande d'un résumé d'état immédiat (prévu pour l'étape 2).
-    #[allow(dead_code)]
+    /// Demande d'un état complet immédiat (après un trou dans les deltas, issue #76).
     State,
 }
 

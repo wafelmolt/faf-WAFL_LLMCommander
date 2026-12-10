@@ -89,6 +89,9 @@ jobs:
       - name: Chargement du mod sous Lua 5.0 (celui du jeu)
         run: tools/check_lua50.sh
 
+      - name: Paquets d'état sous Lua 5.0 (deltas, LZ) relus par le décodeur Python
+        run: .cache/lua50/lua50 tools/test_state_packets.lua mod/WAFL_LLMCommander/lua/Json.lua | python3 tools/test_state_packets.py
+
       - name: Tests de la puissance de combat (Lua, calibrage)
         run: |
           python3 tools/test_power.py
