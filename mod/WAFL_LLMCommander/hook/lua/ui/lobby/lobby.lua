@@ -6,6 +6,7 @@
 -- « IA pilotees » = slots (voir LLMSim.lua, TalksToHumans). Sans effet sur les autres modes.
 -- La liste des modeles vient de inbox/models.lua, ecrit par le pont au demarrage (il tourne avant
 -- le lobby) ; sans ce fichier, la colonne reste une case a cocher.
+LOG('WAFL_LLM lobby: hook charge')
 local OldCreateSlotsUI = CreateSlotsUI
 local OldSetSlotInfo = SetSlotInfo
 
@@ -98,6 +99,7 @@ end
 
 function CreateSlotsUI(makeLabel)
     OldCreateSlotsUI(makeLabel)
+    LOG('WAFL_LLM lobby: colonne creee')
     local UIUtil = import('/lua/ui/uiutil.lua')
     local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
     local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
@@ -105,7 +107,8 @@ function CreateSlotsUI(makeLabel)
         local row = i
         local box = UIUtil.CreateText(slot, 'llm', 13, 'Arial Gras')
         slot.wafl_llm = box
-        slot:AddChild(box)
+        -- pas de slot:AddChild : les slots sont des ColumnLayout, AddChild y creerait une colonne
+        LayoutHelpers.DepthOverParent(box, slot, 50)
         LayoutHelpers.AtRightIn(box, slot.name, 22)
         LayoutHelpers.AtVerticalCenterIn(box, slot.name)
         box.HandleEvent = function(self, event)
@@ -123,6 +126,7 @@ function CreateSlotsUI(makeLabel)
         box:Hide()
         local icon = Bitmap(slot)   -- icone du fournisseur, a gauche du texte
         slot.wafl_llm_icon = icon
+        LayoutHelpers.DepthOverParent(icon, slot, 50)
         icon.Width:Set(16)
         icon.Height:Set(16)
         LayoutHelpers.LeftOf(icon, box, 3)
