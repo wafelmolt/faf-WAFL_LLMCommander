@@ -1,4 +1,9 @@
 LOG("WAFL_LLM lobby: lobbyoptions.lua charge (diag PR #91)")
+-- Colonne « LLM » du lobby : voir lua/ui/LobbyColumn.lua (le hook de lobby.lua n'est pas applique par le jeu).
+do
+    local ok, err = pcall(function() import('/mods/WAFL_LLMCommander/lua/ui/LobbyColumn.lua').Install() end)
+    if not ok then WARN('WAFL_LLM lobby: ' .. tostring(err)) end
+end
 -- [WAFL] LLM Commander - options de lobby (section "AI Options").
 -- Lue par le sim (ScenarioInfo.Options.WAFL_LLM_Debug) : identique chez tous les joueurs.
 AIOpts = {
