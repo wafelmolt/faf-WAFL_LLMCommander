@@ -477,7 +477,7 @@ struct Bridge {
     history: VecDeque<(i64, Option<String>, String, Vec<i64>)>,
     /// option de lobby « mode debug » (annoncée par le sim)
     debug: bool,
-    /// option de lobby « IA pilotées » annoncée par le sim (allies, none, team1 à team8, all)
+    /// option de lobby « IA pilotées » annoncée par le sim (allies, none, team1 à team8, slots, all)
     piloted: String,
     /// serveur LLM saturé (429) : pas d'appel automatique avant cet instant
     rate_until: Option<Instant>,
