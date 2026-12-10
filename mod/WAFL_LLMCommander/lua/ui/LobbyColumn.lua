@@ -101,13 +101,23 @@ local function Build(slot, row)
             local info = Info[row]
             if info and info.Human == false then
                 LoadModels()
-                local step = (event.Modifiers and event.Modifiers.Right) and -1 or 1
-                Lobby.SetPlayerOption(row, 'WAFL_LLM', Cycle(info.WAFL_LLM, step))
+                local mods = event.Modifiers or {}
+                local _, cur = pcall(function() return info.WAFL_LLM end)
+                local new = Cycle(cur, mods.Right and -1 or 1)
+                if mods.Shift then   -- Maj+clic : meme choix pour toutes les IA
+                    for i, other in pairs(Info) do
+                        if other.Human == false then Lobby.SetPlayerOption(i, 'WAFL_LLM', new) end
+                    end
+                else
+                    Lobby.SetPlayerOption(row, 'WAFL_LLM', new)
+                end
             end
             return true
         end
         return false
     end
+    import('/lua/ui/game/tooltip.lua').AddControlTooltipManual(box, 'LLM Commander',
+        'Clic gauche : modele suivant. Clic droit : precedent. Maj + clic : meme choix pour toutes les IA. Le cycle commence par aucun.')
     local icon = Bitmap(slot)   -- icone du fournisseur, a gauche du texte
     slot.wafl_llm_icon = icon
     LayoutHelpers.DepthOverParent(icon, slot, 50)
@@ -130,7 +140,7 @@ local function Refresh(slotNum, playerInfo)
         box:Show()
         local _, v = pcall(function() return playerInfo.WAFL_LLM end)   -- table surveillee : cle inconnue = erreur
         if v == true or (type(v) == 'string' and v ~= '') then
-            box:SetText(string.sub(LabelOf(v), 1, 12))
+            box:SetText(string.sub(LabelOf(v), 1, 14))
             box:SetColor('ff66ff66')
             local path = IconOf(v)
             if path then icon:SetTexture(path); icon:Show() else icon:Hide() end

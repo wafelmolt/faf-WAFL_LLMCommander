@@ -102,7 +102,9 @@ pub fn entry(d: &Defaults, s: Spec) -> Result<Entry, String> {
             .icon
             .filter(|i| id_ok(i) && !i.contains(['/', ':', '+']))
             .unwrap_or_else(|| guess_icon(&model, &base_url).into()),
-        label: s.label.unwrap_or_else(|| id.clone()),
+        label: s
+            .label
+            .unwrap_or_else(|| id.rsplit('/').next().unwrap_or(&id).to_string()),
         id,
         provider: Provider {
             kind,
@@ -210,7 +212,7 @@ mod tests {
         assert_eq!(find(&p, None).id, "a");
         assert_eq!(
             render_lua(&p),
-            "Models = {\n  { id = 'a', label = 'Qwen 8B', icon = 'qwen' },\n  { id = 'b/x', label = 'b/x', icon = 'generic' },\n}\n"
+            "Models = {\n  { id = 'a', label = 'Qwen 8B', icon = 'qwen' },\n  { id = 'b/x', label = 'x', icon = 'generic' },\n}\n"
         );
     }
 
