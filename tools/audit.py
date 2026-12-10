@@ -365,7 +365,14 @@ class Audit:
                     loss = self.losses(ai, t0, t1)
                     out.append((ai, t0, t1, loss))
                     ls = f" ; pertes masse nous {loss[0]}, adversaire {loss[1]}" if loss else ''
-                    self.find('moyenne', 'creux_ordres', t0,
+                    # creux subi : ACU mort avant la fin du creux, ou ordres tentes mais refuses par le jeu
+                    dead = min((d['tick'] for d in g.acu_deaths if d.get('army') == ai and d['tick'] <= t1), default=None)
+                    refused = sum(1 for l in g.levers if l.get('type') == 'order' and not l.get('ok') and l['army'] == ai and t0 <= l['tick'] <= t1)
+                    if dead is not None:
+                        ls += f" ; ACU mort à {clock(dead)} (creux subi, pas une panne du pilote)"
+                    if refused:
+                        ls += f" ; {refused} ordre(s) refusé(s) par le jeu"
+                    self.find('info' if dead is not None else 'moyenne', 'creux_ordres', t0,
                               f"{g.nick.get(ai)} : {(t1 - t0) // TICKS // 60} min sans ordre ({clock(t0)} → {clock(t1)}){ls}")
         return out
 
