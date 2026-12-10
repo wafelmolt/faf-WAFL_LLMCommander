@@ -9,6 +9,8 @@ Archives not yet validated in a game are named `-SNAPSHOT.yyyymmdd+SHA`.
 > Identifiers, lobby options, tool names, log lines and in-game keywords (`ordre`, `frapper`, `defendre`, `point stratégique`…) are kept in French, as they appear in the code and logs.
 
 ## [0.2.0-preview] — 08/12/2026 (not validated in a game)
+- Lobby: new « llm » column on each AI slot (host clicks to toggle, stored as player option `WAFL_LLM`); lobby option `WAFL_LLM_Piloted` = `slots` pilots only the ticked AIs. New `hook/lua/ui/lobby/lobby.lua` (to check in a game).
+- Fix: team grouping now follows the engine's real alliances (read on both sides) instead of assuming teams; lobby option `WAFL_LLM_Piloted` accepts `team1`…`team8` and pilots a single real team (never a mix of two); the bridge logs each army's lobby team and real allies at start. Test: 2 teams of 2 AIs.
 - **`acu_cmd` carries the M28 order tags**: when the Coop Patch provides `oUnit.WAFL_OrderLog` (hook `AI/M28Orders.lua`, DarkLegacyAIPatch PR #5), the new `ord` field lists the orders M28 attempted since the previous 2 s sample as `kind:description@file:line` (`*n` = repeats). Diagnostic only: ACUs alternate overcharge and move-to-base orders, with or without LLM Commander (games 28248271, 28248547).
 - CI: every push to `release/*` publishes a rolling pre-release `bridge-<VERSION>` (Linux and Windows bridge binaries, launcher, `SHA256SUMS.txt`), so the pack, which only ships the mod part, can point to the matching bridge.
 - Load order: Evolving Unit Cap and EvolvingCap DLAI Compat removed from the `after` list (merged into Supply Network v23 and SupplyNetwork DLAI Compat v22). No functional change.

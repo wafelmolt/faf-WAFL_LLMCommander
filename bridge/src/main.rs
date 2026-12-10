@@ -477,7 +477,7 @@ struct Bridge {
     history: VecDeque<(i64, Option<String>, String, Vec<i64>)>,
     /// option de lobby « mode debug » (annoncée par le sim)
     debug: bool,
-    /// option de lobby « IA pilotées » annoncée par le sim (allies, none, team1, team2, all)
+    /// option de lobby « IA pilotées » annoncée par le sim (allies, none, team1 à team8, slots, all)
     piloted: String,
     /// serveur LLM saturé (429) : pas d'appel automatique avant cet instant
     rate_until: Option<Instant>,
@@ -942,10 +942,15 @@ impl Bridge {
                     if first {
                         for a in &self.armies {
                             println!(
-                                "[pont]   armée {} : {} ({})",
+                                "[pont]   armée {} : {} ({}) équipe lobby {}, alliés réels {:?}",
                                 a["i"],
                                 a["nick"].as_str().unwrap_or("?"),
-                                if a["human"] == true { "humain" } else { "IA" }
+                                if a["human"] == true { "humain" } else { "IA" },
+                                a["lt"],
+                                a["allies"]
+                                    .as_array()
+                                    .map(|v| v.iter().filter_map(|x| x.as_i64()).collect::<Vec<_>>())
+                                    .unwrap_or_default()
                             );
                         }
                     }
@@ -1595,20 +1600,8 @@ qu'elles, complète-les plutôt que de les copier :\n{}",
 
     /// IA alliées pilotées (suivies par le pont) de la même équipe que `me`, `me` compris.
     fn ai_team(&self, me: i64) -> Vec<i64> {
-        let allies: Vec<i64> = self
-            .army(|a| a["i"] == me)
-            .and_then(|a| a["allies"].as_array())
-            .map(|v| v.iter().filter_map(|x| x.as_i64()).collect())
-            .unwrap_or_default();
-        let mut team: Vec<i64> = self
-            .intel
-            .iter()
-            .filter_map(|t| t["army"].as_i64())
-            .filter(|i| *i == me || allies.contains(i))
-            .collect();
-        team.sort_unstable();
-        team.dedup();
-        team
+        let piloted: Vec<i64> = self.intel.iter().filter_map(|t| t["army"].as_i64()).collect();
+        real_ai_team(&self.armies, &piloted, me)
     }
 
     /// Répartition des rôles entre IA alliées (vide s'il n'y a qu'une IA dans l'équipe).
@@ -4291,6 +4284,30 @@ jamais une preuve de supériorité) :\n{}\n",
     )
 }
 
+/// Alliés réels d'une armée, lus dans son entrée d'état (relation du moteur, IsAlly).
+fn allies_of(armies: &[Value], i: i64) -> Vec<i64> {
+    armies
+        .iter()
+        .find(|a| a["i"] == i)
+        .and_then(|a| a["allies"].as_array())
+        .map(|v| v.iter().filter_map(|x| x.as_i64()).collect())
+        .unwrap_or_default()
+}
+
+/// Armées pilotées de la vraie équipe de `me` (alliance réelle lue des deux côtés), `me` compris.
+/// Ne dépend jamais d'un numéro d'équipe du lobby : seulement des alliances du moteur.
+fn real_ai_team(armies: &[Value], piloted: &[i64], me: i64) -> Vec<i64> {
+    let mine = allies_of(armies, me);
+    let mut team: Vec<i64> = piloted
+        .iter()
+        .copied()
+        .filter(|&i| i == me || (mine.contains(&i) && allies_of(armies, i).contains(&me)))
+        .collect();
+    team.sort_unstable();
+    team.dedup();
+    team
+}
+
 fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
     let inbox = Inbox::new(cfg.mods.join("WAFL_LLMCommander").join("inbox"));
     let mods_dir = cfg.mods.clone();
@@ -4514,11 +4531,34 @@ fn describe_estimate(intel: &Value) -> String {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::Value;
     use super::{
         air_gap_finding, drop_amounts, mask_numbers, promises_gift, redact_state, strip_own_name, totals_line,
         FeatTrack, FEAT_SUSTAIN_SECS,
     };
     use std::time::{Duration, Instant};
+    /// 2 équipes réelles de 2 IA (1+3 contre 2+4), les 4 pilotées : aucune équipe ne mélange les camps.
+    #[test]
+    fn equipe_ia_suit_les_alliances_reelles() {
+        let armies: Vec<Value> = vec![
+            serde_json::json!({"i": 1, "lt": 1, "allies": [3]}),
+            serde_json::json!({"i": 2, "lt": 2, "allies": [4]}),
+            serde_json::json!({"i": 3, "lt": 1, "allies": [1]}),
+            serde_json::json!({"i": 4, "lt": 2, "allies": [2]}),
+        ];
+        let piloted = [1, 2, 3, 4];
+        assert_eq!(crate::real_ai_team(&armies, &piloted, 1), vec![1, 3]);
+        assert_eq!(crate::real_ai_team(&armies, &piloted, 4), vec![2, 4]);
+        // seule une équipe pilotée : l'autre camp n'apparaît pas
+        assert_eq!(crate::real_ai_team(&armies, &[2, 4], 2), vec![2, 4]);
+        // relation à sens unique : pas d'équipe
+        let odd: Vec<Value> = vec![
+            serde_json::json!({"i": 1, "allies": [2]}),
+            serde_json::json!({"i": 2, "allies": []}),
+        ];
+        assert_eq!(crate::real_ai_team(&odd, &[1, 2], 1), vec![1]);
+    }
+
     #[test]
     fn estimation_divise_le_vu_par_la_part() {
         let v = serde_json::json!({"share": {"land": 0.36, "air": 0.5},

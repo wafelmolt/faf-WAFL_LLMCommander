@@ -1165,12 +1165,18 @@ local function CountUnits(brain, cat)
     return units and table.getn(units) or 0
 end
 
+function LobbyTeam(brain)
+    local setup = ScenarioInfo and ScenarioInfo.ArmySetup and ScenarioInfo.ArmySetup[brain.Name]
+    return setup and setup.Team and (setup.Team - 1) or 0
+end
+
 local function ArmySummary(i, brain)
     local s = {
         i = i,
         nick = brain.Nickname,
         human = (brain.BrainType == 'Human'),
         dead = brain:IsDefeated() and true or false,
+        lt = LobbyTeam(brain),   -- equipe du lobby (diagnostic : le pont l'affiche avec les allies reels)
     }
     if s.dead then return s end
     -- personnage M28 (voix et ton du pont) : numéro de M28Chat.refiAssignedPersonality
@@ -1213,17 +1219,25 @@ local function ArmySummary(i, brain)
 end
 
 --- Option de lobby WAFL_LLM_Piloted (identique chez tous les joueurs et dans le replay) :
---- allies (defaut : IA alliees d'un humain), none, team1, team2, all.
+--- allies (defaut : IA alliees d'un humain), none, team1 a team8 (equipe du lobby), all.
 --- Le numero d'equipe du lobby est ArmySetup.Team - 1 (Team 1 = « sans equipe »).
 local function PilotedMode()
     local o = ScenarioInfo and ScenarioInfo.Options and ScenarioInfo.Options.WAFL_LLM_Piloted
-    if o == 'none' or o == 'team1' or o == 'team2' or o == 'all' then return o end
+    if o == 'none' or o == 'all' then return o end
+    if o == 'slots' or (type(o) == 'string' and string.find(o, '^team[1-8]$')) then return o end
     return 'allies'
 end
 
-local function LobbyTeam(brain)
-    local setup = ScenarioInfo and ScenarioInfo.ArmySetup and ScenarioInfo.ArmySetup[brain.Name]
-    return setup and setup.Team and (setup.Team - 1) or 0
+--- L'armee i est-elle dans l'equipe `n` du lobby ET dans la meme equipe reelle (alliance du moteur)
+--- que la premiere armee de cette equipe ? Une seule equipe reelle est pilotee, jamais un melange.
+function InLobbyTeam(i, brain, n)
+    if LobbyTeam(brain) ~= n then return false end
+    for j, other in ipairs(ArmyBrains) do
+        if not ArmyIsCivilian(j) and LobbyTeam(other) == n then
+            return j == i or IsAlly(i, j)
+        end
+    end
+    return false
 end
 
 --- Mode debug (option de lobby, lue ici : identique chez tous) : les equipes 100 % IA parlent
@@ -1247,8 +1261,12 @@ local function TalksToHumans(i, brain)
     local mode = PilotedMode()
     if mode == 'none' then return false end
     if mode == 'all' then return true end
-    if mode == 'team1' then return LobbyTeam(brain) == 1 end
-    if mode == 'team2' then return LobbyTeam(brain) == 2 end
+    if mode == 'slots' then
+        local setup = ScenarioInfo and ScenarioInfo.ArmySetup and ScenarioInfo.ArmySetup[brain.Name]
+        return setup ~= nil and setup.WAFL_LLM == true
+    end
+    local n = tonumber(string.sub(mode, 5))   -- 'teamN' : equipe N du lobby
+    if string.sub(mode, 1, 4) == 'team' and n then return InLobbyTeam(i, brain, n) end
     return TeamHasHuman(i)
 end
 
