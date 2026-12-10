@@ -12,6 +12,7 @@ mod kb;
 mod launch;
 mod levers;
 mod llm;
+mod packet;
 mod trade;
 mod tts;
 
@@ -1379,8 +1380,9 @@ impl Bridge {
             self.ping_counter += 1;
             let id = format!("p{}", self.ping_counter);
             self.pings.insert(id.clone(), at);
-            self.queue(Action::Ping { id }, Some(at));
-            self.say(army, "pong", Some(at));
+            // le sim répond « pong » en chat « tous », même si l'équipe de l'IA n'a aucun
+            // humain (observateur, hôte sans armée) : sinon l'IA reste muette (game 28244998)
+            self.queue(Action::Ping { id, army }, Some(at));
             return;
         }
         // urgence du joueur : « ia !! … », « … !! », « urgent », « urgence »
@@ -4377,6 +4379,7 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         match rx.recv_timeout(Duration::from_millis(100)) {
             Ok(Ev::Log(LogEvent::NewGame(p))) => b.on_new_game(p),
             Ok(Ev::Log(LogEvent::Line(v, at))) => b.on_line(v, at),
+            Ok(Ev::Log(LogEvent::Resync)) => b.queue(Action::State, None),
             Ok(Ev::Llm { army, chunk }) => b.on_llm(army, chunk),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
