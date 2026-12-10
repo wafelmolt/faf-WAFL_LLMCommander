@@ -1,3 +1,4 @@
+LOG("WAFL_LLM lobby: lobbyoptions.lua charge (diag PR #91)")
 -- [WAFL] LLM Commander - options de lobby (section "AI Options").
 -- Lue par le sim (ScenarioInfo.Options.WAFL_LLM_Debug) : identique chez tous les joueurs.
 AIOpts = {

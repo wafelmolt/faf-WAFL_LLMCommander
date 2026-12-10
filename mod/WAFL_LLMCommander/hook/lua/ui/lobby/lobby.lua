@@ -99,7 +99,8 @@ end
 
 function CreateSlotsUI(makeLabel)
     OldCreateSlotsUI(makeLabel)
-    LOG('WAFL_LLM lobby: colonne creee')
+    LOG('WAFL_LLM lobby: CreateSlotsUI, GUI=' .. type(GUI) .. ' gameInfo=' .. type(gameInfo) .. ' lobbyComm=' .. type(lobbyComm))
+    if type(GUI) ~= 'table' then return end   -- GUI est local au lobby.lua du jeu : inaccessible depuis un hook
     local UIUtil = import('/lua/ui/uiutil.lua')
     local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
     local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
