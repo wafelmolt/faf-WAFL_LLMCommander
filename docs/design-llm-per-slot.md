@@ -27,11 +27,11 @@ Status: design only. No behaviour change in this PR. Stacked on PR #86.
 
 ### 4. Provider icons
 - No API returns a provider logo (OpenAI-compatible `/models` has none), and the game cannot download images: icons must be bundled.
-- Source proposed: Lobe Icons (https://lobehub.com/icons). Code is MIT, but the logos are trademarks of their owners: needs a per-logo review before bundling. **Not verified here** (the repository is outside this session's GitHub scope).
-- Plan: ~8 providers (Anthropic, OpenAI, Google, Meta, Mistral, DeepSeek, Qwen, generic) rasterised to 16x16 `.dds` (DXT5) under `mod/WAFL_LLMCommander/textures/llm/`; lobby shows a `Bitmap` next to the text. Unknown provider → generic icon. FA lobby already loads mod `.dds` by path (ModsManager icons).
+- Brand logos (Anthropic, OpenAI, ...) are trademarks. Anthropic's terms require written permission for any use of its names/logos beyond plain-text statements (https://code.claude.com/docs/en/legal-and-compliance). Lobe Icons is MIT for the package code only; that does not grant trademark rights. **Decision pending: do not bundle brand logos without permission.**
+- Safe alternative: own neutral icons (coloured monogram or shape per provider, drawn by us, 16x16 `.dds` under `mod/WAFL_LLMCommander/textures/llm/`), generic fallback for unknown providers. Same `Bitmap` display; swapping in real logos later only needs replacing the files.
 
 ## Open questions
-1. Icons: bundle only providers whose licence is checked, with a generic fallback?
+1. Icons: own monogram icons (recommended), or ask each provider for permission?
 
 ## Suggested order
 A. Selector + string option + bridge pool (items 2-3), icon-less. B. Icons. Each its own PR.
