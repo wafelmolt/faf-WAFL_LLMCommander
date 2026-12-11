@@ -2834,7 +2834,7 @@ Actions.eco = function(a)
     end
     local minutes = math.max(1, math.min(MAX_MINUTES, tonumber(a.minutes) or 5))
     if a.mode == 'guard' then
-        -- repli general (issue #110) : seulement le drapeau, sans posture TECH ni orientation tech
+        -- repli general (issue #115) : seulement le drapeau, sans posture TECH ni orientation tech
         -- (ils contrediraient tortue + production defense). Pose/renouvele par le pont, retire a la sortie.
         brain.WAFL_EcoUntil = GetGameTimeSeconds() + minutes * 60
         Eco[i] = { untilTick = GetGameTick() + minutes * 600, guard = true }
