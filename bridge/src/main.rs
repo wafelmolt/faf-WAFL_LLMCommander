@@ -17,6 +17,7 @@ mod pool;
 mod retreat;
 mod trade;
 mod tts;
+mod vtarget;
 
 use follow::LogEvent;
 use inbox::{Action, Inbox};
