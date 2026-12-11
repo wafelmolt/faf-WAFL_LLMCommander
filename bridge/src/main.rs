@@ -14,6 +14,7 @@ mod levers;
 mod llm;
 mod packet;
 mod pool;
+mod retreat;
 mod trade;
 mod tts;
 
@@ -38,6 +39,8 @@ const MAX_SENTENCES: usize = 2;
 const MIN_FREE_FORCE: i64 = 4;
 const NO_FORCE_PAUSE: Duration = Duration::from_secs(60);
 /// Délai minimal entre deux postures différentes d'une même IA.
+/// une erreur du LLM (400, 429, réseau) de moins de ce délai déclenche le repli sans LLM
+const LLM_FAIL_WINDOW: Duration = Duration::from_secs(90);
 const POSTURE_HYSTERESIS: Duration = Duration::from_secs(600);
 /// une phrase trop proche d'une phrase dite par la même IA dans ce délai est coupée
 const REPEAT_WINDOW: Duration = Duration::from_secs(180);
@@ -568,6 +571,9 @@ struct Bridge {
     team_strikes: HashMap<i64, StrikeTrack>,
     /// numéro de la requête LLM en cours, par IA (même décision = même numéro)
     call_req: HashMap<i64, u64>,
+    /// repli par groupe (issue #106) : un suivi par IA, et dernière erreur du LLM par IA (repli sans LLM)
+    retreat: HashMap<i64, retreat::Tracker>,
+    llm_fail: HashMap<i64, Instant>,
 }
 
 impl Bridge {
@@ -946,6 +952,7 @@ impl Bridge {
                     self.intel = i.clone();
                     self.check_alerts();
                 }
+                self.update_retreats();
                 if let Some(a) = v["armies"].as_array() {
                     let first = self.armies.is_empty();
                     self.armies = a.clone();
@@ -1962,6 +1969,9 @@ Ils meurent probablement en construisant hors de ta base ou sous le feu : "
                 ival(g, "s")
             ));
         }
+        if let Some(g) = self.describe_groups(me) {
+            parts.push(g);
+        }
         let left = self.posture_lock_s(me);
         if left > 0 {
             if let Some((p, _)) = self.posture_at.get(&me) {
@@ -2512,6 +2522,8 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                     .filter(|t| !(no_order && !ask_team && t["name"] == "ordre"))
                     .filter(|t| duo || t["name"] != "role")
                     .filter(|t| !(no_scout && t["name"] == "eclaireur"))
+                    // repli : seulement si un groupe de l'IA est en déficit (faisabilité calculée par le pont)
+                    .filter(|t| t["name"] != "repli" || self.retreat.get(&army).is_some_and(|r| !r.deficits().is_empty()))
                     // pas de consigne en chaîne ; pas de don à un humain pour une consigne d'IA
                     .filter(|t| !(ask_internal && (t["name"] == "consigne" || t["name"] == "don")))
                     .filter(|t| duo || t["name"] != "consigne")
@@ -2714,6 +2726,19 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             return;
         }
         let nick = self.nick(army);
+        if let Some(arg) = tag.trim().strip_prefix("repli") {
+            let arg = arg.trim().to_uppercase();
+            match self.start_retreat(army, (!arg.is_empty()).then_some(arg.as_str()), "LLM") {
+                Ok(_) => {
+                    self.acted.insert(ctx);
+                }
+                Err(e) => {
+                    eprintln!("[levier] {nick} : repli refusé : {e}");
+                    self.note(format!("(levier de {nick} refusé par le pont : {e})"));
+                }
+            }
+            return;
+        }
         if let Some(why) = self.team_duplicate(ctx, army, &tag.to_lowercase()) {
             println!("[levier] {nick} → {tag} : refusé ({why})");
             self.note(format!("(levier de {nick} refusé par le pont : {why})"));
@@ -2792,6 +2817,110 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 self.note(format!("(levier de {nick} refusé par le pont : {e})"));
             }
         }
+    }
+
+    /// Repli par groupe (issue #106) : met à jour le suivi de chaque IA à chaque relevé, termine les
+    /// replis dont une condition de sortie est vraie, et, si le LLM échoue, replie sans lui avec les
+    /// mêmes seuils. Journal : une ligne par transition, avec le rapport R et les seuils calculés.
+    fn update_retreats(&mut self) {
+        if !self.live || self.cfg.mode == Mode::Listen {
+            return;
+        }
+        let now_s = self.game_tick as f64 / 10.0;
+        let ais: Vec<i64> = self.intel.iter().filter_map(|t| t["army"].as_i64()).collect();
+        for army in ais {
+            if self.ai_kind(army) == "vanilla" {
+                continue;
+            }
+            let Some(t) = self.intel.iter().find(|t| t["army"] == army) else {
+                continue;
+            };
+            let (forces, power) = (retreat::parse_forces(t), retreat::parse_power(t));
+            let mut team = allies_of(&self.armies, army);
+            team.push(army);
+            let (killed, lost) = self.trade.trade(&team).map_or((0, 0), |t| (t.killed, t.lost));
+            let nick = self.nick(army);
+            let up = self.retreat.entry(army).or_default().update(now_s, &forces, power, killed, lost);
+            let tr = &self.retreat[&army];
+            for id in &up.entered {
+                if let Some(e) = tr.last.iter().find(|e| &e.id == id) {
+                    println!(
+                        "[repli] {nick} groupe {id} en déficit : R {:.2} < seuil {:.2} (sortie {:.2}), {} unités contre ≈ {:.0} estimées",
+                        e.ratio, e.th.enter, e.th.exit, e.land, e.est_n
+                    );
+                }
+            }
+            for id in &up.left {
+                println!("[repli] {nick} groupe {id} sorti du déficit");
+            }
+            for end in up.ends {
+                println!("[repli] {nick} groupe {} : fin ({})", end.id, end.reason);
+                self.queue(
+                    Action::Lever {
+                        army,
+                        kind: "retreat",
+                        fields: vec![("mode", "end".into()), ("group", end.id)],
+                    },
+                    None,
+                );
+            }
+            let failing = self.llm_fail.get(&army).is_some_and(|t| t.elapsed() < LLM_FAIL_WINDOW)
+                || self.rate_until.is_some_and(|t| Instant::now() < t);
+            if failing {
+                for id in self.retreat[&army].auto_candidates() {
+                    let _ = self.start_retreat(army, Some(&id), "sans LLM");
+                }
+            }
+        }
+    }
+
+    /// Commence le repli d'un groupe de l'IA `army` (nom de groupe, ou le plus faible en déficit).
+    fn start_retreat(&mut self, army: i64, id: Option<&str>, via: &str) -> Result<(), String> {
+        let now_s = self.game_tick as f64 / 10.0;
+        let nick = self.nick(army);
+        let tr = self.retreat.get_mut(&army).ok_or("aucun groupe terrestre suivi")?;
+        let e = tr.start(now_s, id)?;
+        let cap = tr.cap_of(&e.id).unwrap_or(retreat::CAP_MAX_S);
+        println!(
+            "[repli] {nick} groupe {} : repli ({via}), R {:.2} < {:.2}, sortie à {:.2}, plafond {:.0} s, centre ({:.0}, {:.0}) rayon {:.0}",
+            e.id, e.ratio, e.th.enter, e.th.exit, cap, e.x, e.z, e.r
+        );
+        self.queue(
+            Action::Lever {
+                army,
+                kind: "retreat",
+                fields: vec![
+                    ("mode", "start".into()),
+                    ("group", e.id),
+                    ("x", format!("{:.0}", e.x)),
+                    ("z", format!("{:.0}", e.z)),
+                    ("r", format!("{:.0}", e.r)),
+                    ("cap", format!("{cap:.0}")),
+                ],
+            },
+            None,
+        );
+        Ok(())
+    }
+
+    /// Groupes de l'IA pour « Tes leviers » : ceux en déficit (repli possible) et ceux en repli.
+    fn describe_groups(&self, me: i64) -> Option<String> {
+        let tr = self.retreat.get(&me)?;
+        let mut parts = Vec::new();
+        for e in &tr.last {
+            if e.active {
+                parts.push(format!(
+                    "groupe {} ({} unités) en repli, R {:.2} (sortie à {:.2}) : il se termine tout seul",
+                    e.id, e.land, e.ratio, e.th.exit
+                ));
+            } else if e.deficit {
+                parts.push(format!(
+                    "groupe {} ({} unités) EN DÉFICIT : R {:.2} sous le seuil {:.2} (R = force du groupe ÷ ennemi estimé ; sous 1, il perd) ; outil repli possible",
+                    e.id, e.land, e.ratio, e.th.enter
+                ));
+            }
+        }
+        (!parts.is_empty()).then(|| parts.join(" ; "))
     }
 
     /// Masse détruite par le camp de `army` (lui et ses alliés) et par l'adversaire (cumul des armées).
@@ -3579,8 +3708,12 @@ suis le tableau d'arbitrage."
                     self.note(format!("(levier de {nick} refusé par le pont : {e})"));
                 }
             },
-            llm::Chunk::Error(e) => eprintln!("[llm] erreur : {e}"),
+            llm::Chunk::Error(e) => {
+                self.llm_fail.insert(army, Instant::now());
+                eprintln!("[llm] erreur : {e}")
+            }
             llm::Chunk::Retry { code, wait_ms } => {
+                self.llm_fail.insert(army, Instant::now());
                 if code == 429 {
                     // serveur saturé : plus d'appel automatique le temps d'attendre (budget partagé)
                     self.rate_until = Some(Instant::now() + Duration::from_millis(wait_ms.max(3000)));
@@ -4371,6 +4504,8 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         thought: HashMap::new(),
         alert_llm_at: HashMap::new(),
         no_force: HashMap::new(),
+        retreat: HashMap::new(),
+        llm_fail: HashMap::new(),
         recent_said: VecDeque::new(),
         alert_backlog: HashMap::new(),
         mex_spot: HashMap::new(),

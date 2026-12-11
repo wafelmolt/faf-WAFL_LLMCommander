@@ -878,7 +878,7 @@ function Forces(i)
             local zn = ZoneOf(pos[1], pos[3])
             local g = zones[zn]
             if not g then
-                g = { zone = zn, n = 0, m = 0, x = 0, z = 0, air = 0, rn = 0, rs = 0, dry = 0 }
+                g = { zone = zn, n = 0, m = 0, x = 0, z = 0, air = 0, rn = 0, rs = 0, dry = 0, land = 0, lx = 0, lz = 0, l2 = 0 }
                 zones[zn] = g
                 table.insert(order, zn)
             end
@@ -887,6 +887,13 @@ function Forces(i)
             g.x = g.x + pos[1]
             g.z = g.z + pos[3]
             if EntityCategoryContains(categories.AIR, u) then g.air = g.air + 1 end
+            -- terrestres seulement : centre et dispersion (repli par groupe, issue #106) ; sommes, aucune liste gardee
+            if EntityCategoryContains(Memo('land_only', function() return categories.LAND end), u) then
+                g.land = g.land + 1
+                g.lx = g.lx + pos[1]
+                g.lz = g.lz + pos[3]
+                g.l2 = g.l2 + pos[1] * pos[1] + pos[3] * pos[3]
+            end
             local res = Reserve(u)
             if res then
                 g.rn = g.rn + 1
@@ -900,6 +907,13 @@ function Forces(i)
         local g = zones[zn]
         local e = { zone = zn, n = g.n, m = Round(g.m), x = Round(g.x / g.n), z = Round(g.z / g.n), air = g.air }
         if g.rn > 0 then e.res = Round(g.rs / g.rn); e.dry = g.dry end
+        if g.land > 0 then
+            local cx, cz = g.lx / g.land, g.lz / g.land
+            e.land = g.land
+            e.lx = Round(cx)
+            e.lz = Round(cz)
+            e.gr = Round(math.sqrt(math.max(0, g.l2 / g.land - cx * cx - cz * cz)))  -- rayon quadratique moyen
+        end
         table.insert(out, e)
     end
     table.sort(out, function(a, b) return a.m > b.m end)
@@ -2820,6 +2834,84 @@ Actions.eco = function(a)
     return Lever(a, true, minutes .. ' min')
 end
 
+-- Repli d'un groupe terrestre (issue #106). Le pont calcule le groupe (centre, rayon) et decide de la fin :
+-- le sim ne fait qu'une recherche ponctuelle des unites a l'ordre, puis DLAIPlatoons.MarchAsPlatoon (DLAI
+-- n'est pas modifie) vers la base. Aucune liste n'est gardee hors de l'enregistrement du repli en cours.
+-- Parametres : army, mode ('start'|'end'), group (nom), x, z, r (groupe), cap (s, plafond de securite du pont).
+-- Les unites deja en mission (drapeau de micro de M28 actif, comme le poing) ne sont pas prises.
+-- shortcut: « fin » avant l'arrivee laisse la marche finir ; la retenue apres arrivee est levee au releve suivant.
+-- Table globale (limite de 200 locales par fonction en Lua 5.0, atteinte dans ce fichier) : constantes et fonctions dedans.
+LLMRetreat = {
+    by = {},                       -- army -> { [groupe] = { units, start (tick), timeout (s), cap (s), release } }
+    KEY = 'M28UnitSpecialMicroActive', RESET = 'M28UnitTimeToResetMicro',
+    MIN_UNITS = 6,                 -- DLAIPlatoons.MarchAsPlatoon refuse moins de 6 unites vivantes
+    SPEED = 1.5,                   -- u/s : borne basse de la vitesse, pour le delai de marche
+}
+
+function LLMRetreat.Unflag(units)
+    local now = GetGameTimeSeconds()
+    for _, u in ipairs(units) do
+        if u and not u.Dead then
+            u[LLMRetreat.KEY] = false
+            u[LLMRetreat.RESET] = now
+        end
+    end
+end
+
+Actions.retreat = function(a)
+    local brain = FindAIBrain(a.army)
+    if not brain then return Lever(a, false, 'armee inconnue') end
+    local i = ArmyIndexOf(brain)
+    LLMRetreat.by[i] = LLMRetreat.by[i] or {}
+    if a.mode == 'end' then
+        local rec = LLMRetreat.by[i][a.group or '']
+        if rec then rec.release = true; LLMRetreat.Unflag(rec.units) end
+        return Lever(a, true, 'fin')
+    end
+    local P = TryImport(DLAI .. 'DLAIPlatoons.lua')
+    if not P or not P.MarchAsPlatoon then return Lever(a, false, 'DarkLegacyAI absent') end
+    local x, z = tonumber(a.x), tonumber(a.z)
+    local bx, bz = StartPos(brain)
+    if not x or not z or not bx then return Lever(a, false, 'centre ou base inconnus') end
+    local r = math.max(30, math.min(100, tonumber(a.r) or 60))
+    local cap = math.max(60, math.min(900, tonumber(a.cap) or 900))
+    local now = GetGameTimeSeconds()
+    local cat = Memo('retreat_land', function()
+        return categories.LAND * categories.MOBILE * (categories.DIRECTFIRE + categories.INDIRECTFIRE) - categories.COMMAND - categories.ENGINEER
+    end)
+    local units = {}
+    local ok, near = pcall(brain.GetUnitsAroundPoint, brain, cat, { x, GetSurfaceHeight(x, z), z }, r, 'Ally')
+    for _, u in ipairs(ok and near or {}) do
+        local busy = u[LLMRetreat.KEY] and (u[LLMRetreat.RESET] or 0) > now
+        if not u.Dead and u:GetAIBrain() == brain and u:GetFractionComplete() >= 1 and not busy then
+            table.insert(units, u)
+        end
+    end
+    local n = table.getn(units)
+    if n < LLMRetreat.MIN_UNITS then
+        return Lever(a, false, 'moins de ' .. LLMRetreat.MIN_UNITS .. ' unités libres dans le groupe (' .. n .. ', les autres sont en mission)')
+    end
+    local dist = math.sqrt((bx - x) * (bx - x) + (bz - z) * (bz - z))
+    local timeout = math.max(60, math.min(300, math.ceil(dist / LLMRetreat.SPEED)))
+    local okm, marched = pcall(P.MarchAsPlatoon, brain, units, { bx, GetSurfaceHeight(bx, bz), bz }, false, timeout, cap)
+    if not okm or not marched then return Lever(a, false, 'DLAI a refusé la marche : ' .. tostring(marched)) end
+    LLMRetreat.by[i][a.group or ''] = { units = units, start = GetGameTick(), timeout = timeout, cap = cap }
+    return Lever(a, true, n .. ' unités vers la base, plafond ' .. cap .. ' s')
+end
+
+-- Releve : retire la retenue des replis termines (jusqu'a la fin de la marche, qui la repose a l'arrivee)
+-- et oublie les enregistrements echus.
+function LLMRetreat.Tick()
+    local now = GetGameTick()
+    for _, groups in pairs(LLMRetreat.by) do
+        for id, rec in pairs(groups) do
+            if rec.release then LLMRetreat.Unflag(rec.units) end
+            local span = rec.timeout + 15 + (rec.release and 0 or rec.cap)
+            if now >= rec.start + span * 10 then groups[id] = nil end
+        end
+    end
+end
+
 -- Recherche Research Mode (RM) : met en file UN niveau d'une recherche de points de vie pour l'IA.
 -- RM a son propre planificateur d'IA (doctrine) qui n'achetait les PV qu'a son tour ; ce levier en avance
 -- une. On passe par OnBuy de RM (fonction globale de modules/sim/control.lua), qui garde toutes les
@@ -2952,6 +3044,7 @@ function EmitMem() MemProbe() end
 
 LeverTick = function()
     local now = GetGameTick()
+    LLMRetreat.Tick()
     for i = 1, table.getn(ArmyBrains) do
         local f = Focus[i]
         if f and (now >= f.untilTick or ArmyBrains[i]:IsDefeated()) then RestoreFocus(i) end
