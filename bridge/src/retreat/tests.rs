@@ -1,0 +1,261 @@
+//! Tests d'intégration hors jeu : des situations simulées, jugées contre l'intégration numérique de la
+//! loi de Lanchester linéaire (dA/dt = -β·A·B, dB/dt = -α·A·B).
+
+use super::*;
+use serde_json::json;
+
+fn side(n: f64, hp: f64, dps: f64) -> Side {
+    Side { n, hp: n * hp, dps: n * dps }
+}
+
+/// Intégration d'Euler fine : (survivants de A, survivants de B) à la fin du combat.
+fn ode(a: Side, b: Side) -> (f64, f64) {
+    let (ha, hb) = (a.hp / a.n, b.hp / b.n);
+    let (da, db) = (a.dps / a.n, b.dps / b.n);
+    let (alpha, beta) = (da / hb, db / ha);
+    let (mut x, mut y) = (a.n, b.n);
+    let dt = 0.001;
+    for _ in 0..40_000_000 {
+        if x <= 0.0 || y <= 0.0 {
+            break;
+        }
+        let k = x * y;
+        x -= beta * k * dt;
+        y -= alpha * k * dt;
+        // le temps n'a pas d'unité ici : on borne par la convergence
+        if k * dt < 1e-12 {
+            break;
+        }
+    }
+    (x.max(0.0), y.max(0.0))
+}
+
+fn scenarios() -> Vec<(&'static str, Side, Side)> {
+    vec![
+        ("égalité nette +10 %", side(20.0, 300.0, 20.0), side(20.0, 300.0, 18.0)),
+        ("2 contre 1, même qualité", side(10.0, 300.0, 20.0), side(20.0, 300.0, 20.0)),
+        ("qualité : moitié moins nombreux, 3x PV et 3x DPS", side(10.0, 900.0, 60.0), side(20.0, 300.0, 20.0)),
+        ("avantage net", side(40.0, 300.0, 20.0), side(15.0, 300.0, 20.0)),
+        ("ennemi surestimé x2 (flou)", side(15.0, 300.0, 20.0), side(30.0, 300.0, 20.0)),
+        ("renfort : 12 → 24", side(24.0, 300.0, 20.0), side(24.0, 300.0, 20.0)),
+    ]
+}
+
+#[test]
+fn ratio_matches_ode_winner() {
+    for (name, a, b) in scenarios() {
+        let r = ratio(a, b);
+        let (fa, fb) = ode(a, b);
+        assert_eq!(r > 1.0, fa > fb, "{name} : R={r}, survivants {fa} contre {fb}");
+    }
+}
+
+#[test]
+fn survivors_match_ode() {
+    for (name, a, b) in scenarios() {
+        if ratio(a, b) <= 1.0 {
+            assert_eq!(survivors(a, b), 0.0, "{name}");
+            continue;
+        }
+        let (fa, _) = ode(a, b);
+        let s = survivors(a, b);
+        assert!((s - fa).abs() <= 0.03 * a.n + 0.05, "{name} : forme fermée {s}, intégration {fa}");
+    }
+}
+
+#[test]
+fn ratio_is_proportional_to_n_for_same_units() {
+    // R ∝ n quand on ajoute des unités identiques : base du calcul du manque et du plafond
+    let e = side(20.0, 300.0, 20.0);
+    let r1 = ratio(side(10.0, 300.0, 20.0), e);
+    let r2 = ratio(side(20.0, 300.0, 20.0), e);
+    assert!((r2 / r1 - 2.0).abs() < 1e-9);
+    assert_eq!(ratio(side(0.0, 1.0, 1.0), e), 0.0);
+    assert!(ratio(e, Side::default()).is_infinite());
+}
+
+#[test]
+fn thresholds_are_bounded_and_ordered() {
+    for c in [0.0, 0.25, 0.5, 1.0, 3.0] {
+        for p in [-1.0, 0.0, 0.5, 1.0, 2.0] {
+            for f in 0..12 {
+                let t = thresholds(c, p, f);
+                assert!(t.enter >= ENTER_MIN && t.enter <= ENTER_MAX, "{t:?}");
+                assert!(t.exit - t.enter >= MARGIN_MIN - 1e-9 && t.exit - t.enter <= MARGIN_MAX + 1e-9);
+            }
+        }
+    }
+    // calme, bonne vue : seuil bas ; pertes lourdes, vue faible : seuil haut
+    assert!((thresholds(1.0, 0.0, 0).enter - 0.9).abs() < 1e-9);
+    assert!((thresholds(0.25, 1.0, 0).enter - 1.3).abs() < 1e-9);
+    // le yoyo élargit la marge
+    assert!(thresholds(1.0, 0.0, 3).exit - thresholds(1.0, 0.0, 3).enter > 0.45);
+    assert_eq!(pressure(0, 0), 0.0);
+    assert_eq!(pressure(100, 300), 0.5);
+    assert_eq!(pressure(300, 100), 0.0);
+}
+
+#[test]
+fn cap_scales_with_missing_units_and_rebuild_rate() {
+    // manque = n(exit/R - 1) = 10 unités ; 2 unités/min → 2·10/2 min = 600 s
+    assert!((safety_cap(10.0, 0.5, 1.0, 2.0) - 600.0).abs() < 1e-6);
+    assert_eq!(safety_cap(10.0, 0.5, 1.0, 100.0), CAP_MIN_S);
+    assert_eq!(safety_cap(100.0, 0.1, 1.5, 1.0), CAP_MAX_S);
+}
+
+// ---- Tracker : paquets JSON identiques à ceux du sim ----
+
+fn intel(own_n: f64, enemy_n: f64, conf: f64) -> Value {
+    // un groupe de own_n unités en zone NE (hp 300, dps 20), ennemis vus en zone NE
+    json!({
+        "forces": [{ "zone": "NE", "n": own_n, "land": own_n as i64, "x": 700.0, "z": 100.0, "gr": 20.0, "m": 1000, "air": 0 }],
+        "power": { "c": { "sol": conf }, "zones": [{ "z": "NE", "sol": {
+            "o": { "n": own_n, "hp": own_n * 300.0, "dps": own_n * 20.0 },
+            "e": { "n": enemy_n, "hp": enemy_n * 300.0, "dps": enemy_n * 20.0 } } }] }
+    })
+}
+
+fn feed(t: &mut Tracker, now: f64, v: &Value, killed: i64, lost: i64) -> Update {
+    t.update(now, &parse_forces(v), parse_power(v), killed, lost)
+}
+
+#[test]
+fn deficit_then_rebuild_ends_without_timer() {
+    let mut t = Tracker::default();
+    // 12 contre 24 vus, part vue 100 % : R = 0,5 (< 0,9) → déficit
+    let up = feed(&mut t, 0.0, &intel(12.0, 24.0, 1.0), 0, 0);
+    assert_eq!(up.entered, vec!["NE".to_string()]);
+    assert!(t.auto_candidates().is_empty(), "pas de repli sans LLM au premier relevé");
+    feed(&mut t, 5.0, &intel(12.0, 24.0, 1.0), 0, 0);
+    assert_eq!(t.auto_candidates(), vec!["NE".to_string()]);
+    let e = t.start(5.0, Some("ne")).unwrap();
+    assert!(e.ratio < e.th.enter);
+    assert!(t.is_active("NE") && t.cap_of("NE").is_some());
+    // renfort à 30 contre 24 : R = 1,25 ; sortie = 0,9 + 0,2 + 0,1 (1 repli récent) = 1,2 → 2 relevés
+    let a = feed(&mut t, 15.0, &intel(30.0, 24.0, 1.0), 0, 0);
+    assert!(a.ends.is_empty(), "un relevé ne suffit pas");
+    let b = feed(&mut t, 20.0, &intel(30.0, 24.0, 1.0), 0, 0);
+    assert_eq!(b.ends, vec![End { id: "NE".into(), reason: "force reconstituée" }]);
+    assert!(!t.is_active("NE"));
+}
+
+#[test]
+fn no_yoyo_between_enter_and_exit() {
+    let mut t = Tracker::default();
+    feed(&mut t, 0.0, &intel(12.0, 24.0, 1.0), 0, 0);
+    t.start(0.0, None).unwrap();
+    // R = 1,0 : au-dessus de l'entrée (0,9) mais sous la sortie (1,2) : le repli continue
+    for k in 1..6 {
+        let up = feed(&mut t, k as f64 * 5.0, &intel(24.0, 24.0, 1.0), 0, 0);
+        assert!(up.ends.is_empty(), "sortie trop tôt au relevé {k}");
+    }
+    assert!(t.is_active("NE"));
+}
+
+#[test]
+fn threat_gone_ends() {
+    let mut t = Tracker::default();
+    feed(&mut t, 0.0, &intel(12.0, 24.0, 1.0), 0, 0);
+    t.start(0.0, None).unwrap();
+    feed(&mut t, 15.0, &intel(12.0, 0.0, 1.0), 0, 0);
+    let up = feed(&mut t, 30.0, &intel(12.0, 0.0, 1.0), 0, 0);
+    assert_eq!(up.ends.len(), 1);
+    // l'ennemi disparaît aussi du ratio (infini) : la première condition vraie l'emporte, jamais le plafond
+    assert_ne!(up.ends[0].reason, "plafond de sécurité");
+}
+
+#[test]
+fn safety_cap_ends_stuck_retreat() {
+    let mut t = Tracker::default();
+    feed(&mut t, 0.0, &intel(12.0, 24.0, 1.0), 0, 0);
+    t.start(0.0, None).unwrap();
+    let cap = t.cap_of("NE").unwrap();
+    let up = feed(&mut t, cap + 1.0, &intel(12.0, 24.0, 1.0), 0, 0);
+    assert_eq!(up.ends[0].reason, "plafond de sécurité");
+}
+
+#[test]
+fn group_destroyed_closes_state() {
+    let mut t = Tracker::default();
+    feed(&mut t, 0.0, &intel(12.0, 24.0, 1.0), 0, 0);
+    t.start(0.0, None).unwrap();
+    let up = feed(&mut t, 5.0, &intel(3.0, 24.0, 1.0), 0, 0);
+    assert_eq!(up.ends[0].reason, "groupe disparu");
+    assert!(t.last.is_empty() && !t.is_active("NE"));
+}
+
+#[test]
+fn fuzzy_enemy_estimate_raises_deficit() {
+    // même ennemi vu (15) et même force (20) : part vue 100 % → R = 1,33 (stable) ; part vue 40 % → ×2,5 → R = 0,53
+    let mut t = Tracker::default();
+    feed(&mut t, 0.0, &intel(20.0, 15.0, 1.0), 0, 0);
+    assert!(t.deficits().is_empty());
+    let mut t2 = Tracker::default();
+    feed(&mut t2, 0.0, &intel(20.0, 15.0, 0.4), 0, 0);
+    assert_eq!(t2.deficits().len(), 1);
+    // le plancher borne l'estimation : part vue 1 % compte comme 25 %
+    let g = groups(&parse_forces(&intel(20.0, 15.0, 0.01)), &parse_power(&intel(20.0, 15.0, 0.01)).unwrap());
+    assert!((g[0].est.n - 60.0).abs() < 1e-9);
+}
+
+#[test]
+fn deficit_decision_agrees_with_ode() {
+    // R < 0,8 (seuil bas) ⇒ A perd en Lanchester ; R >= 1,3 (seuil haut) ⇒ A gagne
+    for (own, enemy) in [(8.0, 24.0), (12.0, 24.0), (30.0, 24.0), (40.0, 24.0), (60.0, 20.0)] {
+        let mut t = Tracker::default();
+        feed(&mut t, 0.0, &intel(own, enemy, 1.0), 0, 0);
+        let e = t.last[0].clone();
+        let (a, b) = (side(own, 300.0, 20.0), side(enemy, 300.0, 20.0));
+        let (fa, fb) = ode(a, b);
+        if e.ratio < ENTER_MIN {
+            assert!(fa <= fb, "{own} contre {enemy}");
+        }
+        if e.ratio >= ENTER_MAX {
+            assert!(fa > fb, "{own} contre {enemy}");
+        }
+        assert_eq!(e.deficit, e.ratio < e.th.enter);
+    }
+}
+
+#[test]
+fn groups_merge_by_proximity_and_skip_small() {
+    let v = json!({
+        "forces": [
+            { "zone": "C", "land": 10, "x": 400.0, "z": 400.0, "gr": 15.0 },
+            { "zone": "E", "land": 8, "x": 480.0, "z": 420.0, "gr": 10.0 },
+            { "zone": "SO", "land": 4, "x": 100.0, "z": 900.0, "gr": 5.0 },
+            { "zone": "NE", "land": 0, "x": 900.0, "z": 100.0 }
+        ],
+        "power": { "c": { "sol": 1.0 }, "zones": [
+            { "z": "C", "sol": { "o": { "n": 10, "hp": 3000, "dps": 200 }, "e": { "n": 0, "hp": 0, "dps": 0 } } },
+            { "z": "E", "sol": { "o": { "n": 8, "hp": 2400, "dps": 160 }, "e": { "n": 6, "hp": 1800, "dps": 120 } } }
+        ] }
+    });
+    let mut t = Tracker::default();
+    feed(&mut t, 0.0, &v, 0, 0);
+    // C et E (à 82) forment un groupe de 18 nommé C ; SO (4 unités) est ignoré ; NE sans terrestre aussi
+    assert_eq!(t.last.len(), 1);
+    assert_eq!(t.last[0].id, "C");
+    assert_eq!(t.last[0].land, 18);
+    assert!(t.last[0].r >= 30.0 && t.last[0].r <= 100.0);
+    assert!(t.start(0.0, Some("SO")).is_err());
+}
+
+#[test]
+fn start_refuses_when_not_in_deficit() {
+    let mut t = Tracker::default();
+    feed(&mut t, 0.0, &intel(40.0, 10.0, 1.0), 0, 0);
+    assert!(t.start(0.0, Some("NE")).unwrap_err().contains("pas en déficit"));
+    assert!(t.start(0.0, None).is_err());
+}
+
+#[test]
+fn loss_pressure_raises_enter_threshold() {
+    // R = 1,0 : stable en calme, en déficit quand l'équipe perd 3 fois plus qu'elle détruit
+    let mut calm = Tracker::default();
+    feed(&mut calm, 0.0, &intel(20.0, 20.0, 1.0), 300, 300);
+    assert!(calm.deficits().is_empty());
+    let mut hurt = Tracker::default();
+    feed(&mut hurt, 0.0, &intel(20.0, 20.0, 1.0), 100, 700);
+    assert_eq!(hurt.deficits().len(), 1);
+}

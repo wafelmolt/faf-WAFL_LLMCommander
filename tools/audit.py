@@ -186,7 +186,7 @@ def parse_bridge(path, game_path):
     lines = cut_bridge(path, game_path)[1]
     b = {'calls': {}, 'ras': 0, 'said': [], 'removed': 0, 'r429': 0, 'cost': 0.0, 'first_ms': [],
          'total_ms': [], 'refused_tags': [], 'alerts': 0, 'lines': len(lines),
-         'lat': {}, 'providers': {}}
+         'lat': {}, 'providers': {}, 'retreats': []}
     cur, prompt = None, None  # appel en cours : (type, réflexion) ; jetons du prompt estimés
     for l in lines:
         m = re.match(r'\[llm\] (.+?) réfléchit…(?: \((.+)\))?$', l)
@@ -232,6 +232,8 @@ def parse_bridge(path, game_path):
             b['r429'] += 1
         elif l.startswith('[alerte]'):
             b['alerts'] += 1
+        elif l.startswith('[repli]'):
+            b['retreats'].append(l[len('[repli]'):].strip())
         elif 'balise [[' in l and 'refusée' in l:
             b['refused_tags'].append(l.split('refusée :', 1)[-1].strip())
         else:
@@ -595,6 +597,9 @@ class Audit:
         for l in g.levers:
             if not l.get('ok') and not l.get('quiet'):
                 self.find('info', 'levier_refuse', l['tick'], f"{l.get('type')} {l.get('arg') or ''} : {l.get('why')}")
+        # repli par groupe : une ligne du pont par transition, avec R et les seuils calculés (issue #106)
+        for line in (self.b or {}).get('retreats', []):
+            self.find('info', 'repli', 0, line)
         if self.b and self.b['removed']:
             self.find('info', 'promesse_retiree', 0, f"{self.b['removed']} promesse(s) de don retirée(s) par le pont")
 
