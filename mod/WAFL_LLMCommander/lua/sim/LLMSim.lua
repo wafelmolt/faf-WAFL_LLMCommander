@@ -2827,11 +2827,19 @@ Actions.eco = function(a)
     local i = ArmyIndexOf(brain)
     if a.mode == 'normal' then
         brain.WAFL_EcoUntil = nil
+        local guard = Eco[i] and Eco[i].guard
         Eco[i] = nil
-        RestoreFocus(i)
+        if not guard then RestoreFocus(i) end   -- la garde ne touche pas l'orientation
         return Lever(a, true, 'normal')
     end
     local minutes = math.max(1, math.min(MAX_MINUTES, tonumber(a.minutes) or 5))
+    if a.mode == 'guard' then
+        -- repli general (issue #110) : seulement le drapeau, sans posture TECH ni orientation tech
+        -- (ils contrediraient tortue + production defense). Pose/renouvele par le pont, retire a la sortie.
+        brain.WAFL_EcoUntil = GetGameTimeSeconds() + minutes * 60
+        Eco[i] = { untilTick = GetGameTick() + minutes * 600, guard = true }
+        return Lever(a, true, 'garde ' .. minutes .. ' min', true)
+    end
     local err = Actions.posture({ army = a.army, type = 'posture', phase = 'TECH', minutes = minutes, quiet = true })
     -- Actions.posture a deja emis son propre evenement ; on emet celui d'eco ensuite
     local f = Actions.focus({ army = a.army, type = 'focus', focus = 'tech', minutes = minutes })
