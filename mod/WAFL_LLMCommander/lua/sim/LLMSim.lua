@@ -2078,6 +2078,18 @@ Actions.say = function(a)
     return nil
 end
 
+-- Annonce du modele qui pilote une IA : chat « tous » visible de chaque joueur (0.3).
+-- Les noms d'IA ne sont jamais modifies ; l'etiquette sur l'ACU est une etape a part.
+Actions.announce = function(a)
+    local brain = FindAIBrain(a.army)
+    if not brain then return 'armee inconnue' end
+    if type(a.label) ~= 'string' or a.label == '' then return 'modele vide' end
+    local text = type(a.text) == 'string' and a.text or a.label
+    if string.len(text) > MAX_TEXT then text = string.sub(text, 1, MAX_TEXT) end
+    import('/lua/SimSyncUtils.lua').SyncAIChat({ group = 'all', text = text, sender = brain.Nickname })
+    return nil
+end
+
 -- Mesure du temps aller-retour : le pont compare le tick de reception au sien.
 Actions.ping = function(a)
     Json.Emit('pong', { tick = GetGameTick(), id = a.id })

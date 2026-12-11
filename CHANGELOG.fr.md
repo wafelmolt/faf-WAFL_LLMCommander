@@ -6,6 +6,9 @@ Toutes les évolutions du mod `WAFL_LLMCommander` et du pont `wafl-llm-bridge`.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Depuis la 0.1.0-preview, la version est celle du fichier `VERSION` (semver) ; avant, vN (`version` de `mod_info.lua`, suffixe `vN` de l'uid).
 Les archives non validées en partie s'appellent `-SNAPSHOT.aaaammjj+SHA`.
 
+## [0.3.0-preview] — non publiée (non validée en partie)
+- Chat : au début de partie, le pont annonce le modèle qui pilote chaque IA (« <IA> (équipe N) est pilotée par <modèle> »), dans le chat « tous ». Nouvelle action `announce`. La ligne de log du pont `[llm] <IA> réfléchit…` porte le nom du modèle. Non testé en partie.
+
 ## [0.2.0-preview] — 08/12/2026 (non validée en partie)
 - Lobby : icône du fournisseur à côté du modèle choisi (`.dds` 16x16 dans `textures/llm/`, issues de Lobe Icons, Remix Icon ou de monogrammes maison ; statut par icône dans `docs/icon-licenses.md`, générateur `tools/gen_icons.py`). Le pont choisit l'icône d'après le nom du modèle ou l'adresse de l'API, ou `icon =` dans `models.toml`.
 - Lobby : la colonne « llm » roule (clic gauche suivant, clic droit précédent) entre « aucun » et les modèles du pool, au lieu d'un On/Off ; `WAFL_LLM` devient un identifiant de modèle (chaîne ; `true` reste lu comme le modèle par défaut). Pont : pool de modèles par `--model` répété ou `~/.config/wafl-llm/models.toml` (`--models FICHIER` ; `provider`, `base_url`, `key_env`, `effort`, `label` par modèle ; `--model` surcharge le fichier) ; chaque IA interroge son modèle (première entrée = défaut). Le pont écrit `inbox/models.lua` au démarrage : le lobby liste les modèles sans saisie (à vérifier en jeu). Conception : `docs/design-llm-per-slot.md`.
