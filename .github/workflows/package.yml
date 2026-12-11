@@ -1,7 +1,9 @@
 # [WAFL] LLM Commander - compile, teste et empaquette le mod et le pont.
 # Archive : WAFL_LLMCommander_<VERSION>-SNAPSHOT.aaaammjj+SHA (branches, PR)
-#           bridge-<VERSION> : pré-version glissante (pont Linux/Windows seuls) mise à jour à chaque push sur release/*
-#           WAFL_LLMCommander_<VERSION> (tag v<VERSION> : publiée en Release, pré-version si suffixe -preview ; VERSION = fichier VERSION)
+#           snapshot-<VERSION> : pré-version glissante (mod + pont, deux zips) réécrite à chaque push sur release/* ;
+#             titre, noms de fichiers et corps portent la date et le SHA du commit
+#           WAFL_LLMCommander_<VERSION> (tag v<VERSION> ou <VERSION> : Release stable, pré-version si suffixe -preview ; VERSION = fichier VERSION)
+# Le mod et le pont sont indissociables : chaque Release contient toujours les deux (WAFL_LLMCommander_*.zip + wafl-llm-bridge_*.zip).
 name: package
 
 # Une PR lance une seule CI (plus de doublon push + pull_request sur la même branche) ;
@@ -11,7 +13,14 @@ on:
     branches: [main, "release/**"]
     tags: ["v*", "[0-9]*"]
   pull_request:
+  # Republier les fichiers d'une Release de tag déjà créée à la main (l'UI GitHub est le seul moyen de poser un tag) :
+  # lancer sur main avec `tag` = nom du tag ; le code du tag est reconstruit et déposé dans sa Release.
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag à republier (ex. 0.2.0-preview) ; vide = build normale"
+        required: false
+        default: ""
 
 concurrency:
   group: package-${{ github.head_ref || github.ref }}
@@ -20,6 +29,9 @@ concurrency:
 permissions:
   contents: write
 
+env:
+  RELTAG: ${{ inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name || '') }}
+
 jobs:
   package:
     runs-on: ubuntu-latest
@@ -27,6 +39,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || '' }}
 
       # Caches GitHub : paquets apt (MinGW), pip (lupa), dépendances et compilation Rust.
       - name: Paquets apt (MinGW, zip), en cache
@@ -105,7 +119,7 @@ jobs:
         id: name
         run: |
           N=$(tr -d '[:space:]' < VERSION)
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+          if [ -n "$RELTAG" ]; then
             SUFFIX=""; DEBUG="+debug"
           else
             SHA=$(git rev-parse --short HEAD)
@@ -139,6 +153,17 @@ jobs:
             cp README.md "$P/LISEZMOI.md"
             (cd dist && zip -qr "$(basename "$P").zip" "$(basename "$P")")
           done
+          # Zips de Release : le mod seul, le pont seul (binaires + env.example + lanceur)
+          S="${{ steps.name.outputs.suffix }}"; N=$(tr -d '[:space:]' < VERSION)
+          mkdir -p rel
+          for PROFILE in classic debug; do
+            if [ $PROFILE = classic ]; then SRC="dist/${{ steps.name.outputs.pkg }}"; OUT="${{ steps.name.outputs.pkg }}"; else SRC="dist/${{ steps.name.outputs.debugpkg }}"; OUT="${{ steps.name.outputs.debugpkg }}"; fi
+            (cd "$SRC" && zip -qr "$GITHUB_WORKSPACE/rel/$OUT-mod.zip" WAFL_LLMCommander)
+          done
+          B="wafl-llm-bridge_$N$S"
+          mkdir -p "rel/$B" && cp "dist/${{ steps.name.outputs.pkg }}"/bin/* "rel/$B/"
+          (cd rel && zip -qr "$B.zip" "$B" && rm -rf "$B")
+          (cd rel && sha256sum *.zip > SHA256SUMS.txt)
 
       # Artefact = le dossier lui-même (un seul zip, fait par GitHub). GitHub y perd les droits
       # d'exécution : le lanceur se lance avec « bash » et rend le pont exécutable lui-même.
@@ -155,30 +180,35 @@ jobs:
           path: dist/${{ steps.name.outputs.debugpkg }}/
           retention-days: 30
 
-      - name: Release (tag vN seulement)
-        if: startsWith(github.ref, 'refs/tags/')
+      # Release stable (tag) : mod + pont, zips séparés, SHA256SUMS.
+      - name: Release (tag)
+        if: env.RELTAG != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          PRE=""; case "$GITHUB_REF_NAME" in *-*) PRE="--prerelease";; esac
-          gh release create "$GITHUB_REF_NAME" $PRE "dist/${{ steps.name.outputs.pkg }}.zip" "dist/${{ steps.name.outputs.debugpkg }}.zip" \
-            --title "${{ steps.name.outputs.pkg }}" --notes "Auteur : Wafèlmolt. Voir CHANGELOG.md."
+          PRE=""; case "$RELTAG" in *-*) PRE="--prerelease";; esac
+          SHA=$(git rev-parse HEAD)
+          NOTES="Commit: $SHA. Mod and Rust bridge are built together and must be used together: install WAFL_LLMCommander_*-mod.zip as a mod, wafl-llm-bridge_*.zip holds the Linux/Windows binaries, env.example and wafl-llm-run.sh. See CHANGELOG.md. Author: Wafèlmolt."
+          if gh release view "$RELTAG" >/dev/null 2>&1; then
+            # Release déjà créée à la main (seul moyen de poser un tag) : on y dépose les fichiers
+            # et on garde ses notes ; notes par défaut seulement si elles sont vides.
+            gh release upload "$RELTAG" rel/* --clobber
+            BODY=$(gh release view "$RELTAG" --json body --jq .body)
+            if [ -z "$(printf '%s' "$BODY" | tr -d '[:space:]')" ]; then gh release edit "$RELTAG" --notes "$NOTES"; fi
+          else
+            gh release create "$RELTAG" $PRE --target "$SHA" rel/* --title "${{ steps.name.outputs.pkg }}" --notes "$NOTES"
+          fi
 
-      # Pont seul, pour le pack : le pack n'embarque que la partie mod. Pré-version glissante
-      # « bridge-<VERSION> », recréée à chaque push sur release/* (le pack nightly y pointe).
-      - name: Pré-version du pont (push sur release/*)
+      # Instantané glissant « snapshot-<VERSION> », recréé à chaque push sur release/* (le pack nightly y pointe).
+      # Identifié par la date et le SHA : titre, noms de fichiers, corps.
+      - name: Instantané (push sur release/*)
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          N=$(tr -d '[:space:]' < VERSION); TAG="bridge-$N"; SHA=$(git rev-parse --short HEAD)
+          N=$(tr -d '[:space:]' < VERSION); TAG="snapshot-$N"; SHA=$(git rev-parse --short HEAD)
           S="${{ steps.name.outputs.suffix }}"
-          mkdir -p bridge-out
-          cp bridge/target/release/wafl-llm-bridge "bridge-out/wafl-llm-bridge-linux$S"
-          cp bridge/target/x86_64-pc-windows-gnu/release/wafl-llm-bridge.exe "bridge-out/wafl-llm-bridge-windows$S.exe"
-          cp launcher/wafl-llm-run.sh launcher/env.example bridge-out/
-          (cd bridge-out && sha256sum * > SHA256SUMS.txt)
           gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
-          gh release create "$TAG" --prerelease --target "$GITHUB_SHA" bridge-out/* \
-            --title "Bridge $N ($SHA)" \
-            --notes "Rust bridge (Linux, Windows) built from $GITHUB_REF_NAME @ $SHA, matching the mod in pack release/* of the same commit. Put the binary in the mod's bin/ folder. Author: Wafèlmolt."
+          gh release create "$TAG" --prerelease --target "$GITHUB_SHA" rel/* \
+            --title "$N $S" \
+            --notes "Rolling snapshot, rewritten on every push to $GITHUB_REF_NAME. Commit: $GITHUB_SHA (https://github.com/$GITHUB_REPOSITORY/commit/$GITHUB_SHA). Mod and Rust bridge are built from the same commit and must be used together: install WAFL_LLMCommander_*-mod.zip as a mod, wafl-llm-bridge_*.zip holds the Linux/Windows binaries, env.example and wafl-llm-run.sh. Author: Wafèlmolt."
