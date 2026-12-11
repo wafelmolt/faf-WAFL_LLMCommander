@@ -88,11 +88,14 @@ class Game:
         self.sent = self.acks = self.errors = self.bad = 0
         self.ack_lat = []
         self.samples = []       # (session_s, game_s, heap_mb)
+        self.mod_version = None  # ligne « [WAFL] LLM Commander mod X » du sim
         self.jsonstats = None   # dernier JsonStats du client (stats de fin par armée)
         sent_at = {}
         tick = 0
         with open(path, encoding='utf-8', errors='replace') as f:
             for line in f:
+                if '[WAFL] LLM Commander mod ' in line and not self.mod_version:
+                    self.mod_version = line.split('[WAFL] LLM Commander mod ', 1)[1].strip().split()[0]
                 if 'JsonStats' in line and '{' in line:
                     try:
                         self.jsonstats = json.loads(line[line.index('{'):]).get('stats')
@@ -181,12 +184,26 @@ def cut_bridge(path, game_path):
     return head, lines
 
 
+def bridge_banner(path):
+    """Version, commit et branche du pont (derniere banniere `[WAFL] pont LLM v...` du journal)."""
+    out = {}
+    try:
+        with open(path, encoding='utf-8', errors='replace') as f:
+            for l in f:
+                m = re.search(r'\[WAFL\] pont LLM v(\S+)(?: \(commit (\S+), branche (.+?)\))?', l)
+                if m:
+                    out = {'versionPont': m[1], **({'commit': m[2], 'branche': m[3]} if m[2] else {})}
+    except OSError:
+        pass
+    return out
+
+
 def parse_bridge(path, game_path):
     """Section du journal du pont qui concerne cette partie."""
     lines = cut_bridge(path, game_path)[1]
     b = {'calls': {}, 'ras': 0, 'said': [], 'removed': 0, 'r429': 0, 'cost': 0.0, 'first_ms': [],
          'total_ms': [], 'refused_tags': [], 'alerts': 0, 'lines': len(lines),
-         'lat': {}, 'providers': {}}
+         'lat': {}, 'providers': {}, 'banner': bridge_banner(path)}
     cur, prompt = None, None  # appel en cours : (type, réflexion) ; jetons du prompt estimés
     for l in lines:
         m = re.match(r'\[llm\] (.+?) réfléchit…(?: \((.+)\))?$', l)
@@ -612,7 +629,8 @@ def to_xml(a):
     root = ET.Element(q('audit'), {
         'schemaVersion': SCHEMA_VERSION, 'partie': gid[1] if gid else os.path.basename(g.path),
         'genere': datetime.datetime.now().astimezone().isoformat(timespec='seconds')})
-    ET.SubElement(root, q('source'), {'log': os.path.basename(g.path), 'pont': 'oui' if b else 'non'})
+    ET.SubElement(root, q('source'), {'log': os.path.basename(g.path), 'pont': 'oui' if b else 'non',
+                                      **{k: v for k, v in {'versionMod': g.mod_version, **(b or {}).get('banner', {})}.items() if v}})
     arm = ET.SubElement(root, q('armees'))
     for x in g.armies:
         ET.SubElement(arm, q('armee'), {'i': str(x['i']), 'nom': x.get('nick', '?'),

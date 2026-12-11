@@ -91,6 +91,9 @@ jobs:
 
       - name: Compilation Linux et Windows
         working-directory: bridge
+        env:
+          WAFL_GIT_SHA: ${{ github.sha }}
+          WAFL_GIT_BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
           cargo build --release
           cargo build --release --target x86_64-pc-windows-gnu

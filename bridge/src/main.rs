@@ -887,6 +887,14 @@ impl Bridge {
                     "[pont] jeu prêt (sim), état toutes les {} s de jeu",
                     self.period()
                 );
+                match v["mod"].as_str() {
+                    Some(m) if m == env!("WAFL_VERSION") => println!("[pont] mod WAFL_LLMCommander {m}"),
+                    Some(m) => eprintln!(
+                        "[pont] ⚠ mod WAFL_LLMCommander {m} ≠ pont {} : versions différentes",
+                        env!("WAFL_VERSION")
+                    ),
+                    None => eprintln!("[pont] ⚠ mod WAFL_LLMCommander sans numéro de version (0.2 ou avant)"),
+                }
             }
             "poll" => {
                 self.live = !self.host_refused;
@@ -4463,8 +4471,10 @@ fn main() {
         }
     }
     println!(
-        "[WAFL] pont LLM v{} — auteur Wafèlmolt",
-        env!("CARGO_PKG_VERSION")
+        "[WAFL] pont LLM v{} (commit {}, branche {}) — auteur Wafèlmolt",
+        env!("WAFL_VERSION"),
+        env!("WAFL_GIT_SHA"),
+        env!("WAFL_GIT_BRANCH")
     );
     match cfg.pool.first().map(|e| &e.provider) {
         Some(p) => {

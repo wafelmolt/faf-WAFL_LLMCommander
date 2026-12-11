@@ -1924,7 +1924,9 @@ end
 local function StateThread()
     WaitSeconds(2)
     SetCadence(ScenarioInfo and ScenarioInfo.Options and ScenarioInfo.Options.WAFL_LLM_StatePeriod)
-    Json.Emit('sim_hello', { proto = PROTOCOL, tick = GetGameTick(), state_period = Cad.secs, trend_secs = Cad.trend })
+    local modVersion = import('/mods/WAFL_LLMCommander/lua/Version.lua').VERSION
+    LOG('[WAFL] LLM Commander mod ' .. modVersion)
+    Json.Emit('sim_hello', { mod = modVersion, proto = PROTOCOL, tick = GetGameTick(), state_period = Cad.secs, trend_secs = Cad.trend })
     --#DEBUG-BEGIN
     -- Bissection de la memoire (mesure) : WAFL_LLM_Bisect = full (tout), state (etat + sonde, sans leviers ni
     -- releves ACU), etapes (comme state, avec le renseignement active par paliers de 4 min) ou probe (sonde seule). Defaut full : comportement inchange.
