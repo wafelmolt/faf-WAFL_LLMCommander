@@ -66,6 +66,8 @@
                   <xs:attribute name="humain" type="xs:boolean" use="required"/>
                   <xs:attribute name="llm" type="xs:boolean" use="required"/>
                   <xs:attribute name="allies" type="xs:string" use="required"/>
+                  <!-- 0.3 : modèle qui pilote l'armée (label du pont, sinon choix du lobby) -->
+                  <xs:attribute name="modele" type="xs:string"/>
                 </xs:complexType>
               </xs:element>
             </xs:sequence>
@@ -131,6 +133,29 @@
                   <xs:attribute name="premierTexteMax" type="xs:nonNegativeInteger"/>
                   <xs:attribute name="jetonsPromptMedian" type="xs:nonNegativeInteger"/>
                   <xs:attribute name="jetonsEntreeMedian" type="xs:nonNegativeInteger"/>
+                </xs:complexType>
+              </xs:element>
+              <!-- 0.3 : un élément par modèle du pool (nom vide = journal d'avant la 0.3) ; erreursHttp = hors 429 -->
+              <xs:element name="modele" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="erreur" minOccurs="0" maxOccurs="unbounded">
+                      <xs:complexType>
+                        <xs:simpleContent>
+                          <xs:extension base="xs:string">
+                            <xs:attribute name="code" type="xs:string" use="required"/>
+                            <xs:attribute name="n" type="xs:positiveInteger" use="required"/>
+                          </xs:extension>
+                        </xs:simpleContent>
+                      </xs:complexType>
+                    </xs:element>
+                  </xs:sequence>
+                  <xs:attribute name="nom" type="xs:string" use="required"/>
+                  <xs:attribute name="appels" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="reussites" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="erreursHttp" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="reessais" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="fournisseur" type="xs:string"/>
                 </xs:complexType>
               </xs:element>
             </xs:sequence>
@@ -362,6 +387,100 @@
                 </xs:complexType>
               </xs:element>
             </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+
+        <!-- 0.3 : replis par groupe (terre #107, air #112), repli général (#109) et garde éco (#116) -->
+        <xs:element name="replis" minOccurs="0">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="bilan" minOccurs="0" maxOccurs="3">
+                <xs:complexType>
+                  <xs:attribute name="nature" use="required">
+                    <xs:simpleType>
+                      <xs:restriction base="xs:string">
+                        <xs:enumeration value="terre"/>
+                        <xs:enumeration value="air"/>
+                        <xs:enumeration value="general"/>
+                      </xs:restriction>
+                    </xs:simpleType>
+                  </xs:attribute>
+                  <xs:attribute name="entrees" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="sortis" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="ordres" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="viaLLM" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="sansLLM" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="fins" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="finForce" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="finMenace" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="finBilan" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="finPlafond" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="finDisparu" type="xs:nonNegativeInteger" use="required"/>
+                </xs:complexType>
+              </xs:element>
+              <!-- une ligne `[repli]` du pont, dans l'ordre du journal (le journal n'a pas de tick) -->
+              <xs:element name="evenement" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:attribute name="nature" type="xs:string" use="required"/>
+                  <xs:attribute name="evt" type="xs:string" use="required"/>
+                  <xs:attribute name="nom" type="xs:string" use="required"/>
+                  <xs:attribute name="groupe" type="xs:string" use="required"/>
+                  <xs:attribute name="ia" type="xs:integer"/>
+                  <xs:attribute name="r" type="xs:decimal"/>
+                  <xs:attribute name="seuil" type="xs:decimal"/>
+                  <xs:attribute name="sortie" type="xs:decimal"/>
+                  <xs:attribute name="via" type="xs:string"/>
+                  <xs:attribute name="raison" type="xs:string"/>
+                  <xs:attribute name="part" type="xs:nonNegativeInteger"/>
+                  <xs:attribute name="n" type="xs:nonNegativeInteger"/>
+                  <xs:attribute name="est" type="xs:decimal"/>
+                </xs:complexType>
+              </xs:element>
+              <!-- levier `retreat start` vu côté sim, avec les pertes de masse 3 min avant/après -->
+              <xs:element name="repliSim" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:attribute name="t" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="ia" type="xs:integer" use="required"/>
+                  <xs:attribute name="ok" type="xs:boolean" use="required"/>
+                  <xs:attribute name="raison" type="xs:string" use="required"/>
+                  <xs:attribute name="pertesNous" type="xs:nonNegativeInteger"/>
+                  <xs:attribute name="pertesAdversaire" type="xs:nonNegativeInteger"/>
+                  <xs:attribute name="pertesNousAvant" type="xs:nonNegativeInteger"/>
+                  <xs:attribute name="pertesAdversaireAvant" type="xs:nonNegativeInteger"/>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+            <!-- leviers du sim : retreat start (appliqués/refusés), eco guard, posture TURTLE/NORMAL -->
+            <xs:attribute name="retreatOk" type="xs:nonNegativeInteger" use="required"/>
+            <xs:attribute name="retreatRefuse" type="xs:nonNegativeInteger" use="required"/>
+            <xs:attribute name="ecoGuard" type="xs:nonNegativeInteger" use="required"/>
+            <xs:attribute name="ecoGuardRefuse" type="xs:nonNegativeInteger" use="required"/>
+            <xs:attribute name="turtle" type="xs:nonNegativeInteger" use="required"/>
+            <xs:attribute name="normal" type="xs:nonNegativeInteger" use="required"/>
+          </xs:complexType>
+        </xs:element>
+
+        <!-- 0.3 : registre de cibles virtuelles (#118, observation seule). Format de la ligne `[cible]`
+             pas encore figé : le texte est gardé tel quel, `etat` est son premier mot. « Destroyed » =
+             disparue du relevé depuis 2 relevés, destruction non prouvée. -->
+        <xs:element name="cibles" minOccurs="0">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="cible" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:simpleContent>
+                    <xs:extension base="xs:string">
+                      <xs:attribute name="equipe" type="xs:positiveInteger" use="required"/>
+                      <xs:attribute name="id" type="xs:string" use="required"/>
+                      <xs:attribute name="etat" type="xs:string" use="required"/>
+                      <xs:attribute name="changements" type="xs:positiveInteger" use="required"/>
+                    </xs:extension>
+                  </xs:simpleContent>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+            <xs:attribute name="changements" type="xs:positiveInteger" use="required"/>
+            <xs:attribute name="cibles" type="xs:positiveInteger" use="required"/>
           </xs:complexType>
         </xs:element>
 
