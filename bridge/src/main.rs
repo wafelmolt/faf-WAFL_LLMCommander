@@ -2884,6 +2884,10 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 );
                 if self.ai_kind(army) == "m28" {
                     self.queue(
+                        Action::Lever { army, kind: "eco", fields: vec![("mode", "normal".into()), ("minutes", "1".into())] },
+                        None,
+                    );
+                    self.queue(
                         Action::Lever { army, kind: "focus", fields: vec![("focus", "none".into()), ("minutes", "1".into())] },
                         None,
                     );
@@ -3002,6 +3006,13 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         if !turtle {
             self.queue(
                 Action::Lever { army, kind: "posture", fields: vec![("phase", "TURTLE".into()), ("minutes", GENERAL_HOLD_MIN.into())] },
+                None,
+            );
+        }
+        // éco (garde) : seulement le drapeau d'alliés, sans TECH ; état posé ici, rétabli à la sortie
+        if self.ai_kind(army) == "m28" && ival(&lv, "eco_s") <= GENERAL_RENEW_S {
+            self.queue(
+                Action::Lever { army, kind: "eco", fields: vec![("mode", "guard".into()), ("minutes", GENERAL_HOLD_MIN.into())] },
                 None,
             );
         }
@@ -3237,7 +3248,7 @@ choisis une autre cible ou un autre levier (ou attends que sa frappe avance ou e
         let get = |k: &str| fields.iter().find(|(f, _)| *f == k).map(|(_, v)| v.clone());
         match *kind {
             "posture" => get("phase"),
-            "eco" if get("mode").as_deref() != Some("normal") => Some("TECH".into()),
+            "eco" if !matches!(get("mode").as_deref(), Some("normal") | Some("guard")) => Some("TECH".into()),
             _ => None,
         }
     }
@@ -4829,6 +4840,14 @@ mod tests {
         FeatTrack, FEAT_SUSTAIN_SECS,
     };
     use std::time::{Duration, Instant};
+    /// Éco « garde » du repli général : ne force ni TECH ni changement de posture (contrairement à « on »).
+    #[test]
+    fn eco_garde_ne_force_pas_la_posture() {
+        let eco = |m: &str| super::Action::Lever { army: 2, kind: "eco", fields: vec![("mode", m.into())] };
+        assert_eq!(super::Bridge::posture_of(&eco("on")).as_deref(), Some("TECH"));
+        assert_eq!(super::Bridge::posture_of(&eco("guard")), None);
+        assert_eq!(super::Bridge::posture_of(&eco("normal")), None);
+    }
     /// 2 équipes réelles de 2 IA (1+3 contre 2+4), les 4 pilotées : aucune équipe ne mélange les camps.
     #[test]
     fn equipe_ia_suit_les_alliances_reelles() {
