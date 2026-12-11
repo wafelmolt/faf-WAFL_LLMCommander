@@ -2913,21 +2913,20 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             "[repli] {nick} groupe {} : repli ({via}), R {:.2} < {:.2}, sortie à {:.2}, plafond {:.0} s, centre ({:.0}, {:.0}) rayon {:.0}",
             e.id, e.ratio, e.th.enter, e.th.exit, cap, e.x, e.z, e.r
         );
-        self.queue(
-            Action::Lever {
-                army,
-                kind: "retreat",
-                fields: vec![
-                    ("mode", "start".into()),
-                    ("group", e.id),
-                    ("x", format!("{:.0}", e.x)),
-                    ("z", format!("{:.0}", e.z)),
-                    ("r", format!("{:.0}", e.r)),
-                    ("cap", format!("{cap:.0}")),
-                ],
-            },
-            None,
-        );
+        let mut fields = vec![
+            ("mode", "start".into()),
+            ("group", e.id),
+            ("x", format!("{:.0}", e.x)),
+            ("z", format!("{:.0}", e.z)),
+            ("r", format!("{:.0}", e.r)),
+            ("cap", format!("{cap:.0}")),
+        ];
+        if e.domain == retreat::Domain::Naval {
+            // flotte : le sim ne prend que les navires du bassin et replie vers un port allié de ce bassin
+            fields.push(("domain", "naval".into()));
+            fields.push(("pond", e.pond.to_string()));
+        }
+        self.queue(Action::Lever { army, kind: "retreat", fields }, None);
         Ok(())
     }
 
@@ -2980,14 +2979,15 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         let tr = self.retreat.get(&me)?;
         let mut parts = Vec::new();
         for e in &tr.last {
+            let kind = if e.domain == retreat::Domain::Naval { "flotte" } else { "groupe" };
             if e.active {
                 parts.push(format!(
-                    "groupe {} ({} unités) en repli, R {:.2} (sortie à {:.2}) : il se termine tout seul",
+                    "{kind} {} ({} unités) en repli, R {:.2} (sortie à {:.2}) : il se termine tout seul",
                     e.id, e.land, e.ratio, e.th.exit
                 ));
             } else if e.deficit {
                 parts.push(format!(
-                    "groupe {} ({} unités) EN DÉFICIT : R {:.2} sous le seuil {:.2} (R = force du groupe ÷ ennemi estimé ; sous 1, il perd) ; outil repli possible",
+                    "{kind} {} ({} unités) EN DÉFICIT : R {:.2} sous le seuil {:.2} (R = force du groupe ÷ ennemi estimé ; sous 1, il perd) ; outil repli possible",
                     e.id, e.land, e.ratio, e.th.enter
                 ));
             }

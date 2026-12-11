@@ -576,14 +576,14 @@ numéro de blob) et justifiée par ce que TON équipe a vu. Une toutes les 30 s 
     });
     let repli = json!({
         "name": "repli",
-        "description": "Replie vers ta base UN groupe de tes unités terrestres qui perd (voir « Groupes » dans « Tes leviers » : \
-    seuls les groupes en déficit sont proposés). Le jeu mesure le rapport de force du groupe contre l'ennemi estimé ; \
+        "description": "Replie UN groupe de tes unités terrestres (vers ta base) ou UNE flotte (vers un port allié du même bassin) qui perd (voir « Groupes » dans « Tes leviers » : \
+    seuls les groupes et flottes en déficit sont proposés). Le jeu mesure le rapport de force du groupe contre l'ennemi estimé ; \
     le repli s'arrête de lui-même quand le groupe est reconstitué, que la menace est levée ou que le bilan se renverse : \
     il n'y a pas de durée à donner. Sans groupe : si la part des unités en déficit le justifie (voir « Groupes »), c'est un repli général (tous les groupes en déficit, posture tortue et production défense, rétablies à la fin) ; sinon le groupe le plus faible. Les unités déjà en mission ne sont pas prises.",
         "parameters": {
             "type": "object",
             "properties": {
-                "groupe": { "type": "string", "enum": ZONES, "description": "nom du groupe (zone la plus lourde), voir « Groupes »" },
+                "groupe": { "type": "string", "description": "nom du groupe tel qu'écrit dans « Groupes » : zone la plus lourde (NE, C…) ou flotte (M3-NE)" },
             },
             "additionalProperties": false,
         }

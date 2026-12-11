@@ -933,6 +933,34 @@ local POWER_EVERY = 3        -- une mesure tous les 3 releves (15 s) : cout born
 local PowerCount = {}
 local PowerLevelsDone = false
 
+-- Flottes (repli naval, issue #110). Table globale (limite de 200 locales par fonction en Lua 5.0).
+-- Un bassin = un label d'eau du maillage de navigation (NavUtils) : un navire ne replie pas par la terre.
+-- Sans maillage, le label vaut 0 (un seul bassin) : le pont ne distingue plus que par zone.
+LLMNavy = { nav = nil }
+
+function LLMNavy.Label(x, z)
+    if LLMNavy.nav == nil then
+        local ok, m = pcall(import, '/lua/sim/NavUtils.lua')
+        LLMNavy.nav = ok and m and m.GetLabel and m or false
+    end
+    if not LLMNavy.nav then return 0 end
+    local ok, lbl = pcall(LLMNavy.nav.GetLabel, 'Water', { x, GetSurfaceHeight(x, z), z })
+    return ok and tonumber(lbl) or 0
+end
+
+--- Entree (bassin, zone) du releve naval : camps, nombre d'unites a nous et leur barycentre.
+function LLMNavy.Entry(acc, x, z)
+    local zn = ZoneOf(x, z)
+    local lbl = LLMNavy.Label(x, z)
+    local key = lbl .. ':' .. zn
+    local e = acc[key]
+    if not e then
+        e = { p = lbl, zone = zn, own = Power.NewSide(), en = Power.NewSide(), n = 0, sx = 0, sz = 0, s2 = 0 }
+        acc[key] = e
+    end
+    return e
+end
+
 local function PowerZone(zones, zn)
     local z = zones[zn]
     if not z then
@@ -966,6 +994,7 @@ function PowerIntel(i, now)
     end
     local own, en = Power.NewSide(), Power.NewSide()
     local zones = {}
+    local navy = {}
     local supOwn, supEn, relays = SupplyAcc(), SupplyAcc(), 0
     -- nos groupes : toute l'equipe, ACU exclu (SACU inclus)
     local cat = Memo('combat_acu_out', function()
@@ -989,6 +1018,14 @@ function PowerIntel(i, now)
                         local pos = u:GetPosition()
                         Power.AddUnit(own, p, okh and hp or p.hp, alpha, air, true)
                         Power.AddUnit(PowerZone(zones, ZoneOf(pos[1], pos[3])).own, p, okh and hp or p.hp, alpha, air, true)
+                        if p.dg > 0 and EntityCategoryContains(categories.NAVAL, u) then
+                            local ne = LLMNavy.Entry(navy, pos[1], pos[3])
+                            Power.AddNaval(ne.own, p, okh and hp or p.hp, alpha, EntityCategoryContains(categories.SUBMERSIBLE, u) and true or false, true)
+                            ne.n = ne.n + 1
+                            ne.sx = ne.sx + pos[1]
+                            ne.sz = ne.sz + pos[3]
+                            ne.s2 = ne.s2 + pos[1] * pos[1] + pos[3] * pos[3]
+                        end
                     end
                 end
             end
@@ -1009,6 +1046,8 @@ function PowerIntel(i, now)
                 f.mob = EntityCategoryContains(categories.MOBILE, u) and true or false
                 f.air = EntityCategoryContains(categories.AIR, u) and true or false
                 f.cmd = EntityCategoryContains(categories.COMMAND, u) and true or false
+                f.nav = EntityCategoryContains(categories.NAVAL, u) and true or false
+                f.sub = f.nav and EntityCategoryContains(categories.SUBMERSIBLE, u) and true or false
             end
             if f.cp and f.mob and not f.cmd and (f.cp.dg > 0 or f.cp.da > 0) then
                 if f.seen == now then
@@ -1022,12 +1061,16 @@ function PowerIntel(i, now)
                 SupplyAdd(supEn, f.res, alpha)
                 Power.AddUnit(en, f.cp, hp, alpha, f.air, true)
                 Power.AddUnit(PowerZone(zones, ZoneOf(f.pos[1], f.pos[3])).en, f.cp, hp, alpha, f.air, true)
+                if f.nav then
+                    Power.AddNaval(LLMNavy.Entry(navy, f.pos[1], f.pos[3]).en, f.cp, hp, alpha, f.sub, true)
+                end
             end
         end
     end
     local vs = VisShare[i] or {}
     local c = { sol = vs.land or vs.naval or 1, air = vs.air or 1 }
     c.aa = c.sol
+    local cnav = vs.naval or 1
     local r, rv, est = {}, {}, {}
     for _, k in ipairs({ 'sol', 'air', 'aa' }) do
         local e = Power.Scale(en[k], c[k], SHARE_FLOOR)
@@ -1048,6 +1091,21 @@ function PowerIntel(i, now)
         if any then table.insert(zout, e) end
     end
     table.sort(zout, function(a, b) return a.z < b.z end)
+    -- flottes : une entree par (bassin, zone) ou nous avons des navires armes ou ou un ennemi naval est vu
+    local nout = {}
+    for _, ne in pairs(navy) do
+        local e = { p = ne.p, zone = ne.zone, n = ne.n }
+        if ne.n > 0 then
+            local cx, cz = ne.sx / ne.n, ne.sz / ne.n
+            e.x = Round(cx); e.z = Round(cz)
+            e.gr = Round(math.sqrt(math.max(0, ne.s2 / ne.n - cx * cx - cz * cz)))  -- rayon quadratique moyen
+        end
+        for _, k in ipairs({ 'sea', 'sub', 'asw' }) do
+            if ne.own[k].n > 0 or ne.en[k].n > 0 then e[k] = { o = Power.Out(ne.own[k]), e = Power.Out(ne.en[k]) } end
+        end
+        if e.sea or e.sub or e.asw then table.insert(nout, e) end
+    end
+    table.sort(nout, function(a, b) if a.p ~= b.p then return a.p < b.p end return a.zone < b.zone end)
     local sup = nil
     if SupplyMgr then
         sup = { own = SupplyOut(supOwn), en = SupplyOut(supEn), relays = relays }
@@ -1055,8 +1113,8 @@ function PowerIntel(i, now)
     return {
         own = { sol = Power.Out(own.sol), air = Power.Out(own.air), aa = Power.Out(own.aa) },
         en = { sol = Power.Out(en.sol), air = Power.Out(en.air), aa = Power.Out(en.aa) },
-        est = est, c = { sol = Round(c.sol * 100) / 100, air = Round(c.air * 100) / 100 },
-        r = r, rv = rv, sup = sup, zones = zout,
+        est = est, c = { sol = Round(c.sol * 100) / 100, air = Round(c.air * 100) / 100, nav = Round(cnav * 100) / 100 },
+        r = r, rv = rv, sup = sup, zones = zout, navy = nout,
     }
 end
 
@@ -2864,6 +2922,57 @@ function LLMRetreat.Unflag(units)
     end
 end
 
+-- Repli d'une flotte (issue #110). Meme principe que le terrestre (DLAI non modifie, recherche ponctuelle) avec
+-- deux differences : les unites sont celles du bassin d'eau `pond` dans le rayon `r` du pont (le rayon couvre aussi
+-- les petites flottes fusionnees), et le point d'arrivee est le port (usine navale) allie le plus proche DANS CE
+-- BASSIN : un navire ne replie pas par la terre. Sans port atteignable, pas d'ordre.
+function LLMRetreat.Naval(a, brain, i, P)
+    local x, z = tonumber(a.x), tonumber(a.z)
+    if not x or not z then return Lever(a, false, 'centre inconnu') end
+    local pond = tonumber(a.pond) or 0
+    local r = math.max(30, math.min(400, tonumber(a.r) or 100))
+    local cap = math.max(60, math.min(900, tonumber(a.cap) or 900))
+    local now = GetGameTimeSeconds()
+    local cat = Memo('retreat_naval', function()
+        return categories.NAVAL * categories.MOBILE - categories.COMMAND - categories.ENGINEER
+    end)
+    local units = {}
+    local ok, near = pcall(brain.GetUnitsAroundPoint, brain, cat, { x, GetSurfaceHeight(x, z), z }, r, 'Ally')
+    for _, u in ipairs(ok and near or {}) do
+        local busy = u[LLMRetreat.KEY] and (u[LLMRetreat.RESET] or 0) > now
+        if not u.Dead and u:GetAIBrain() == brain and u:GetFractionComplete() >= 1 and not busy then
+            local pos = u:GetPosition()
+            if pond == 0 or LLMNavy.Label(pos[1], pos[3]) == pond then table.insert(units, u) end
+        end
+    end
+    local n = table.getn(units)
+    if n < LLMRetreat.MIN_UNITS then
+        return Lever(a, false, 'moins de ' .. LLMRetreat.MIN_UNITS .. ' navires libres dans la flotte (' .. n .. ', les autres sont en mission)')
+    end
+    -- port : usine navale terminee d'un allie, dans le meme bassin, la plus proche de la flotte
+    local fcat = Memo('retreat_ports', function() return categories.NAVAL * categories.FACTORY * categories.STRUCTURE end)
+    local bx, bz, best = nil, nil, nil
+    for _, j in ipairs(TeamArmies(i)) do
+        for _, f in ipairs(ArmyBrains[j]:GetListOfUnits(fcat, false) or {}) do
+            if not f.Dead and f:GetFractionComplete() >= 1 then
+                local fp = f:GetPosition()
+                local d = (fp[1] - x) * (fp[1] - x) + (fp[3] - z) * (fp[3] - z)
+                if (not best or d < best) and (pond == 0 or LLMNavy.Label(fp[1], fp[3]) == pond) then
+                    best = d
+                    bx, bz = fp[1], fp[3]
+                end
+            end
+        end
+    end
+    if not bx then return Lever(a, false, 'aucun port allié atteignable dans ce bassin') end
+    local dist = math.sqrt(best)
+    local timeout = math.max(60, math.min(300, math.ceil(dist / LLMRetreat.SPEED)))
+    local okm, marched = pcall(P.MarchAsPlatoon, brain, units, { bx, GetSurfaceHeight(bx, bz), bz }, false, timeout, cap)
+    if not okm or not marched then return Lever(a, false, 'DLAI a refusé la marche : ' .. tostring(marched)) end
+    LLMRetreat.by[i][a.group or ''] = { units = units, start = GetGameTick(), timeout = timeout, cap = cap }
+    return Lever(a, true, n .. ' navires vers le port, plafond ' .. cap .. ' s')
+end
+
 Actions.retreat = function(a)
     local brain = FindAIBrain(a.army)
     if not brain then return Lever(a, false, 'armee inconnue') end
@@ -2876,6 +2985,7 @@ Actions.retreat = function(a)
     end
     local P = TryImport(DLAI .. 'DLAIPlatoons.lua')
     if not P or not P.MarchAsPlatoon then return Lever(a, false, 'DarkLegacyAI absent') end
+    if a.domain == 'naval' then return LLMRetreat.Naval(a, brain, i, P) end
     local x, z = tonumber(a.x), tonumber(a.z)
     local bx, bz = StartPos(brain)
     if not x or not z or not bx then return Lever(a, false, 'centre ou base inconnus') end

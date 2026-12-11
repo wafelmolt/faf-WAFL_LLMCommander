@@ -10,6 +10,10 @@
 --   air : unites aeriennes armees contre le sol (bombardiers, canonnieres)
 --   aa  : toutes les unites armees contre l'air (PV, DPS anti-air)
 -- Une unite peut etre dans deux classes (char avec flak : sol et aa).
+-- Classes navales (repli naval, issue #110), en plus des trois ci-dessus :
+--   sea : navires de surface armes (PV + bouclier mobile, DPS)
+--   sub : sous-marins armes (PV, DPS)
+--   asw : toutes les unites armees contre les sous-marins (PV, DPS des armes anti-marine)
 --
 -- Pour chaque classe : n, hp (PV reels), dps (DPS soutenu x alpha du ravitaillement),
 -- o (degats d'ouverture : salve de l'arme sol a plus grande portee, sommee), r (portee max).
@@ -22,7 +26,7 @@
 --   peu d'info (c bas) -> lineaire ; bonne info (c haut) -> quadratique ; melange geometrique.
 --------------------------------------------------------------------------------
 
-local CLASSES = { 'sol', 'air', 'aa' }
+local CLASSES = { 'sol', 'air', 'aa', 'sea', 'sub', 'asw' }
 
 -- Efficacite de cadence d'une unite selon sa reserve de ravitaillement (%), copie de
 -- WAFL_SupplyNetwork SupplyConfig.Levels (rof). Remplacee par la vraie table si le mod
@@ -78,15 +82,15 @@ local function WeaponNumbers(w)
     return dps, volley
 end
 
---- Profil de combat d'un blueprint : { dg, da, o, r, sh, hp }.
---- dg = DPS contre le sol/la mer, da = DPS anti-air, o = salve de l'arme sol a plus grande portee,
+--- Profil de combat d'un blueprint : { dg, da, dn, o, r, sh, hp }.
+--- dg = DPS contre le sol/la mer, da = DPS anti-air, dn = part de dg des armes anti-marine (torpilles), o = salve de l'arme sol a plus grande portee,
 --- r = sa portee, sh = PV du bouclier integre, hp = PV du blueprint (sans recherche).
 function CombatProfile(bp)
-    if not bp then return { dg = 0, da = 0, o = 0, r = 0, sh = 0, hp = 0 } end
+    if not bp then return { dg = 0, da = 0, dn = 0, o = 0, r = 0, sh = 0, hp = 0 } end
     local id = bp.BlueprintId or 'x'
     local p = Cache[id]
     if p then return p end
-    p = { dg = 0, da = 0, o = 0, r = 0, sh = 0, hp = (bp.Defense and bp.Defense.MaxHealth) or 0 }
+    p = { dg = 0, da = 0, dn = 0, o = 0, r = 0, sh = 0, hp = (bp.Defense and bp.Defense.MaxHealth) or 0 }
     for _, w in ipairs(bp.Weapon or {}) do
         local lbl = string.lower(w.Label or '')
         local wc = string.lower(w.WeaponCategory or '')
@@ -100,6 +104,7 @@ function CombatProfile(bp)
                 p.da = p.da + dps
             else
                 p.dg = p.dg + dps
+                if rc == 'UWRC_AntiNavy' or wc == 'anti navy' then p.dn = p.dn + dps end
                 local r = w.MaxRadius or 0
                 if r > p.r and r < 2000 then
                     p.r = r
@@ -141,6 +146,20 @@ function AddUnit(side, p, hp, alpha, isAir, mobile)
     end
     if p.da > 0 then
         AddTo(side.aa, hp, p.da * alpha, 0, 0)
+    end
+end
+
+--- Ajoute une unite navale : `isSub` = sous-marin. Classes sea/sub (DPS total) et asw (armes anti-marine).
+--- Independant de AddUnit (une unite navale y est aussi comptee en sol) : les classes navales ne servent
+--- qu'au repli naval, qui compare la surface a la surface et les sous-marins a l'anti-sous-marin.
+function AddNaval(side, p, hp, alpha, isSub, mobile)
+    alpha = alpha or 1
+    if p.dg > 0 then
+        local sh = mobile and p.sh or 0
+        AddTo(isSub and side.sub or side.sea, hp + sh, p.dg * alpha, p.o * alpha, p.r)
+    end
+    if (p.dn or 0) > 0 then
+        AddTo(side.asw, hp, p.dn * alpha, 0, 0)
     end
 end
 

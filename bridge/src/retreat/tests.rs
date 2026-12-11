@@ -340,3 +340,158 @@ fn general_ends_on_cap_and_when_groups_vanish() {
     let up = feed(&mut v, 5.0, &two_groups(2.0, 24.0, 3.0, 24.0), 0, 0);
     assert_eq!(up.general_end, Some("groupe disparu"));
 }
+
+// ---- repli naval (issue #110) ----
+
+fn nz(pond: i64, zone: &str, n: i64, pos: (f64, f64), sea: (Side, Side), sub: (Side, Side), asw: (Side, Side)) -> Value {
+    let sd = |s: Side| json!({ "n": s.n, "hp": s.hp, "dps": s.dps });
+    let pr = |p: (Side, Side)| json!({ "o": sd(p.0), "e": sd(p.1) });
+    json!({ "p": pond, "zone": zone, "n": n, "x": pos.0, "z": pos.1, "gr": 15.0,
+            "sea": pr(sea), "sub": pr(sub), "asw": pr(asw) })
+}
+
+fn none() -> (Side, Side) {
+    (Side::default(), Side::default())
+}
+
+fn navy_intel(conf: f64, zones: Vec<Value>) -> Value {
+    json!({ "forces": [], "power": { "c": { "sol": 1.0, "nav": conf }, "zones": [], "navy": zones } })
+}
+
+/// Un seul bassin 1, zone SE : `own` navires de surface contre `en` ennemis vus.
+fn sea_fight(own: f64, en: f64, conf: f64) -> Value {
+    navy_intel(conf, vec![nz(1, "SE", own as i64, (800.0, 800.0), (side(own, 800.0, 40.0), side(en, 800.0, 40.0)), none(), none())])
+}
+
+#[test]
+fn fleet_ratio_matches_linear_ode_surface() {
+    // flotte de surface contre ennemi vu à 100 % : la décision de déficit suit le vainqueur de l'intégration
+    for (own, en) in [(10.0, 20.0), (20.0, 20.0), (30.0, 12.0), (8.0, 9.0)] {
+        let p = parse_power(&sea_fight(own, en, 1.0)).unwrap();
+        let g = &navy::fleets(&p)[0];
+        let (a, b) = (side(own, 800.0, 40.0), side(en, 800.0, 40.0));
+        let (fa, fb) = ode(a, b);
+        assert!((g.ratio - ratio(a, b)).abs() < 1e-9, "{own} contre {en}");
+        assert_eq!(g.ratio > 1.0, fa > fb, "{own} contre {en} : R={}", g.ratio);
+        assert_eq!(g.domain, Domain::Naval);
+        assert_eq!(g.id, "M1-SE");
+    }
+}
+
+#[test]
+fn enemy_estimate_is_seen_over_share_without_noise() {
+    // 10 vus, part vue 50 % : estimé = 20 exactement, et deux calculs identiques donnent le même résultat
+    let p = parse_power(&sea_fight(12.0, 10.0, 0.5)).unwrap();
+    let (g1, g2) = (navy::fleets(&p), navy::fleets(&p));
+    assert_eq!(g1[0].est.n, 20.0);
+    assert_eq!(g1[0].seen.n, 10.0);
+    assert_eq!(g1[0].ratio, g2[0].ratio);
+    assert!((g1[0].ratio - ratio(side(12.0, 800.0, 40.0), side(20.0, 800.0, 40.0))).abs() < 1e-9);
+}
+
+#[test]
+fn submarines_are_measured_against_asw_only() {
+    // 8 sous-marins ; ennemi vu = 12 navires de surface SANS arme anti-marine : aucun rapport sous-marin défini
+    let subs = side(8.0, 500.0, 50.0);
+    let surface_only = navy_intel(1.0, vec![nz(2, "C", 8, (500.0, 500.0), (Side::default(), side(12.0, 800.0, 40.0)), (subs, Side::default()), none())]);
+    let g = &navy::fleets(&parse_power(&surface_only).unwrap())[0];
+    assert!(g.ratio.is_infinite() && g.seen.n == 0.0, "pas d'ASW vu : pas de déficit");
+    // avec 10 unités anti-marine (PV 800, DPS 25) : Lanchester sous-marins contre ASW
+    let asw = side(10.0, 800.0, 25.0);
+    let with_asw = navy_intel(1.0, vec![nz(2, "C", 8, (500.0, 500.0), (Side::default(), side(12.0, 800.0, 40.0)), (subs, Side::default()), (Side::default(), asw))]);
+    let g = &navy::fleets(&parse_power(&with_asw).unwrap())[0];
+    assert!((g.ratio - ratio(subs, asw)).abs() < 1e-9);
+    let (fa, fb) = ode(subs, asw);
+    assert_eq!(g.ratio > 1.0, fa > fb);
+}
+
+#[test]
+fn mixed_fleet_takes_the_worst_ratio() {
+    let (sea_o, sea_e) = (side(10.0, 800.0, 40.0), side(10.0, 800.0, 20.0)); // surface : nous 2× mieux
+    let (sub_o, asw_e) = (side(6.0, 400.0, 30.0), side(12.0, 800.0, 40.0)); // sous-marins : nous perdons
+    let v = navy_intel(1.0, vec![nz(3, "S", 16, (400.0, 900.0), (sea_o, sea_e), (sub_o, Side::default()), (Side::default(), asw_e))]);
+    let g = &navy::fleets(&parse_power(&v).unwrap())[0];
+    let (rs, rb) = (ratio(sea_o, sea_e), ratio(sub_o, asw_e));
+    assert!(rs > 1.0 && rb < 1.0);
+    assert!((g.ratio - rb).abs() < 1e-9, "le plus défavorable : {} attendu {rb}", g.ratio);
+}
+
+#[test]
+fn small_fleets_merge_with_nearest_same_role_in_same_pond() {
+    let sea = |n: f64| (side(n, 800.0, 40.0), Side::default());
+    let sub = |n: f64| (side(n, 500.0, 50.0), Side::default());
+    let v = navy_intel(1.0, vec![
+        nz(1, "NE", 10, (700.0, 100.0), sea(10.0), none(), none()),                  // grande flotte de surface
+        nz(1, "SO", 3, (100.0, 900.0), sea(3.0), none(), none()),                    // petite, loin : fusionne avec NE
+        nz(1, "O", 8, (100.0, 500.0), none(), sub(8.0), none()),                     // sous-marins : autre rôle, reste seul
+        nz(2, "N", 2, (400.0, 100.0), sea(2.0), none(), none()),                     // autre bassin, aucun voisin : pas d'ordre
+    ]);
+    let gs = navy::fleets(&parse_power(&v).unwrap());
+    let by = |pond: i64, role_sub: bool| gs.iter().find(|g| g.pond == pond && (g.id.contains("-O") == role_sub)).cloned();
+    let big = by(1, false).expect("flotte de surface du bassin 1");
+    assert_eq!(big.land, 13, "3 navires fusionnés avec les 10");
+    assert_eq!(big.r, NAVY_R_MAX, "rayon plafonné pour la flotte fusionnée");
+    assert_eq!(by(1, true).unwrap().land, 8, "les sous-marins ne fusionnent pas avec la surface");
+    assert_eq!(gs.iter().find(|g| g.pond == 2).unwrap().land, 2, "sans voisin : reste petite");
+    // la petite flotte seule (2) est ignorée par le suivi : pas d'évaluation, donc jamais d'ordre
+    let mut t = Tracker::default();
+    feed(&mut t, 0.0, &v, 0, 0);
+    assert!(t.last.iter().all(|e| e.pond != 2));
+}
+
+#[test]
+fn fleets_of_different_ponds_never_merge_or_share_enemies() {
+    let sea = |n: f64, e: f64| (side(n, 800.0, 40.0), side(e, 800.0, 40.0));
+    // bassins 1 et 2 dans la même zone ; l'ennemi n'est que dans le bassin 2
+    let v = navy_intel(1.0, vec![
+        nz(1, "C", 8, (500.0, 500.0), sea(8.0, 0.0), none(), none()),
+        nz(2, "C", 8, (510.0, 500.0), sea(8.0, 30.0), none(), none()),
+    ]);
+    let gs = navy::fleets(&parse_power(&v).unwrap());
+    assert_eq!(gs.len(), 2);
+    let (a, b) = (gs.iter().find(|g| g.pond == 1).unwrap(), gs.iter().find(|g| g.pond == 2).unwrap());
+    assert!(a.ratio.is_infinite() && a.seen.n == 0.0);
+    assert!(b.ratio < 0.9);
+}
+
+#[test]
+fn naval_lifecycle_uses_same_fsm_as_land() {
+    let mut t = Tracker::default();
+    let up = feed(&mut t, 0.0, &sea_fight(12.0, 24.0, 1.0), 0, 0);
+    assert_eq!(up.entered, vec!["M1-SE".to_string()]);
+    feed(&mut t, 5.0, &sea_fight(12.0, 24.0, 1.0), 0, 0);
+    assert_eq!(t.auto_candidates(), vec!["M1-SE".to_string()]);
+    let e = t.start(5.0, Some("m1-se")).unwrap();
+    assert_eq!((e.domain, e.pond), (Domain::Naval, 1));
+    // même seuil d'entrée que le terrestre pour les mêmes entrées (0,9 + 0,2·(1 - c) avec c = 1)
+    assert!((e.th.enter - 0.9).abs() < 1e-9);
+    assert!(t.is_active("M1-SE") && t.cap_of("M1-SE").is_some());
+    // renfort 30 contre 24 : R = 1,25 ≥ sortie 1,2 sur deux relevés
+    assert!(feed(&mut t, 15.0, &sea_fight(30.0, 24.0, 1.0), 0, 0).ends.is_empty());
+    let b = feed(&mut t, 20.0, &sea_fight(30.0, 24.0, 1.0), 0, 0);
+    assert_eq!(b.ends, vec![End { id: "M1-SE".into(), reason: "force reconstituée" }]);
+    // le même scénario terrestre donne la même décision à chaque relevé (seuils alignés)
+    let mut l = Tracker::default();
+    assert_eq!(feed(&mut l, 0.0, &intel(12.0, 24.0, 1.0), 0, 0).entered.len(), 1);
+}
+
+#[test]
+fn land_and_naval_states_stay_separate() {
+    // un groupe terrestre NE et une flotte, proches l'un de l'autre : le repli de l'un ne s'attache pas à l'autre
+    let mut v = intel(12.0, 24.0, 1.0);
+    v["power"]["c"]["nav"] = json!(1.0);
+    v["power"]["navy"] = json!([nz(1, "NE", 12, (710.0, 110.0), (side(12.0, 800.0, 40.0), side(24.0, 800.0, 40.0)), none(), none())]);
+    let mut t = Tracker::default();
+    feed(&mut t, 0.0, &v, 0, 0);
+    assert_eq!(t.last.len(), 2);
+    t.start(0.0, Some("M1-NE")).unwrap();
+    assert!(t.is_active("M1-NE") && !t.is_active("NE"));
+    // la flotte se reconstitue : seule la sienne se termine, le groupe terrestre reste en déficit
+    let mut w = v.clone();
+    w["power"]["navy"][0]["sea"]["o"] = json!({ "n": 40.0, "hp": 32000.0, "dps": 1600.0 });
+    w["power"]["navy"][0]["n"] = json!(40);
+    feed(&mut t, 10.0, &w, 0, 0);
+    let up = feed(&mut t, 15.0, &w, 0, 0);
+    assert_eq!(up.ends, vec![End { id: "M1-NE".into(), reason: "force reconstituée" }]);
+    assert!(t.last.iter().any(|e| e.id == "NE" && e.deficit));
+}
