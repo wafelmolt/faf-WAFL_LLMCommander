@@ -15,8 +15,6 @@
 //! Estimated targets (weak points) come from missing intel only; no artificial noise is ever added.
 //! The only bound is a safety cap on retained terminal entries (`HISTORY_CAP`).
 
-#![allow(dead_code)] // not wired into main.rs yet (steps B and C)
-
 use std::collections::HashMap;
 
 /// consecutive scans required before a terminal observation is trusted
@@ -66,6 +64,11 @@ pub enum Status {
     Absent,
     /// area in vision and held by the team
     Held,
+}
+
+/// Scan entry for a blob seen by the team.
+pub fn blob_obs(id: u32, x: f64, z: f64, value: f64) -> Obs {
+    Obs { kind: Kind::Blob, blob: Some(id), x, z, value, estimated: false, status: Status::Present }
 }
 
 /// One scan entry for a team. `estimated` = deduced from incomplete intel (weak point), not seen.
@@ -211,6 +214,16 @@ impl Registry {
         changed
     }
 
+    /// `Absent` entries for active blob targets that the scan does not list (the blob left the report).
+    pub fn missing_blobs(&self, scan: &[Obs]) -> Vec<Obs> {
+        self.targets
+            .iter()
+            .filter(|t| t.state.is_active() && t.kind == Kind::Blob)
+            .filter(|t| !scan.iter().any(|o| o.kind == Kind::Blob && o.blob == t.blob))
+            .map(|t| Obs { status: Status::Absent, estimated: false, value: t.value, x: t.x, z: t.z, kind: Kind::Blob, blob: t.blob })
+            .collect()
+    }
+
     pub fn set_priority(&mut self, id: u32, prio: u8) -> Result<(), String> {
         let t = self.targets.iter_mut().find(|t| t.id == id && t.state.is_active()).ok_or("unknown or closed target")?;
         t.prio = prio.clamp(PRIO_MIN, PRIO_MAX);
@@ -349,6 +362,19 @@ mod tests {
         r.observe(&[o]);
         assert_eq!(r.active().len(), 1);
         assert_eq!(r.get(1).unwrap().x, 500.0);
+    }
+
+    #[test]
+    fn missing_blob_closes_after_confirm_scans() {
+        let mut r = Registry::new();
+        r.observe(&[blob_obs(7, 0.0, 0.0, 50.0)]);
+        for _ in 0..CONFIRM {
+            let m = r.missing_blobs(&[]);
+            assert_eq!(m.len(), 1);
+            r.observe(&m);
+        }
+        assert_eq!(r.get(1).unwrap().state, State::Destroyed);
+        assert!(r.missing_blobs(&[]).is_empty());
     }
 
     #[test]
