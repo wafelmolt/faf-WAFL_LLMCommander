@@ -41,6 +41,9 @@ const NO_FORCE_PAUSE: Duration = Duration::from_secs(60);
 /// Délai minimal entre deux postures différentes d'une même IA.
 /// une erreur du LLM (400, 429, réseau) de moins de ce délai déclenche le repli sans LLM
 const LLM_FAIL_WINDOW: Duration = Duration::from_secs(90);
+/// repli général : durée courte posée au sim à chaque renouvellement (min), renouvelée sous GENERAL_RENEW_S secondes restantes
+const GENERAL_HOLD_MIN: &str = "2";
+const GENERAL_RENEW_S: i64 = 40;
 const POSTURE_HYSTERESIS: Duration = Duration::from_secs(600);
 /// une phrase trop proche d'une phrase dite par la même IA dans ce délai est coupée
 const REPEAT_WINDOW: Duration = Duration::from_secs(180);
@@ -2728,7 +2731,13 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         let nick = self.nick(army);
         if let Some(arg) = tag.trim().strip_prefix("repli") {
             let arg = arg.trim().to_uppercase();
-            match self.start_retreat(army, (!arg.is_empty()).then_some(arg.as_str()), "LLM") {
+            // sans nom de groupe : repli général si la part en déficit le justifie, sinon le groupe le plus faible
+            let res = if arg.is_empty() && self.retreat.get(&army).is_some_and(|t| t.general_feasible()) {
+                self.start_general(army, "LLM")
+            } else {
+                self.start_retreat(army, (!arg.is_empty()).then_some(arg.as_str()), "LLM")
+            };
+            match res {
                 Ok(_) => {
                     self.acted.insert(ctx);
                 }
@@ -2864,13 +2873,32 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                     None,
                 );
             }
+            if let Some(why) = up.general_end {
+                println!("[repli] {nick} repli général : fin ({why})");
+                self.queue(
+                    Action::Lever { army, kind: "posture", fields: vec![("phase", "NORMAL".into()), ("minutes", "1".into())] },
+                    None,
+                );
+                if self.ai_kind(army) == "m28" {
+                    self.queue(
+                        Action::Lever { army, kind: "focus", fields: vec![("focus", "none".into()), ("minutes", "1".into())] },
+                        None,
+                    );
+                }
+            }
             let failing = self.llm_fail.get(&army).is_some_and(|t| t.elapsed() < LLM_FAIL_WINDOW)
                 || self.rate_until.is_some_and(|t| Instant::now() < t);
             if failing {
-                for id in self.retreat[&army].auto_candidates() {
-                    let _ = self.start_retreat(army, Some(&id), "sans LLM");
+                let tr = &self.retreat[&army];
+                if tr.general_feasible() && !tr.auto_candidates().is_empty() {
+                    let _ = self.start_general(army, "sans LLM");
+                } else {
+                    for id in tr.auto_candidates() {
+                        let _ = self.start_retreat(army, Some(&id), "sans LLM");
+                    }
                 }
             }
+            self.maintain_general(army);
         }
     }
 
@@ -2903,6 +2931,50 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         Ok(())
     }
 
+    /// Repli général : tous les groupes en déficit se replient, la posture passe en tortue et la production
+    /// en défense. Pas de durée : `maintain_general` renouvelle tant que l'état dure, et sa sortie les rétablit.
+    fn start_general(&mut self, army: i64, via: &str) -> Result<(), String> {
+        let now_s = self.game_tick as f64 / 10.0;
+        let nick = self.nick(army);
+        let tr = self.retreat.get_mut(&army).ok_or("aucun groupe terrestre suivi")?;
+        tr.start_general(now_s)?;
+        println!(
+            "[repli] {nick} repli général ({via}) : {:.0} % des unités en déficit, seuil d'entrée {:.0} %, de sortie {:.0} %",
+            100.0 * tr.share,
+            100.0 * tr.share_in,
+            100.0 * tr.share_out
+        );
+        let ids: Vec<String> = tr.deficits().iter().map(|e| e.id.clone()).collect();
+        for id in ids {
+            let _ = self.start_retreat(army, Some(&id), via);
+        }
+        self.maintain_general(army);
+        Ok(())
+    }
+
+    /// Tant que le repli général dure, repose tortue et production défense quand le sim n'a plus que quelques
+    /// secondes de l'une ou l'autre (les leviers du sim ont une durée courte ; l'état, lui, n'en a pas).
+    fn maintain_general(&mut self, army: i64) {
+        if !self.retreat.get(&army).is_some_and(|t| t.general_active()) {
+            return;
+        }
+        let lv = self.intel.iter().find(|t| t["army"] == army).map(|t| t["levers"].clone()).unwrap_or_default();
+        let turtle = lv["phase"].as_str() == Some("TURTLE") && ival(&lv, "phase_s") > GENERAL_RENEW_S;
+        let defence = lv["focus"].as_str() == Some("defence") && ival(&lv, "focus_s") > GENERAL_RENEW_S;
+        if !turtle {
+            self.queue(
+                Action::Lever { army, kind: "posture", fields: vec![("phase", "TURTLE".into()), ("minutes", GENERAL_HOLD_MIN.into())] },
+                None,
+            );
+        }
+        if !defence && self.ai_kind(army) == "m28" {
+            self.queue(
+                Action::Lever { army, kind: "focus", fields: vec![("focus", "defence".into()), ("minutes", GENERAL_HOLD_MIN.into())] },
+                None,
+            );
+        }
+    }
+
     /// Groupes de l'IA pour « Tes leviers » : ceux en déficit (repli possible) et ceux en repli.
     fn describe_groups(&self, me: i64) -> Option<String> {
         let tr = self.retreat.get(&me)?;
@@ -2919,6 +2991,19 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                     e.id, e.land, e.ratio, e.th.enter
                 ));
             }
+        }
+        if tr.general_active() {
+            parts.push(format!(
+                "repli général en cours (tortue + production défense, rétablies à la fin) : {:.0} % des unités en déficit, il se termine sous {:.0} %",
+                100.0 * tr.share,
+                100.0 * tr.share_out
+            ));
+        } else if tr.general_feasible() {
+            parts.push(format!(
+                "repli général possible : {:.0} % de tes unités terrestres sont en déficit (seuil {:.0} %) ; outil repli sans groupe = tous les groupes en déficit + tortue + production défense",
+                100.0 * tr.share,
+                100.0 * tr.share_in
+            ));
         }
         (!parts.is_empty()).then(|| parts.join(" ; "))
     }

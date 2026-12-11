@@ -259,3 +259,84 @@ fn loss_pressure_raises_enter_threshold() {
     feed(&mut hurt, 0.0, &intel(20.0, 20.0, 1.0), 100, 700);
     assert_eq!(hurt.deficits().len(), 1);
 }
+
+// ---- repli général ----
+
+fn two_groups(a_own: f64, a_en: f64, b_own: f64, b_en: f64) -> Value {
+    // groupe NE (700,100) et groupe SO (100,900), loin l'un de l'autre
+    json!({
+        "forces": [
+            { "zone": "NE", "land": a_own as i64, "x": 700.0, "z": 100.0, "gr": 20.0 },
+            { "zone": "SO", "land": b_own as i64, "x": 100.0, "z": 900.0, "gr": 20.0 }
+        ],
+        "power": { "c": { "sol": 1.0 }, "zones": [
+            { "z": "NE", "sol": { "o": { "n": a_own, "hp": a_own * 300.0, "dps": a_own * 20.0 },
+                                  "e": { "n": a_en, "hp": a_en * 300.0, "dps": a_en * 20.0 } } },
+            { "z": "SO", "sol": { "o": { "n": b_own, "hp": b_own * 300.0, "dps": b_own * 20.0 },
+                                  "e": { "n": b_en, "hp": b_en * 300.0, "dps": b_en * 20.0 } } }
+        ] }
+    })
+}
+
+#[test]
+fn general_thresholds_are_bounded() {
+    for c in [0.0, 0.5, 1.0] {
+        for p in [0.0, 0.5, 1.0] {
+            for f in 0..10 {
+                let (i, o) = general_thresholds(c, p, f);
+                assert!((0.35..=0.6).contains(&i), "{i}");
+                assert!(i - o >= 0.15 - 1e-9 && i - o <= 0.35 + 1e-9, "{i} {o}");
+            }
+        }
+    }
+    assert!(general_thresholds(1.0, 1.0, 0).0 < general_thresholds(1.0, 0.0, 0).0, "les pertes abaissent le seuil d'entrée");
+}
+
+#[test]
+fn general_needs_enough_units_in_deficit() {
+    // un groupe sur deux perd (12 contre 24), l'autre gagne (12 contre 4) : part = 50 % < 0,6 → pas de repli général
+    let mut t = Tracker::default();
+    feed(&mut t, 0.0, &two_groups(12.0, 24.0, 12.0, 4.0), 0, 0);
+    assert_eq!(t.deficits().len(), 1);
+    assert!(!t.general_feasible());
+    assert!(t.start_general(0.0).unwrap_err().contains("injustifié"));
+    // sous pression des pertes, le seuil baisse à 0,4 : 50 % suffit
+    let mut h = Tracker::default();
+    feed(&mut h, 0.0, &two_groups(12.0, 24.0, 12.0, 4.0), 0, 1000);
+    assert!(h.general_feasible(), "part {} seuil {}", h.share, h.share_in);
+}
+
+#[test]
+fn general_lifecycle_without_timer() {
+    let mut t = Tracker::default();
+    // les deux groupes perdent : part = 100 %
+    feed(&mut t, 0.0, &two_groups(12.0, 24.0, 12.0, 24.0), 0, 0);
+    assert!(t.general_feasible());
+    t.start_general(0.0).unwrap();
+    assert!(t.general_active() && t.start_general(1.0).is_err());
+    // un groupe se reforme : part = 50 %, encore au-dessus de la sortie (0,6 - 0,15 = 0,45) → l'état reste
+    for k in 1..4 {
+        let up = feed(&mut t, k as f64 * 5.0, &two_groups(12.0, 8.0, 12.0, 24.0), 0, 0);
+        assert_eq!(up.general_end, None, "relevé {k}");
+    }
+    // les deux se reforment : sortie après 2 relevés d'affilée
+    let a = feed(&mut t, 20.0, &two_groups(12.0, 8.0, 12.0, 8.0), 0, 0);
+    assert_eq!(a.general_end, None);
+    let b = feed(&mut t, 25.0, &two_groups(12.0, 8.0, 12.0, 8.0), 0, 0);
+    assert_eq!(b.general_end, Some("forces reconstituées"));
+    assert!(!t.general_active());
+}
+
+#[test]
+fn general_ends_on_cap_and_when_groups_vanish() {
+    let mut t = Tracker::default();
+    feed(&mut t, 0.0, &two_groups(12.0, 24.0, 12.0, 24.0), 0, 0);
+    t.start_general(0.0).unwrap();
+    let up = feed(&mut t, GENERAL_CAP_S + 1.0, &two_groups(12.0, 24.0, 12.0, 24.0), 0, 0);
+    assert_eq!(up.general_end, Some("plafond de sécurité"));
+    let mut v = Tracker::default();
+    feed(&mut v, 0.0, &two_groups(12.0, 24.0, 12.0, 24.0), 0, 0);
+    v.start_general(0.0).unwrap();
+    let up = feed(&mut v, 5.0, &two_groups(2.0, 24.0, 3.0, 24.0), 0, 0);
+    assert_eq!(up.general_end, Some("groupe disparu"));
+}

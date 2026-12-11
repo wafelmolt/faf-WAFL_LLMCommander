@@ -19,6 +19,12 @@
 //!   sortie   = entrée + marge        (R >= sortie sur 2 relevés d'affilée)
 //!   plafond  = clamp(2·manque/cadence, 180 s, 900 s)       manque = n·(sortie/R - 1) (R est proportionnel à n),
 //!                                                          cadence = unités ajoutées par minute (mesurée, 1 au minimum)
+//!
+//! Repli général (une machine à états au-dessus des groupes) : part p = unités des groupes en déficit ÷ unités de tous
+//! les groupes suivis. États : Calme → Général → Calme.
+//!   entrée   p >= clamp(0.6 - 0.2·pression - 0.1·(1 - c), 0.35, 0.6)    (au moment où le LLM, ou le repli sans LLM, le demande)
+//!   sortie   p <= entrée - clamp(0.15 + 0.05·f, 0.15, 0.35) sur 2 relevés d'affilée, ou plus aucun groupe suivi
+//!   plafond  `GENERAL_CAP_S`
 
 use serde_json::Value;
 use std::collections::HashMap;
@@ -38,6 +44,8 @@ pub const CAP_MIN_S: f64 = 180.0;
 pub const CAP_MAX_S: f64 = 900.0;
 /// relevés consécutifs exigés pour sortir ou pour déclencher le repli sans LLM
 pub const CONFIRM: u32 = 2;
+/// plafond de sécurité du repli général (s) : seulement si le pont perd la liaison
+pub const GENERAL_CAP_S: f64 = 900.0;
 const FLIP_WINDOW_S: f64 = 600.0;
 const RATE_WINDOW_S: f64 = 180.0;
 /// rayon d'un groupe envoyé au sim (GetUnitsAroundPoint)
@@ -96,6 +104,13 @@ pub fn thresholds(conf: f64, pressure: f64, flips: u32) -> Thresholds {
     let enter = (0.9 + 0.3 * pressure.clamp(0.0, 1.0) + 0.2 * (1.0 - conf.clamp(0.0, 1.0))).clamp(ENTER_MIN, ENTER_MAX);
     let margin = (0.2 + 0.1 * flips as f64).clamp(MARGIN_MIN, MARGIN_MAX);
     Thresholds { enter, exit: enter + margin }
+}
+
+/// Seuils d'entrée et de sortie du repli général sur la part `p` d'unités en déficit.
+pub fn general_thresholds(conf: f64, pressure: f64, flips: u32) -> (f64, f64) {
+    let enter = (0.6 - 0.2 * pressure.clamp(0.0, 1.0) - 0.1 * (1.0 - conf.clamp(0.0, 1.0))).clamp(0.35, 0.6);
+    let margin = (0.15 + 0.05 * flips as f64).clamp(0.15, 0.35);
+    (enter, enter - margin)
 }
 
 /// Plafond de sécurité (s) : le temps de reconstituer le manque à la cadence mesurée, doublé.
@@ -316,6 +331,12 @@ pub struct Tracker {
     starts: Vec<f64>,
     hist: Vec<(f64, f64)>,
     rate: f64,
+    /// repli général en cours : (depuis quand, relevés calmes consécutifs)
+    general: Option<(f64, u32)>,
+    /// part d'unités en déficit et seuils d'entrée / sortie du repli général
+    pub share: f64,
+    pub share_in: f64,
+    pub share_out: f64,
     pub last: Vec<Eval>,
 }
 
@@ -327,6 +348,8 @@ pub struct Update {
     pub entered: Vec<String>,
     /// groupes sortis du déficit à ce relevé
     pub left: Vec<String>,
+    /// le repli général se termine à ce relevé (raison)
+    pub general_end: Option<&'static str>,
 }
 
 impl Tracker {
@@ -421,8 +444,53 @@ impl Tracker {
         }
         self.active = keep;
         self.streak = streaks;
+        let total: f64 = evals.iter().map(|e| e.land as f64).sum();
+        let def: f64 = evals.iter().filter(|e| e.deficit).map(|e| e.land as f64).sum();
+        self.share = if total > 0.0 { def / total } else { 0.0 };
+        (self.share_in, self.share_out) = general_thresholds(p.conf, press, flips);
+        if let Some((since, calm)) = self.general {
+            let calm = if self.share <= self.share_out { calm + 1 } else { 0 };
+            self.general = Some((since, calm));
+            up.general_end = if evals.is_empty() {
+                Some("groupe disparu")
+            } else if calm >= CONFIRM {
+                Some("forces reconstituées")
+            } else if now - since >= GENERAL_CAP_S {
+                Some("plafond de sécurité")
+            } else {
+                None
+            };
+            if up.general_end.is_some() {
+                self.general = None;
+            }
+        }
         self.last = evals;
         up
+    }
+
+    pub fn general_active(&self) -> bool {
+        self.general.is_some()
+    }
+
+    /// Le repli général est-il justifié maintenant ? (part en déficit au-dessus du seuil d'entrée)
+    pub fn general_feasible(&self) -> bool {
+        self.general.is_none() && !self.deficits().is_empty() && self.share >= self.share_in
+    }
+
+    /// Passe en repli général. Err = raison du refus.
+    pub fn start_general(&mut self, now: f64) -> Result<(), String> {
+        if self.general.is_some() {
+            return Err("l'armée est déjà en repli général".into());
+        }
+        if !self.general_feasible() {
+            return Err(format!(
+                "repli général injustifié : {:.0} % des unités en déficit, seuil {:.0} %",
+                100.0 * self.share,
+                100.0 * self.share_in
+            ));
+        }
+        self.general = Some((now, 0));
+        Ok(())
     }
 
     /// Groupes en déficit (candidats au repli, dans l'ordre : le plus faible rapport d'abord).
