@@ -1224,7 +1224,7 @@ end
 local function PilotedMode()
     local o = ScenarioInfo and ScenarioInfo.Options and ScenarioInfo.Options.WAFL_LLM_Piloted
     if o == 'none' or o == 'all' then return o end
-    if o == 'slots' or (type(o) == 'string' and string.find(o, '^team[1-8]$')) then return o end
+    if type(o) == 'string' and string.find(o, '^team[1-8]$') then return o end
     return 'allies'
 end
 
@@ -1261,10 +1261,6 @@ local function TalksToHumans(i, brain)
     local mode = PilotedMode()
     if mode == 'none' then return false end
     if mode == 'all' then return true end
-    if mode == 'slots' then
-        local setup = ScenarioInfo and ScenarioInfo.ArmySetup and ScenarioInfo.ArmySetup[brain.Name]
-        return setup ~= nil and setup.WAFL_LLM == true
-    end
     local n = tonumber(string.sub(mode, 5))   -- 'teamN' : equipe N du lobby
     if string.sub(mode, 1, 4) == 'team' and n then return InLobbyTeam(i, brain, n) end
     return TeamHasHuman(i)

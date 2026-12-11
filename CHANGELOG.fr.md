@@ -7,7 +7,6 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Dep
 Les archives non validées en partie s'appellent `-SNAPSHOT.aaaammjj+SHA`.
 
 ## [0.2.0-preview] — 08/12/2026 (non validée en partie)
-- Lobby : nouvelle colonne « llm » sur chaque slot IA (l'hôte clique pour basculer ; option de joueur `WAFL_LLM`) ; l'option `WAFL_LLM_Piloted` = `slots` ne pilote que les IA cochées. Nouveau `hook/lua/ui/lobby/lobby.lua` (à vérifier en jeu).
 - Correctif : le regroupement par équipe suit les alliances réelles du moteur (lues des deux côtés) au lieu de supposer les équipes ; l'option de lobby `WAFL_LLM_Piloted` accepte `team1`…`team8` et ne pilote qu'une seule équipe réelle (jamais un mélange) ; le pont journalise l'équipe de lobby et les alliés réels de chaque armée au démarrage. Test : 2 équipes de 2 IA.
 - **`acu_cmd` porte les étiquettes d'ordres M28** : si le Coop Patch fournit `oUnit.WAFL_OrderLog` (hook `AI/M28Orders.lua`, PR #5 du dépôt DarkLegacyAIPatch), le champ `ord` liste les ordres tentés par M28 depuis le relevé précédent de 2 s, `ordre:description@fichier:ligne` (`*n` = répétitions). Diagnostic seulement : les ACU alternent surcharge et repli vers la base, avec ou sans LLM Commander (parties 28248271, 28248547).
 - Ordre de chargement : Evolving Unit Cap et EvolvingCap DLAI Compat retirés de la liste `after` (fusionnés dans Supply Network v23 et SupplyNetwork DLAI Compat v22). Aucun changement fonctionnel.
