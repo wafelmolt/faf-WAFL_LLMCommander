@@ -1,0 +1,78 @@
+--------------------------------------------------------------------------------
+-- [WAFL] LLM Commander - etiquette flottante au-dessus de l'ACU d'une IA pilotee :
+-- icone du fournisseur + nom lisible du modele. Le sim envoie l'identifiant de l'ACU
+-- (Sync.WAFL_ModelTags) ; l'UI ne dessine que les ACU que le joueur voit (GetUnitById).
+-- Le pseudo de l'IA n'est jamais modifie.
+--------------------------------------------------------------------------------
+local Group = import('/lua/maui/group.lua').Group
+local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
+local UIUtil = import('/lua/ui/uiutil.lua')
+local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
+
+local ICON_DIR = '/mods/WAFL_LLMCommander/textures/llm/'
+local ICON = 16
+local LIFT = 4   -- hauteur de l'etiquette au-dessus de la position de l'ACU (unites du monde)
+
+local Tags = {}      -- id d'entite -> { label, icon, ctrl }
+local Layer = nil    -- groupe plein ecran de la vue de gauche
+
+local function MakeLabel(parent, t)
+    local g = Group(parent)
+    g:DisableHitTest()
+    local icon = Bitmap(g, ICON_DIR .. (t.icon or 'generic') .. '.dds')
+    icon:DisableHitTest()
+    icon.Width:Set(ICON)
+    icon.Height:Set(ICON)
+    LayoutHelpers.AtLeftTopIn(icon, g, 0, 0)
+    local text = UIUtil.CreateText(g, t.label or '?', 12, 'Arial Gras')
+    text:DisableHitTest()
+    text:SetDropShadow(true)
+    LayoutHelpers.RightOf(text, icon, 3)
+    LayoutHelpers.AtVerticalCenterIn(text, icon)
+    g.Height:Set(ICON)
+    g.Width:Set(function() return ICON + 3 + text.Width() end)
+    g:Hide()
+    return g
+end
+
+local function EnsureLayer()
+    if Layer and not IsDestroyed(Layer) then return Layer end
+    local view = import('/lua/ui/game/worldview.lua').viewLeft
+    if not view then return nil end
+    local layer = Group(view)
+    layer.view = view
+    layer:DisableHitTest()
+    LayoutHelpers.FillParent(layer, view)
+    LayoutHelpers.DepthOverParent(layer, view, 5)
+    layer:SetNeedsFrameUpdate(true)
+    layer.OnFrame = function(self, delta)
+        for id, t in Tags do
+            local unit = GetUnitById(id)
+            local shown = false
+            if unit and not unit:IsDead() then
+                local pos = unit:GetPosition()
+                if pos then
+                    if not t.ctrl then t.ctrl = MakeLabel(self, t) end
+                    local p = self.view:Project(Vector(pos[1], pos[2] + LIFT, pos[3]))
+                    t.ctrl.Left:Set(p.x - 0.5 * t.ctrl.Width())
+                    t.ctrl.Top:Set(p.y - t.ctrl.Height())
+                    shown = true
+                end
+            end
+            if t.ctrl then
+                if shown then t.ctrl:Show() else t.ctrl:Hide() end
+            end
+        end
+    end
+    Layer = layer
+    return layer
+end
+
+--- t = { army, id, label, icon } : un ACU a etiqueter.
+function Add(t)
+    if type(t) ~= 'table' or not t.id then return end
+    local old = Tags[t.id]
+    if old and old.ctrl and not IsDestroyed(old.ctrl) then old.ctrl:Destroy() end
+    Tags[t.id] = { label = t.label, icon = t.icon }
+    EnsureLayer()
+end
