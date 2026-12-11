@@ -340,3 +340,102 @@ fn general_ends_on_cap_and_when_groups_vanish() {
     let up = feed(&mut v, 5.0, &two_groups(2.0, 24.0, 3.0, 24.0), 0, 0);
     assert_eq!(up.general_end, Some("groupe disparu"));
 }
+
+// ---- Air (issue #111) ----
+
+/// Une escadrille de frappe de `own_n` unités en zone NE (hp 400, dps 30) contre `aa_n` anti-air vus (hp 300, dps 20).
+fn air_intel(own_n: f64, aa_n: f64, conf: f64) -> Value {
+    json!({
+        "forces": [{ "zone": "NE", "n": own_n, "af": own_n as i64, "afx": 700.0, "afz": 100.0 }],
+        "power": { "c": { "sol": conf }, "zones": [{ "z": "NE",
+            "air": { "o": { "n": own_n, "hp": own_n * 400.0, "dps": own_n * 30.0 } },
+            "aae": { "n": aa_n, "hp": aa_n * 300.0, "dps": aa_n * 20.0 } }] }
+    })
+}
+
+fn air_feed(t: &mut Tracker, now: f64, v: &Value, killed: i64, lost: i64) -> Update {
+    t.update(now, &parse_forces(v), parse_power(v), killed, lost)
+}
+
+#[test]
+fn air_groups_split_by_role_and_merge_small_into_nearest() {
+    let v = json!({
+        "forces": [
+            { "zone": "C", "af": 5, "afx": 400.0, "afz": 400.0, "ac": 6, "acx": 420.0, "acz": 400.0 },
+            { "zone": "NE", "af": 2, "afx": 900.0, "afz": 100.0 },
+            { "zone": "SO", "af": 8, "afx": 100.0, "afz": 900.0 },
+            { "zone": "S", "ac": 2, "acx": 450.0, "acz": 900.0 }
+        ],
+        "power": { "c": { "sol": 1.0 }, "zones": [] }
+    });
+    let gs = air_groups(&parse_forces(&v), &parse_power(&v).unwrap());
+    let ids: Vec<(&str, i64)> = gs.iter().map(|g| (g.id.as_str(), g.land)).collect();
+    // frappe : C (5) et NE (2, trop petit) sont à plus de 150 ; NE rejoint le plus proche (C, 7) ; SO reste (8)
+    assert!(ids.contains(&("FRAPPE-C", 7)) && ids.contains(&("FRAPPE-SO", 8)), "{ids:?}");
+    // chasse : S (2) fusionne dans C (6) → 8, nommé par la zone la plus lourde
+    assert!(ids.contains(&("CHASSE-C", 8)), "{ids:?}");
+    assert_eq!(gs.len(), 3);
+    assert!(gs.iter().all(|g| g.r >= 60.0 && g.r <= 200.0));
+}
+
+#[test]
+fn air_deficit_decision_agrees_with_ode() {
+    // même escadrille de frappe (hp 400, dps 30) contre une défense anti-air (hp 300, dps 20), part vue 100 %
+    for (own, aa) in [(8.0, 16.0), (12.0, 12.0), (20.0, 8.0), (10.0, 30.0)] {
+        let a = Side { n: own, hp: own * 400.0, dps: own * 30.0 };
+        let b = Side { n: aa, hp: aa * 300.0, dps: aa * 20.0 };
+        let (fa, fb) = ode(a, b);
+        let mut t = Tracker::new(true);
+        air_feed(&mut t, 0.0, &air_intel(own, aa, 1.0), 0, 0);
+        let e = &t.last[0];
+        assert_eq!(e.id, "FRAPPE-NE");
+        assert!((e.ratio - ratio(a, b)).abs() < 1e-9);
+        // en déficit seulement si l'intégration donne la défaite (ou un gain trop mince pour passer le seuil d'entrée)
+        if e.deficit {
+            assert!(e.ratio < e.th.enter);
+        }
+        if fa <= 0.0 {
+            assert!(e.deficit, "own {own} contre {aa} : l'escadrille perd, le pont doit le voir");
+        }
+        if fb <= 0.0 && e.ratio >= e.th.enter {
+            assert!(!e.deficit);
+        }
+    }
+}
+
+#[test]
+fn air_retreat_lifecycle_without_timer() {
+    let mut t = Tracker::new(true);
+    air_feed(&mut t, 0.0, &air_intel(6.0, 16.0, 1.0), 0, 0);
+    assert_eq!(t.deficits().len(), 1);
+    let e = t.start(0.0, Some("frappe-ne")).unwrap();
+    assert_eq!(e.role, "frappe");
+    assert!(t.is_active("FRAPPE-NE"));
+    // l'anti-air disparaît de la vue pendant 2 relevés : menace levée
+    air_feed(&mut t, 5.0, &air_intel(6.0, 0.0, 1.0), 0, 0);
+    let up = air_feed(&mut t, 10.0, &air_intel(6.0, 0.0, 1.0), 0, 0);
+    assert_eq!(up.ends.len(), 1);
+    assert!(!t.is_active("FRAPPE-NE"));
+}
+
+#[test]
+fn air_group_below_minimum_is_ignored_and_ground_tracker_ignores_air() {
+    let mut t = Tracker::new(true);
+    air_feed(&mut t, 0.0, &air_intel(3.0, 16.0, 1.0), 0, 0);
+    assert!(t.last.is_empty(), "3 unités < {AIR_MIN_UNITS}, aucun groupe voisin à fusionner");
+    let mut g = Tracker::default();
+    feed(&mut g, 0.0, &air_intel(8.0, 16.0, 1.0), 0, 0);
+    assert!(g.last.is_empty(), "le suivi terrestre ne voit que les unités terrestres");
+}
+
+#[test]
+fn air_estimate_stays_fuzzy_only_through_vision_share() {
+    // aucune perturbation : le même relevé donne le même rapport ; seule la part vue le change
+    let mut a = Tracker::new(true);
+    let mut b = Tracker::new(true);
+    air_feed(&mut a, 0.0, &air_intel(10.0, 10.0, 0.5), 0, 0);
+    air_feed(&mut b, 0.0, &air_intel(10.0, 10.0, 0.5), 0, 0);
+    assert_eq!(a.last[0].ratio, b.last[0].ratio);
+    air_feed(&mut b, 5.0, &air_intel(10.0, 10.0, 1.0), 0, 0);
+    assert!(b.last[0].ratio > a.last[0].ratio);
+}

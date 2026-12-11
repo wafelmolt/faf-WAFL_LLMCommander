@@ -576,6 +576,8 @@ struct Bridge {
     call_req: HashMap<i64, u64>,
     /// repli par groupe (issue #106) : un suivi par IA, et dernière erreur du LLM par IA (repli sans LLM)
     retreat: HashMap<i64, retreat::Tracker>,
+    /// idem pour les groupes aériens (issue #111)
+    retreat_air: HashMap<i64, retreat::Tracker>,
     llm_fail: HashMap<i64, Instant>,
 }
 
@@ -2526,7 +2528,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                     .filter(|t| duo || t["name"] != "role")
                     .filter(|t| !(no_scout && t["name"] == "eclaireur"))
                     // repli : seulement si un groupe de l'IA est en déficit (faisabilité calculée par le pont)
-                    .filter(|t| t["name"] != "repli" || self.retreat.get(&army).is_some_and(|r| !r.deficits().is_empty()))
+                    .filter(|t| t["name"] != "repli" || [&self.retreat, &self.retreat_air].iter().any(|m| m.get(&army).is_some_and(|r| !r.deficits().is_empty())))
                     // pas de consigne en chaîne ; pas de don à un humain pour une consigne d'IA
                     .filter(|t| !(ask_internal && (t["name"] == "consigne" || t["name"] == "don")))
                     .filter(|t| duo || t["name"] != "consigne")
@@ -2849,6 +2851,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             team.push(army);
             let (killed, lost) = self.trade.trade(&team).map_or((0, 0), |t| (t.killed, t.lost));
             let nick = self.nick(army);
+            self.update_air_retreat(army, now_s, (&forces, power.clone()), (killed, lost));
             let up = self.retreat.entry(army).or_default().update(now_s, &forces, power, killed, lost);
             let tr = &self.retreat[&army];
             for id in &up.entered {
@@ -2902,32 +2905,67 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         }
     }
 
+    /// Repli des groupes aériens (issue #111) : mêmes transitions, journal et repli sans LLM que le sol.
+    fn update_air_retreat(&mut self, army: i64, now_s: f64, (forces, power): (&[retreat::ZoneForce], Option<retreat::Power>), (killed, lost): (i64, i64)) {
+        let nick = self.nick(army);
+        let up = self.retreat_air.entry(army).or_insert_with(|| retreat::Tracker::new(true)).update(now_s, forces, power, killed, lost);
+        for id in &up.entered {
+            if let Some(e) = self.retreat_air[&army].last.iter().find(|e| &e.id == id) {
+                println!(
+                    "[repli] {nick} groupe aérien {id} en déficit : R {:.2} < seuil {:.2} (sortie {:.2}), {} unités contre ≈ {:.0} anti-air estimés",
+                    e.ratio, e.th.enter, e.th.exit, e.land, e.est_n
+                );
+            }
+        }
+        for id in &up.left {
+            println!("[repli] {nick} groupe aérien {id} sorti du déficit");
+        }
+        for end in up.ends {
+            println!("[repli] {nick} groupe aérien {} : fin ({})", end.id, end.reason);
+            self.queue(Action::Lever { army, kind: "retreat", fields: vec![("mode", "end".into()), ("group", end.id)] }, None);
+        }
+        let failing = self.llm_fail.get(&army).is_some_and(|t| t.elapsed() < LLM_FAIL_WINDOW)
+            || self.rate_until.is_some_and(|t| Instant::now() < t);
+        if failing {
+            for id in self.retreat_air[&army].auto_candidates() {
+                let _ = self.start_retreat(army, Some(&id), "sans LLM");
+            }
+        }
+    }
+
     /// Commence le repli d'un groupe de l'IA `army` (nom de groupe, ou le plus faible en déficit).
+    /// Un nom « CHASSE-… » ou « FRAPPE-… » désigne un groupe aérien ; sans nom, le sol passe avant l'air.
     fn start_retreat(&mut self, army: i64, id: Option<&str>, via: &str) -> Result<(), String> {
         let now_s = self.game_tick as f64 / 10.0;
         let nick = self.nick(army);
-        let tr = self.retreat.get_mut(&army).ok_or("aucun groupe terrestre suivi")?;
+        let has_deficit = |m: &HashMap<i64, retreat::Tracker>| m.get(&army).is_some_and(|t| !t.deficits().is_empty());
+        let air = match id {
+            Some(i) => {
+                let u = i.to_uppercase();
+                u.starts_with("CHASSE-") || u.starts_with("FRAPPE-")
+            }
+            None => !has_deficit(&self.retreat) && has_deficit(&self.retreat_air),
+        };
+        let map = if air { &mut self.retreat_air } else { &mut self.retreat };
+        let tr = map.get_mut(&army).ok_or("aucun groupe suivi")?;
         let e = tr.start(now_s, id)?;
         let cap = tr.cap_of(&e.id).unwrap_or(retreat::CAP_MAX_S);
         println!(
             "[repli] {nick} groupe {} : repli ({via}), R {:.2} < {:.2}, sortie à {:.2}, plafond {:.0} s, centre ({:.0}, {:.0}) rayon {:.0}",
             e.id, e.ratio, e.th.enter, e.th.exit, cap, e.x, e.z, e.r
         );
-        self.queue(
-            Action::Lever {
-                army,
-                kind: "retreat",
-                fields: vec![
-                    ("mode", "start".into()),
-                    ("group", e.id),
-                    ("x", format!("{:.0}", e.x)),
-                    ("z", format!("{:.0}", e.z)),
-                    ("r", format!("{:.0}", e.r)),
-                    ("cap", format!("{cap:.0}")),
-                ],
-            },
-            None,
-        );
+        let mut fields = vec![
+            ("mode", "start".into()),
+            ("group", e.id),
+            ("x", format!("{:.0}", e.x)),
+            ("z", format!("{:.0}", e.z)),
+            ("r", format!("{:.0}", e.r)),
+            ("cap", format!("{cap:.0}")),
+        ];
+        if air {
+            fields.extend([("kind", "air".into()), ("role", e.role.into())]);
+        }
+        self.queue(Action::Lever { army, kind: "retreat", fields }, None);
         Ok(())
     }
 
@@ -2979,7 +3017,8 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
     fn describe_groups(&self, me: i64) -> Option<String> {
         let tr = self.retreat.get(&me)?;
         let mut parts = Vec::new();
-        for e in &tr.last {
+        let air = self.retreat_air.get(&me).map_or(&[][..], |t| &t.last[..]);
+        for e in tr.last.iter().chain(air) {
             if e.active {
                 parts.push(format!(
                     "groupe {} ({} unités) en repli, R {:.2} (sortie à {:.2}) : il se termine tout seul",
@@ -4590,6 +4629,7 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         alert_llm_at: HashMap::new(),
         no_force: HashMap::new(),
         retreat: HashMap::new(),
+        retreat_air: HashMap::new(),
         llm_fail: HashMap::new(),
         recent_said: VecDeque::new(),
         alert_backlog: HashMap::new(),
