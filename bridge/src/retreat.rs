@@ -20,6 +20,11 @@
 //!   plafond  = clamp(2·manque/cadence, 180 s, 900 s)       manque = n·(sortie/R - 1) (R est proportionnel à n),
 //!                                                          cadence = unités ajoutées par minute (mesurée, 1 au minimum)
 //!
+//! Naval (issue #110) : mêmes seuils, même machine à états ; seul le regroupement et le rapport changent
+//! (voir `navy.rs`). Une flotte = navires armés d'un bassin d'eau, regroupés par proximité dans le bassin ;
+//! Lanchester linéaire calculé séparément (surface contre surface, sous-marins contre anti-sous-marin), le
+//! rapport de la flotte est le plus défavorable des deux. Pas de bruit ajouté : le flou est la seule part non vue.
+//!
 //! Repli général (une machine à états au-dessus des groupes) : part p = unités des groupes en déficit ÷ unités de tous
 //! les groupes suivis. États : Calme → Général → Calme.
 //!   entrée   p >= clamp(0.6 - 0.2·pression - 0.1·(1 - c), 0.35, 0.6)    (au moment où le LLM, ou le repli sans LLM, le demande)
@@ -29,6 +34,8 @@
 use serde_json::Value;
 use std::collections::HashMap;
 
+mod navy;
+
 pub const ZONE_GRID: [[&str; 3]; 3] = [["NO", "N", "NE"], ["O", "C", "E"], ["SO", "S", "SE"]];
 /// groupe minimal : DLAIPlatoons.MarchAsPlatoon refuse moins de 6 unités vivantes
 pub const MIN_UNITS: i64 = 6;
@@ -36,6 +43,8 @@ pub const MIN_UNITS: i64 = 6;
 pub const MERGE_DIST: f64 = 120.0;
 /// part vue minimale pour estimer l'ennemi (au plus ×4 le vu)
 pub const CONF_FLOOR: f64 = 0.25;
+/// rayon maximal d'une flotte envoyé au sim (couvre aussi les petites flottes fusionnées)
+pub const NAVY_R_MAX: f64 = 400.0;
 pub const ENTER_MIN: f64 = 0.8;
 pub const ENTER_MAX: f64 = 1.3;
 pub const MARGIN_MIN: f64 = 0.2;
@@ -142,6 +151,9 @@ pub struct ZoneForce {
 pub struct Power {
     pub zones: HashMap<String, (Side, Side)>,
     pub conf: f64,
+    /// relevé naval par (bassin, zone) et part vue des navires ennemis
+    pub navy: Vec<navy::NavyZone>,
+    pub conf_nav: f64,
 }
 
 fn side(v: &Value) -> Side {
@@ -170,7 +182,12 @@ pub fn parse_forces(intel: &Value) -> Vec<ZoneForce> {
 
 pub fn parse_power(intel: &Value) -> Option<Power> {
     let p = intel.get("power").filter(|p| p.is_object())?;
-    let mut out = Power { conf: p["c"]["sol"].as_f64().unwrap_or(1.0), ..Default::default() };
+    let mut out = Power {
+        conf: p["c"]["sol"].as_f64().unwrap_or(1.0),
+        conf_nav: p["c"]["nav"].as_f64().unwrap_or(1.0),
+        navy: navy::parse(p),
+        ..Default::default()
+    };
     for z in p["zones"].as_array().into_iter().flatten() {
         let Some(name) = z["z"].as_str() else { continue };
         out.zones.insert(name.to_string(), (side(&z["sol"]["o"]), side(&z["sol"]["e"])));
@@ -201,9 +218,18 @@ fn around(zone: &str) -> Vec<&'static str> {
     v
 }
 
-/// Un groupe de forces terrestres alliées d'une IA.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Domain {
+    Land,
+    Naval,
+}
+
+/// Un groupe de forces terrestres (ou une flotte) alliées d'une IA.
 #[derive(Clone, Debug)]
 pub struct Group {
+    pub domain: Domain,
+    /// bassin d'eau d'une flotte (0 sans maillage de navigation ; inutilisé à terre)
+    pub pond: i64,
     /// zone la plus lourde du groupe : sert de nom (`[[repli NE]]`)
     pub id: String,
     pub x: f64,
@@ -273,6 +299,8 @@ pub fn groups(forces: &[ZoneForce], power: &Power) -> Vec<Group> {
         }
         let est = seen.scale(1.0 / conf);
         out.push(Group {
+            domain: Domain::Land,
+            pond: 0,
             id: heavy,
             x,
             z,
@@ -291,6 +319,7 @@ pub fn groups(forces: &[ZoneForce], power: &Power) -> Vec<Group> {
 #[derive(Clone, Debug)]
 struct Active {
     id: String,
+    domain: Domain,
     x: f64,
     z: f64,
     since: f64,
@@ -303,6 +332,8 @@ struct Active {
 #[derive(Clone, Debug)]
 pub struct Eval {
     pub id: String,
+    pub domain: Domain,
+    pub pond: i64,
     pub x: f64,
     pub z: f64,
     pub r: f64,
@@ -377,7 +408,8 @@ impl Tracker {
             self.last.clear();
             return Update::default();
         };
-        let gs = groups(forces, &p);
+        let mut gs = groups(forces, &p);
+        gs.extend(navy::fleets(&p));
         let total: f64 = gs.iter().map(|g| g.land as f64).sum();
         self.measure_rate(now, total);
         let press = pressure(killed, lost);
@@ -394,7 +426,10 @@ impl Tracker {
             let deficit = g.ratio < th.enter && g.seen.n > 0.0;
             let streak = if deficit { self.streak.get(&g.id).copied().unwrap_or(0) + 1 } else { 0 };
             streaks.insert(g.id.clone(), streak);
-            let act = self.active.iter().position(|a| a.id == g.id || dist(a.x, a.z, g.x, g.z) < MERGE_DIST * 1.5);
+            let act = self
+                .active
+                .iter()
+                .position(|a| a.domain == g.domain && (a.id == g.id || dist(a.x, a.z, g.x, g.z) < MERGE_DIST * 1.5));
             if let Some(k) = act {
                 let mut a = self.active.remove(k);
                 a.x = g.x;
@@ -426,6 +461,8 @@ impl Tracker {
             }
             evals.push(Eval {
                 id: g.id.clone(),
+                domain: g.domain,
+                pond: g.pond,
                 x: g.x,
                 z: g.z,
                 r: g.r,
@@ -507,7 +544,7 @@ impl Tracker {
                 .last
                 .iter()
                 .find(|e| e.id.eq_ignore_ascii_case(id))
-                .ok_or_else(|| format!("aucun groupe terrestre de 6 unités ou plus en zone {id}"))?,
+                .ok_or_else(|| format!("aucun groupe ni flotte de 6 unités ou plus nommé {id}"))?,
             None => *self.deficits().first().ok_or("aucun groupe en déficit")?,
         };
         if cand.active {
@@ -521,7 +558,7 @@ impl Tracker {
         }
         let e = cand.clone();
         let cap_s = safety_cap(e.land as f64, e.ratio, e.th.exit, self.rate);
-        self.active.push(Active { id: e.id.clone(), x: e.x, z: e.z, since: now, cap_s, ok: 0, calm: 0 });
+        self.active.push(Active { id: e.id.clone(), domain: e.domain, x: e.x, z: e.z, since: now, cap_s, ok: 0, calm: 0 });
         self.starts.push(now);
         if let Some(l) = self.last.iter_mut().find(|l| l.id == e.id) {
             l.active = true;
