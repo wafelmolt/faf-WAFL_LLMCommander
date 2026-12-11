@@ -311,3 +311,6 @@ the schema at 1.x; an incompatible change goes to 2.0 with a new namespace.
 
 ## Planned next
 See the « À venir » (Upcoming) section of `CHANGELOG.md`.
+
+## License
+MIT, see `LICENSE`. Copyright (c) 2026 Wafèlmolt.
