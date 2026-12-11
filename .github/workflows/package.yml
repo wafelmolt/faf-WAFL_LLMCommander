@@ -13,7 +13,14 @@ on:
     branches: [main, "release/**"]
     tags: ["v*", "[0-9]*"]
   pull_request:
+  # Republier les fichiers d'une Release de tag déjà créée à la main (l'UI GitHub est le seul moyen de poser un tag) :
+  # lancer sur main avec `tag` = nom du tag ; le code du tag est reconstruit et déposé dans sa Release.
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag à republier (ex. 0.2.0-preview) ; vide = build normale"
+        required: false
+        default: ""
 
 concurrency:
   group: package-${{ github.head_ref || github.ref }}
@@ -22,6 +29,9 @@ concurrency:
 permissions:
   contents: write
 
+env:
+  RELTAG: ${{ inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name || '') }}
+
 jobs:
   package:
     runs-on: ubuntu-latest
@@ -29,6 +39,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || '' }}
 
       # Caches GitHub : paquets apt (MinGW), pip (lupa), dépendances et compilation Rust.
       - name: Paquets apt (MinGW, zip), en cache
@@ -107,7 +119,7 @@ jobs:
         id: name
         run: |
           N=$(tr -d '[:space:]' < VERSION)
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+          if [ -n "$RELTAG" ]; then
             SUFFIX=""; DEBUG="+debug"
           else
             SHA=$(git rev-parse --short HEAD)
@@ -170,14 +182,22 @@ jobs:
 
       # Release stable (tag) : mod + pont, zips séparés, SHA256SUMS.
       - name: Release (tag)
-        if: startsWith(github.ref, 'refs/tags/')
+        if: env.RELTAG != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          PRE=""; case "$GITHUB_REF_NAME" in *-*) PRE="--prerelease";; esac
-          gh release create "$GITHUB_REF_NAME" $PRE rel/* \
-            --title "${{ steps.name.outputs.pkg }}" \
-            --notes "Commit: $GITHUB_SHA. Mod and Rust bridge are built together and must be used together: install WAFL_LLMCommander_*-mod.zip as a mod, wafl-llm-bridge_*.zip holds the Linux/Windows binaries, env.example and wafl-llm-run.sh. See CHANGELOG.md. Author: Wafèlmolt."
+          PRE=""; case "$RELTAG" in *-*) PRE="--prerelease";; esac
+          SHA=$(git rev-parse HEAD)
+          NOTES="Commit: $SHA. Mod and Rust bridge are built together and must be used together: install WAFL_LLMCommander_*-mod.zip as a mod, wafl-llm-bridge_*.zip holds the Linux/Windows binaries, env.example and wafl-llm-run.sh. See CHANGELOG.md. Author: Wafèlmolt."
+          if gh release view "$RELTAG" >/dev/null 2>&1; then
+            # Release déjà créée à la main (seul moyen de poser un tag) : on y dépose les fichiers
+            # et on garde ses notes ; notes par défaut seulement si elles sont vides.
+            gh release upload "$RELTAG" rel/* --clobber
+            BODY=$(gh release view "$RELTAG" --json body --jq .body)
+            if [ -z "$(printf '%s' "$BODY" | tr -d '[:space:]')" ]; then gh release edit "$RELTAG" --notes "$NOTES"; fi
+          else
+            gh release create "$RELTAG" $PRE rel/* --title "${{ steps.name.outputs.pkg }}" --notes "$NOTES"
+          fi
 
       # Instantané glissant « snapshot-<VERSION> », recréé à chaque push sur release/* (le pack nightly y pointe).
       # Identifié par la date et le SHA : titre, noms de fichiers, corps.
