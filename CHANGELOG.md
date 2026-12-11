@@ -8,6 +8,9 @@ Archives not yet validated in a game are named `-SNAPSHOT.yyyymmdd+SHA`.
 
 > Identifiers, lobby options, tool names, log lines and in-game keywords (`ordre`, `frapper`, `defendre`, `point stratégique`…) are kept in French, as they appear in the code and logs.
 
+## [0.3.0-preview] — unreleased (not validated in a game)
+- Chat: at game start the bridge announces which model pilots each AI (« <AI> (équipe N) est pilotée par <model> »), in the « all » chat. New `announce` action. The bridge log line `[llm] <AI> réfléchit…` now carries the model name. Not tested in a game.
+
 ## [0.2.0-preview] — 08/12/2026 (not validated in a game)
 - Lobby: provider icon next to the selected model (16x16 `.dds` in `textures/llm/`, from Lobe Icons, Remix Icon or own monograms; status per icon in `docs/icon-licenses.md`, generator `tools/gen_icons.py`). The bridge picks the icon from the model name or API address, or `icon =` in `models.toml`.
 - Lobby: the « llm » column now cycles (left click next, right click previous) between « none » and the models of the pool, instead of an on/off toggle; `WAFL_LLM` becomes a model id string (`true` still read as the default model). Bridge: model pool from repeated `--model` or `~/.config/wafl-llm/models.toml` (`--models FILE`; per-model `provider`, `base_url`, `key_env`, `effort`, `label`; `--model` overrides the file); each AI is asked with its own model (first entry = default). The bridge writes `inbox/models.lua` at start so the lobby lists the models without typing (to check in a game). Design: `docs/design-llm-per-slot.md`.

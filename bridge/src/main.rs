@@ -713,6 +713,26 @@ impl Bridge {
         self.pending.push(a);
     }
 
+    /// Début de partie : dit à tous quel modèle pilote chaque IA (chat « tous » + étiquette sur l'ACU).
+    fn announce_models(&mut self) {
+        if self.cfg.pool.is_empty() {
+            return;
+        }
+        let piloted: Vec<i64> = self.intel.iter().filter_map(|t| t["army"].as_i64()).collect();
+        for army in piloted {
+            let Some(a) = self.army(|a| a["i"] == army) else { continue };
+            let e = pool::find(&self.cfg.pool, a["llm"].as_str());
+            let (label, icon) = (e.label.clone(), e.icon.clone());
+            let nick = a["nick"].as_str().unwrap_or("?");
+            let who = match a["lt"].as_i64().unwrap_or(0) {
+                t if t > 0 => format!("{nick} (équipe {t})"),
+                _ => nick.to_string(),
+            };
+            let text = format!("{who} est pilotée par {label}");
+            self.queue(Action::Announce { army, label, icon, text }, None);
+        }
+    }
+
     fn say(&mut self, army: i64, text: impl Into<String>, origin: Option<Instant>) {
         let text = text.into();
         self.spoken.push_back(text.clone());
@@ -937,6 +957,7 @@ impl Bridge {
                         self.check_feats(&feats, at);
                     }
                     if first {
+                        self.announce_models();
                         for a in &self.armies {
                             println!(
                                 "[pont]   armée {} : {} ({}) équipe lobby {}, alliés réels {:?}",
@@ -2508,8 +2529,11 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             .provider
             .clone();
         let tx = self.tx.clone();
+        let model_label = pool::find(&self.cfg.pool, self.army(|a| a["i"] == army).and_then(|a| a["llm"].as_str()))
+            .label
+            .clone();
         println!(
-            "[llm] {nick} réfléchit…{}",
+            "[llm] {nick} [{model_label}] réfléchit…{}",
             match ask.scope {
                 Scope::Alert => " (alerte automatique)",
                 Scope::Review if think && ask_team => " (point d'équipe, avec réflexion)",

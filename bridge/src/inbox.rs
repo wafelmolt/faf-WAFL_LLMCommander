@@ -23,6 +23,13 @@ pub enum Action {
         kind: &'static str,
         fields: Vec<(&'static str, String)>,
     },
+    /// Annonce du modèle qui pilote une IA (chat « tous » au début de partie ; étiquette sur l'ACU).
+    Announce {
+        army: i64,
+        label: String,
+        icon: String,
+        text: String,
+    },
     /// Demande d'un état complet immédiat (après un trou dans les deltas, issue #76).
     State,
 }
@@ -71,6 +78,12 @@ pub fn render(seq: u64, actions: &[Action]) -> String {
                 }
                 s.push_str(" },\n");
             }
+            Action::Announce { army, label, icon, text } => s.push_str(&format!(
+                "    {{ type = \"announce\", army = {army}, label = {}, icon = {}, text = {} }},\n",
+                lua_str(label),
+                lua_str(icon),
+                lua_str(text)
+            )),
             Action::State => s.push_str("    { type = \"state\" },\n"),
         }
     }
