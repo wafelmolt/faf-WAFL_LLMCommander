@@ -13,7 +13,6 @@ mod launch;
 mod levers;
 mod llm;
 mod packet;
-mod pool;
 mod trade;
 mod tts;
 
@@ -72,8 +71,7 @@ enum Mode {
 struct Config {
     mode: Mode,
     /// Fournisseur LLM (mode llm uniquement).
-    /// Pool de modèles (vide hors mode llm) ; la première entrée est le modèle par défaut.
-    pool: Vec<pool::Entry>,
+    llm: Option<llm::Provider>,
     logs: PathBuf,
     mods: PathBuf,
     all_chat: bool,
@@ -193,10 +191,7 @@ const USAGE: &str = "wafl-llm-bridge [options]
                          anthropic : API Messages d'Anthropic
   --base-url URL         URL de base de l'API (défaut : https://api.openai.com/v1,
                          ou https://api.anthropic.com/v1 ; Ollama : http://localhost:11434/v1)
-  --model ID             modèle (obligatoire avec openai ; défaut anthropic : claude-haiku-5-5) ;
-                         répétable : pool de modèles, un par IA choisi dans le lobby (colonne LLM)
-  --models FICHIER       pool en TOML (défaut ~/.config/wafl-llm/models.toml), une section [id] par
-                         modèle : model, provider, base_url, key_env, effort, label ; --model l'emporte
+  --model ID             modèle (obligatoire avec openai ; défaut anthropic : claude-haiku-5-5)
   --api-key-env VAR      variable d'environnement qui contient la clé
                          (défaut : OPENAI_API_KEY ou ANTHROPIC_API_KEY ; facultative en local)
   --effort NIVEAU        effort de raisonnement, envoyé seulement s'il est donné
@@ -252,7 +247,7 @@ fn num(v: &str, opt: &str) -> Result<f64, String> {
 fn parse_args() -> Result<Config, String> {
     let mut c = Config {
         mode: Mode::Echo,
-        pool: Vec::new(),
+        llm: None,
         logs: default_logs(),
         mods: default_mods(),
         all_chat: false,
@@ -274,9 +269,7 @@ fn parse_args() -> Result<Config, String> {
         parallel: 2,
     };
     let mut kind = llm::Kind::OpenAi;
-    let (mut base_url, mut key_env, mut effort) = (None, None, None);
-    let mut models: Vec<String> = Vec::new();
-    let mut models_file: Option<PathBuf> = None;
+    let (mut base_url, mut model, mut key_env, mut effort) = (None, None, None, None);
     let mut extra_body: Option<Value> = None;
     let mut max_tokens: u32 = 600;
     let mut tts_on = false;
@@ -318,8 +311,7 @@ fn parse_args() -> Result<Config, String> {
                     .ok_or(format!("fournisseur inconnu : {v} (openai|anthropic)"))?;
             }
             "--base-url" => base_url = Some(val()?),
-            "--model" => models.push(val()?),
-            "--models" => models_file = Some(PathBuf::from(val()?)),
+            "--model" => model = Some(val()?),
             "--api-key-env" => key_env = Some(val()?),
             "--effort" => effort = Some(val()?),
             "--max-tokens" => {
@@ -399,23 +391,34 @@ fn parse_args() -> Result<Config, String> {
         }
     }
     if c.mode == Mode::Llm {
-        let d = pool::Defaults { kind, base_url, key_env, effort, extra_body, max_tokens };
-        let toml = models_file.clone().unwrap_or_else(|| {
-            home().join(".config").join("wafl-llm").join("models.toml")
-        });
-        c.pool = if !models.is_empty() {
-            let one = |m: String| pool::entry(&d, pool::Spec { model: Some(m), ..Default::default() });
-            models.into_iter().map(one).collect::<Result<_, _>>()?
-        } else if let Ok(text) = std::fs::read_to_string(&toml) {
-            pool::from_toml(&d, &text)?
-        } else if models_file.is_some() {
-            return Err(format!("--models : {} illisible", toml.display()));
-        } else {
-            vec![pool::entry(&d, pool::Spec::default())?]
+        let model = match (model, kind) {
+            (Some(m), _) => m,
+            (None, llm::Kind::Anthropic) => "claude-haiku-5-5".into(),
+            (None, llm::Kind::OpenAi) => {
+                return Err("--model est obligatoire avec le fournisseur openai".into())
+            }
         };
-        if c.pool.is_empty() {
-            return Err(format!("{} ne définit aucun modèle", toml.display()));
+        if effort.is_none() && kind == llm::Kind::Anthropic {
+            effort = Some("low".into());
         }
+        let key_env = key_env.unwrap_or_else(|| kind.default_key_env().into());
+        let api_key = std::env::var(&key_env).unwrap_or_default();
+        let base_url = base_url.unwrap_or_else(|| kind.default_base_url().into());
+        let local = base_url.contains("localhost") || base_url.contains("127.0.0.1");
+        if api_key.is_empty() && !local {
+            return Err(format!(
+                "mode llm : la variable {key_env} est vide (clé API)"
+            ));
+        }
+        c.llm = Some(llm::Provider {
+            kind,
+            base_url,
+            api_key,
+            model,
+            effort,
+            extra_body,
+            max_tokens,
+        });
     }
     if !cfg!(feature = "tts") && (tts_on || c.tts_test.is_some()) {
         return Err("synthèse vocale en pause : ce pont est compilé sans elle (--tts, --tts-test, --mode ecoute)".into());
@@ -474,7 +477,7 @@ struct Bridge {
     history: VecDeque<(i64, Option<String>, String, Vec<i64>)>,
     /// option de lobby « mode debug » (annoncée par le sim)
     debug: bool,
-    /// option de lobby « IA pilotées » annoncée par le sim (allies, none, team1 à team8, slots, all)
+    /// option de lobby « IA pilotées » annoncée par le sim (allies, none, team1 à team8, all)
     piloted: String,
     /// serveur LLM saturé (429) : pas d'appel automatique avant cet instant
     rate_until: Option<Instant>,
@@ -2501,12 +2504,9 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             },
             think,
         };
-        if self.cfg.pool.is_empty() {
+        let Some(provider) = self.cfg.llm.clone() else {
             return;
-        }
-        let provider = pool::find(&self.cfg.pool, self.army(|a| a["i"] == army).and_then(|a| a["llm"].as_str()))
-            .provider
-            .clone();
+        };
         let tx = self.tx.clone();
         println!(
             "[llm] {nick} réfléchit…{}",
@@ -4432,21 +4432,13 @@ fn main() {
         return;
     }
     let inbox_dir = cfg.mods.join("WAFL_LLMCommander").join("inbox");
-    if !cfg.pool.is_empty() && inbox_dir.is_dir() {
-        // liste lue par le lobby (sélecteur de modèle par slot) ; une erreur d'écriture ne bloque pas le pont
-        if let Err(e) = std::fs::write(inbox_dir.join("models.lua"), pool::render_lua(&cfg.pool)) {
-            eprintln!("[pont] models.lua non écrit : {e}");
-        }
-    }
     println!(
         "[WAFL] pont LLM v{} — auteur Wafèlmolt",
         env!("CARGO_PKG_VERSION")
     );
-    match cfg.pool.first().map(|e| &e.provider) {
+    match &cfg.llm {
         Some(p) => {
-            for (n, e) in cfg.pool.iter().enumerate() {
-                println!("  mode   : llm {} {} ({})", if n == 0 { "[défaut]" } else { "        " }, e.provider.describe(), e.id);
-            }
+            println!("  mode   : llm {}", p.describe());
             let l = &cfg.limits;
             println!(
                 "  limites: budget {}, requêtes max {}, {} jetons/réponse, {} s entre deux questions d'un joueur",
