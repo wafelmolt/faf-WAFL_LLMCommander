@@ -4,7 +4,7 @@
 
 Bridge between a FAF game and an LLM. An allied AI answers in chat and drives its levers
 (group orders, gifts, production, posture, ACU, economy, research, roles) through tool calls.
-Current version: `VERSION` file (`0.2.0-preview`, pre-release not yet validated in a real game;
+Current version: `VERSION` file (`0.2.0-preview` "Colossus", pre-release;
 `version = 0.2` in `mod_info.lua`). History: [`CHANGELOG.md`](CHANGELOG.md).
 
 > Note: the in-game keywords the AI and players use (`ordre`, `don`, `production`, `posture`, `acu`, `eco`,
@@ -307,7 +307,10 @@ the schema at 1.x; an incompatible change goes to 2.0 with a new namespace.
   unaddressed messages ignored, ACKs and sequential batches.
 - `llm` mode tested with `mock_llm.py` for both providers: answer split into sentences
   as the stream flows, each sentence spoken in chat as soon as it is complete.
-- A real API and the real game have been tested in games since 01/12; 0.1.0-preview itself **is not yet validated in a real game**.
+- A real API and the real game have been tested in games since 01/12.
 
 ## Planned next
 See the « À venir » (Upcoming) section of `CHANGELOG.md`.
+
+## License
+MIT, see `LICENSE`. Copyright (c) 2026 Wafèlmolt.
