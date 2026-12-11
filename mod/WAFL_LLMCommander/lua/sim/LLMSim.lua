@@ -1170,6 +1170,15 @@ function LobbyTeam(brain)
     return setup and setup.Team and (setup.Team - 1) or 0
 end
 
+--- Choix du lobby pour une IA (option de joueur WAFL_LLM) : identifiant de modele (chaine),
+--- 'default' pour l'ancienne case cochee (true, PR #86), nil si non pilotee.
+local function LobbyLLM(setup)
+    local v = setup and setup.WAFL_LLM
+    if v == true then return 'default' end
+    if type(v) == 'string' and v ~= '' then return v end
+    return nil
+end
+
 local function ArmySummary(i, brain)
     local s = {
         i = i,
@@ -1184,6 +1193,8 @@ local function ArmySummary(i, brain)
         local ok, pers = pcall(function() return rawget(brain, 'M28ChatPers') end)
         if ok and type(pers) == 'number' then s.pers = pers end
     end
+    local setup = ScenarioInfo and ScenarioInfo.ArmySetup and ScenarioInfo.ArmySetup[brain.Name]
+    s.llm = LobbyLLM(setup)   -- modele choisi dans le lobby ; le pont prend le defaut si absent ou inconnu
     s.allies = {}
     for j, other in ipairs(ArmyBrains) do
         if j ~= i and not ArmyIsCivilian(j) and IsAlly(i, j) then
@@ -1224,7 +1235,7 @@ end
 local function PilotedMode()
     local o = ScenarioInfo and ScenarioInfo.Options and ScenarioInfo.Options.WAFL_LLM_Piloted
     if o == 'none' or o == 'all' then return o end
-    if type(o) == 'string' and string.find(o, '^team[1-8]$') then return o end
+    if o == 'slots' or (type(o) == 'string' and string.find(o, '^team[1-8]$')) then return o end
     return 'allies'
 end
 
@@ -1261,6 +1272,10 @@ local function TalksToHumans(i, brain)
     local mode = PilotedMode()
     if mode == 'none' then return false end
     if mode == 'all' then return true end
+    if mode == 'slots' then
+        local setup = ScenarioInfo and ScenarioInfo.ArmySetup and ScenarioInfo.ArmySetup[brain.Name]
+        return LobbyLLM(setup) ~= nil
+    end
     local n = tonumber(string.sub(mode, 5))   -- 'teamN' : equipe N du lobby
     if string.sub(mode, 1, 4) == 'team' and n then return InLobbyTeam(i, brain, n) end
     return TeamHasHuman(i)
