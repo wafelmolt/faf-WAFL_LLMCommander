@@ -863,6 +863,17 @@ end
 
 --- Groupes de combat mobiles de l'armee i, par zone : nombre, masse, reserve moyenne de
 --- ravitaillement et unites a sec. Sert au tableau d'arbitrage du pont.
+-- Roles aeriens du repli par groupe (issue #111) : chasse = anti-air, frappe = bombardiers, canonnieres, torpilleurs.
+-- Globale (limite de 200 locales par fonction en Lua 5.0).
+function AirCat(role)
+    return Memo('air_' .. role, function()
+        if role == 'chasse' then
+            return categories.AIR * categories.ANTIAIR - categories.BOMBER - categories.GROUNDATTACK - categories.EXPERIMENTAL
+        end
+        return categories.AIR * (categories.BOMBER + categories.GROUNDATTACK) - categories.EXPERIMENTAL
+    end)
+end
+
 function Forces(i)
     local brain = ArmyBrains[i]
     local cat = Memo('combat_nosacu', function()
@@ -878,7 +889,7 @@ function Forces(i)
             local zn = ZoneOf(pos[1], pos[3])
             local g = zones[zn]
             if not g then
-                g = { zone = zn, n = 0, m = 0, x = 0, z = 0, air = 0, rn = 0, rs = 0, dry = 0, land = 0, lx = 0, lz = 0, l2 = 0 }
+                g = { zone = zn, n = 0, m = 0, x = 0, z = 0, air = 0, rn = 0, rs = 0, dry = 0, land = 0, lx = 0, lz = 0, l2 = 0, ac = 0, acx = 0, acz = 0, af = 0, afx = 0, afz = 0 }
                 zones[zn] = g
                 table.insert(order, zn)
             end
@@ -886,7 +897,16 @@ function Forces(i)
             g.m = g.m + Profile(u).m
             g.x = g.x + pos[1]
             g.z = g.z + pos[3]
-            if EntityCategoryContains(categories.AIR, u) then g.air = g.air + 1 end
+            if EntityCategoryContains(categories.AIR, u) then
+                g.air = g.air + 1
+                -- roles aeriens (repli par groupe, issue #111) : chasse (anti-air) et frappe (bombardiers, canonnieres, torpilleurs) ; sommes seulement
+                if EntityCategoryContains(AirCat('chasse'), u) then
+                    g.ac = g.ac + 1; g.acx = g.acx + pos[1]; g.acz = g.acz + pos[3]
+                elseif EntityCategoryContains(AirCat('frappe'), u) then
+                    g.af = g.af + 1; g.afx = g.afx + pos[1]; g.afz = g.afz + pos[3]
+                end
+            end
+
             -- terrestres seulement : centre et dispersion (repli par groupe, issue #106) ; sommes, aucune liste gardee
             if EntityCategoryContains(Memo('land_only', function() return categories.LAND end), u) then
                 g.land = g.land + 1
@@ -914,6 +934,8 @@ function Forces(i)
             e.lz = Round(cz)
             e.gr = Round(math.sqrt(math.max(0, g.l2 / g.land - cx * cx - cz * cz)))  -- rayon quadratique moyen
         end
+        if g.ac > 0 then e.ac = g.ac; e.acx = Round(g.acx / g.ac); e.acz = Round(g.acz / g.ac) end
+        if g.af > 0 then e.af = g.af; e.afx = Round(g.afx / g.af); e.afz = Round(g.afz / g.af) end
         table.insert(out, e)
     end
     table.sort(out, function(a, b) return a.m > b.m end)
@@ -988,7 +1010,13 @@ function PowerIntel(i, now)
                         local air = EntityCategoryContains(categories.AIR, u)
                         local pos = u:GetPosition()
                         Power.AddUnit(own, p, okh and hp or p.hp, alpha, air, true)
-                        Power.AddUnit(PowerZone(zones, ZoneOf(pos[1], pos[3])).own, p, okh and hp or p.hp, alpha, air, true)
+                        local pz = PowerZone(zones, ZoneOf(pos[1], pos[3]))
+                        Power.AddUnit(pz.own, p, okh and hp or p.hp, alpha, air, true)
+                        -- chasse : nos unites aeriennes anti-air seules (classe aa de pz.ach), pour le repli par groupe air
+                        if air and p.da > 0 then
+                            pz.ach = pz.ach or Power.NewSide()
+                            Power.AddUnit(pz.ach, p, okh and hp or p.hp, alpha, true, true)
+                        end
                     end
                 end
             end
@@ -1045,6 +1073,9 @@ function PowerIntel(i, now)
                 e[k] = { o = Power.Out(z.own[k]), e = Power.Out(z.en[k]) }
             end
         end
+        -- anti-air ennemi vu (mobiles) et notre chasse : adversaire et force du repli par groupe air
+        if z.en.aa.n > 0 then e.aae = Power.Out(z.en.aa); any = true end
+        if z.ach then e.ach = Power.Out(z.ach.aa); any = true end
         if any then table.insert(zout, e) end
     end
     table.sort(zout, function(a, b) return a.z < b.z end)
@@ -2864,6 +2895,15 @@ function LLMRetreat.Unflag(units)
     end
 end
 
+function LLMRetreat.Flag(units, now)
+    for _, u in ipairs(units) do
+        if u and not u.Dead then
+            u[LLMRetreat.KEY] = true
+            u[LLMRetreat.RESET] = now + 15
+        end
+    end
+end
+
 Actions.retreat = function(a)
     local brain = FindAIBrain(a.army)
     if not brain then return Lever(a, false, 'armee inconnue') end
@@ -2874,17 +2914,19 @@ Actions.retreat = function(a)
         if rec then rec.release = true; LLMRetreat.Unflag(rec.units) end
         return Lever(a, true, 'fin')
     end
+    local air = a.kind == 'air'
     local P = TryImport(DLAI .. 'DLAIPlatoons.lua')
-    if not P or not P.MarchAsPlatoon then return Lever(a, false, 'DarkLegacyAI absent') end
+    if not air and (not P or not P.MarchAsPlatoon) then return Lever(a, false, 'DarkLegacyAI absent') end
     local x, z = tonumber(a.x), tonumber(a.z)
     local bx, bz = StartPos(brain)
     if not x or not z or not bx then return Lever(a, false, 'centre ou base inconnus') end
-    local r = math.max(30, math.min(100, tonumber(a.r) or 60))
+    local r = math.max(30, math.min(air and 200 or 100, tonumber(a.r) or 60))
     local cap = math.max(60, math.min(900, tonumber(a.cap) or 900))
     local now = GetGameTimeSeconds()
     local cat = Memo('retreat_land', function()
         return categories.LAND * categories.MOBILE * (categories.DIRECTFIRE + categories.INDIRECTFIRE) - categories.COMMAND - categories.ENGINEER
     end)
+    if air then cat = AirCat(a.role == 'chasse' and 'chasse' or 'frappe') end
     local units = {}
     local ok, near = pcall(brain.GetUnitsAroundPoint, brain, cat, { x, GetSurfaceHeight(x, z), z }, r, 'Ally')
     for _, u in ipairs(ok and near or {}) do
@@ -2894,6 +2936,16 @@ Actions.retreat = function(a)
         end
     end
     local n = table.getn(units)
+    if air then
+        -- ordres directs par unite (pas de peloton : une formation ralentit les bombardiers) ; le drapeau de micro de M28
+        -- est repose a chaque releve (LLMRetreat.Tick) tant que le pont ne termine pas le repli
+        if n < 1 then return Lever(a, false, 'aucune unité aérienne libre dans le groupe') end
+        IssueClearCommands(units)
+        IssueMove(units, { bx, GetSurfaceHeight(bx, bz), bz })
+        LLMRetreat.Flag(units, now)
+        LLMRetreat.by[i][a.group or ''] = { units = units, start = GetGameTick(), timeout = 0, cap = cap, air = true }
+        return Lever(a, true, n .. ' unités aériennes vers la base, plafond ' .. cap .. ' s')
+    end
     if n < LLMRetreat.MIN_UNITS then
         return Lever(a, false, 'moins de ' .. LLMRetreat.MIN_UNITS .. ' unités libres dans le groupe (' .. n .. ', les autres sont en mission)')
     end
@@ -2911,9 +2963,19 @@ function LLMRetreat.Tick()
     local now = GetGameTick()
     for _, groups in pairs(LLMRetreat.by) do
         for id, rec in pairs(groups) do
+            if rec.air then
+                -- air : drapeau repose tant que le repli dure ; fin = ordre du pont ou plafond de securite
+                if rec.release or now >= rec.start + rec.cap * 10 then
+                    LLMRetreat.Unflag(rec.units)
+                    groups[id] = nil
+                else
+                    LLMRetreat.Flag(rec.units, GetGameTimeSeconds())
+                end
+            else
             if rec.release then LLMRetreat.Unflag(rec.units) end
             local span = rec.timeout + 15 + (rec.release and 0 or rec.cap)
             if now >= rec.start + span * 10 then groups[id] = nil end
+            end
         end
     end
 end

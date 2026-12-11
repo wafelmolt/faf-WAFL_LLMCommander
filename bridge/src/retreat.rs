@@ -1,4 +1,4 @@
-//! Repli par groupe (issue #106).
+//! Repli par groupe (issue #106) ; extension aux unités aériennes (issue #111, voir `air_groups`).
 //!
 //! Le pont regroupe les forces terrestres alliées d'une IA par proximité, mesure chaque groupe contre
 //! l'ennemi ESTIMÉ avec la loi de Lanchester LINÉAIRE, et tient un état de repli par groupe. Aucun minuteur :
@@ -36,6 +36,10 @@ pub const MIN_UNITS: i64 = 6;
 pub const MERGE_DIST: f64 = 120.0;
 /// part vue minimale pour estimer l'ennemi (au plus ×4 le vu)
 pub const CONF_FLOOR: f64 = 0.25;
+/// air (issue #111) : un groupe de moins de 4 unités est fusionné au groupe de même rôle le plus proche
+pub const AIR_MIN_UNITS: i64 = 4;
+/// air : deux entrées de zone d'un même rôle dont les barycentres sont plus proches forment un seul groupe
+pub const AIR_MERGE_DIST: f64 = 150.0;
 pub const ENTER_MIN: f64 = 0.8;
 pub const ENTER_MAX: f64 = 1.3;
 pub const MARGIN_MIN: f64 = 0.2;
@@ -128,10 +132,20 @@ pub fn pressure(killed: i64, lost: i64) -> f64 {
     ((lost - killed) as f64 / t as f64).clamp(0.0, 1.0)
 }
 
+/// Unités aériennes d'un rôle dans une zone : nombre et barycentre.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct AirForce {
+    pub n: i64,
+    pub x: f64,
+    pub z: f64,
+}
+
 #[derive(Clone, Debug)]
 pub struct ZoneForce {
     pub zone: String,
     pub land: i64,
+    pub chasse: AirForce,
+    pub frappe: AirForce,
     pub x: f64,
     pub z: f64,
     pub r: f64,
@@ -141,7 +155,16 @@ pub struct ZoneForce {
 #[derive(Clone, Debug, Default)]
 pub struct Power {
     pub zones: HashMap<String, (Side, Side)>,
+    /// air, par zone : notre force de frappe et de chasse, anti-air ennemi vu
+    pub air: HashMap<String, AirZone>,
     pub conf: f64,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct AirZone {
+    pub frappe: Side,
+    pub chasse: Side,
+    pub aa_enemy: Side,
 }
 
 fn side(v: &Value) -> Side {
@@ -156,12 +179,19 @@ pub fn parse_forces(intel: &Value) -> Vec<ZoneForce> {
         .into_iter()
         .flatten()
         .filter_map(|f| {
+            let air = |n: &str, x: &str, z: &str| AirForce {
+                n: f[n].as_i64().unwrap_or(0),
+                x: f[x].as_f64().unwrap_or(0.0),
+                z: f[z].as_f64().unwrap_or(0.0),
+            };
             Some(ZoneForce {
                 zone: f["zone"].as_str()?.to_string(),
                 land: f["land"].as_i64().unwrap_or(0),
+                chasse: air("ac", "acx", "acz"),
+                frappe: air("af", "afx", "afz"),
                 // centre des unités terrestres (lx, lz) ; à défaut, celui de toutes les unités de la zone
-                x: f["lx"].as_f64().or_else(|| f["x"].as_f64())?,
-                z: f["lz"].as_f64().or_else(|| f["z"].as_f64())?,
+                x: f["lx"].as_f64().or_else(|| f["x"].as_f64()).unwrap_or(0.0),
+                z: f["lz"].as_f64().or_else(|| f["z"].as_f64()).unwrap_or(0.0),
                 r: f["gr"].as_f64().unwrap_or(0.0),
             })
         })
@@ -174,6 +204,10 @@ pub fn parse_power(intel: &Value) -> Option<Power> {
     for z in p["zones"].as_array().into_iter().flatten() {
         let Some(name) = z["z"].as_str() else { continue };
         out.zones.insert(name.to_string(), (side(&z["sol"]["o"]), side(&z["sol"]["e"])));
+        out.air.insert(
+            name.to_string(),
+            AirZone { frappe: side(&z["air"]["o"]), chasse: side(&z["ach"]), aa_enemy: side(&z["aae"]) },
+        );
     }
     Some(out)
 }
@@ -210,6 +244,8 @@ pub struct Group {
     pub z: f64,
     pub r: f64,
     pub land: i64,
+    /// "" pour le sol, "chasse" ou "frappe" pour l'air
+    pub role: &'static str,
     /// ennemis vus autour du groupe (zones et voisines) et leur estimation floue
     pub seen: Side,
     pub est: Side,
@@ -221,12 +257,12 @@ fn dist(ax: f64, az: f64, bx: f64, bz: f64) -> f64 {
 }
 
 /// Regroupe par proximité (composantes connexes à `MERGE_DIST`) et mesure chaque groupe.
-pub fn groups(forces: &[ZoneForce], power: &Power) -> Vec<Group> {
-    let zs: Vec<&ZoneForce> = forces.iter().filter(|f| f.land > 0).collect();
-    let mut comp: Vec<usize> = (0..zs.len()).collect();
-    for i in 0..zs.len() {
+/// Composantes connexes des points à moins de `d` l'un de l'autre : l'étiquette de chaque point.
+fn components(pts: &[(f64, f64)], d: f64) -> Vec<usize> {
+    let mut comp: Vec<usize> = (0..pts.len()).collect();
+    for i in 0..pts.len() {
         for j in 0..i {
-            if dist(zs[i].x, zs[i].z, zs[j].x, zs[j].z) < MERGE_DIST {
+            if dist(pts[i].0, pts[i].1, pts[j].0, pts[j].1) < d {
                 let (a, b) = (comp[i], comp[j]);
                 for c in comp.iter_mut() {
                     if *c == a {
@@ -236,6 +272,12 @@ pub fn groups(forces: &[ZoneForce], power: &Power) -> Vec<Group> {
             }
         }
     }
+    comp
+}
+
+pub fn groups(forces: &[ZoneForce], power: &Power) -> Vec<Group> {
+    let zs: Vec<&ZoneForce> = forces.iter().filter(|f| f.land > 0).collect();
+    let comp = components(&zs.iter().map(|z| (z.x, z.z)).collect::<Vec<_>>(), MERGE_DIST);
     let conf = power.conf.clamp(CONF_FLOOR, 1.0);
     let mut out = Vec::new();
     let mut seen_comp = Vec::new();
@@ -278,6 +320,7 @@ pub fn groups(forces: &[ZoneForce], power: &Power) -> Vec<Group> {
             z,
             r,
             land,
+            role: "",
             seen,
             est,
             ratio: ratio(own, est),
@@ -287,10 +330,91 @@ pub fn groups(forces: &[ZoneForce], power: &Power) -> Vec<Group> {
     out
 }
 
+/// Groupes aériens : par rôle (chasse, frappe), puis par proximité (`AIR_MERGE_DIST`). Un groupe de moins de
+/// `AIR_MIN_UNITS` unités est fusionné au groupe du même rôle le plus proche, quelle que soit la distance.
+/// Adversaire = anti-air ennemi VU autour du groupe (mobiles seulement : les défenses fixes ne sont pas vues,
+/// c'est le flou voulu), estimé comme au sol ; force = DPS anti-air (chasse) ou sol (frappe) de nos unités.
+pub fn air_groups(forces: &[ZoneForce], power: &Power) -> Vec<Group> {
+    let conf = power.conf.clamp(CONF_FLOOR, 1.0);
+    let mut out = Vec::new();
+    for role in ["chasse", "frappe"] {
+        let zs: Vec<(&ZoneForce, AirForce)> = forces
+            .iter()
+            .map(|f| (f, if role == "chasse" { f.chasse } else { f.frappe }))
+            .filter(|(_, a)| a.n > 0)
+            .collect();
+        let comp = components(&zs.iter().map(|(_, a)| (a.x, a.z)).collect::<Vec<_>>(), AIR_MERGE_DIST);
+        let mut cl: Vec<Vec<usize>> = Vec::new();
+        for (i, c) in comp.iter().enumerate() {
+            match cl.iter_mut().find(|m| comp[m[0]] == *c) {
+                Some(m) => m.push(i),
+                None => cl.push(vec![i]),
+            }
+        }
+        let n_of = |m: &[usize]| m.iter().map(|&i| zs[i].1.n).sum::<i64>();
+        let cen = |m: &[usize]| {
+            let n = n_of(m) as f64;
+            (m.iter().map(|&i| zs[i].1.x * zs[i].1.n as f64).sum::<f64>() / n, m.iter().map(|&i| zs[i].1.z * zs[i].1.n as f64).sum::<f64>() / n)
+        };
+        while cl.len() > 1 {
+            let Some(k) = (0..cl.len()).filter(|&k| n_of(&cl[k]) < AIR_MIN_UNITS).min_by_key(|&k| n_of(&cl[k])) else { break };
+            let (kx, kz) = cen(&cl[k]);
+            let j = (0..cl.len())
+                .filter(|&j| j != k)
+                .min_by(|&a, &b| {
+                    let (da, db) = (dist(kx, kz, cen(&cl[a]).0, cen(&cl[a]).1), dist(kx, kz, cen(&cl[b]).0, cen(&cl[b]).1));
+                    da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+                })
+                .unwrap_or(0);
+            let small = cl.remove(k);
+            let j = if j > k { j - 1 } else { j };
+            cl[j].extend(small);
+        }
+        for m in &cl {
+            let (x, z) = cen(m);
+            let r = m.iter().map(|&i| dist(zs[i].1.x, zs[i].1.z, x, z)).fold(0.0, f64::max).clamp(60.0, 200.0);
+            let heavy = m.iter().max_by_key(|&&i| zs[i].1.n).map(|&i| zs[i].0.zone.clone()).unwrap_or_default();
+            let (mut own, mut seen) = (Side::default(), Side::default());
+            let mut near: Vec<&str> = Vec::new();
+            for &i in m {
+                let zone = zs[i].0.zone.as_str();
+                if let Some(a) = power.air.get(zone) {
+                    own.add(if role == "chasse" { a.chasse } else { a.frappe });
+                }
+                for nz in around(zone) {
+                    if !near.contains(&nz) {
+                        near.push(nz);
+                    }
+                }
+            }
+            for nz in &near {
+                if let Some(a) = power.air.get(*nz) {
+                    seen.add(a.aa_enemy);
+                }
+            }
+            let est = seen.scale(1.0 / conf);
+            out.push(Group {
+                id: format!("{}-{}", role.to_uppercase(), heavy),
+                x,
+                z,
+                r,
+                land: n_of(m),
+                role,
+                seen,
+                est,
+                ratio: ratio(own, est),
+            });
+        }
+    }
+    out.sort_by(|a, b| b.land.cmp(&a.land));
+    out
+}
+
 /// Repli en cours d'un groupe.
 #[derive(Clone, Debug)]
 struct Active {
     id: String,
+    role: &'static str,
     x: f64,
     z: f64,
     since: f64,
@@ -303,6 +427,7 @@ struct Active {
 #[derive(Clone, Debug)]
 pub struct Eval {
     pub id: String,
+    pub role: &'static str,
     pub x: f64,
     pub z: f64,
     pub r: f64,
@@ -325,6 +450,8 @@ pub struct End {
 
 #[derive(Default)]
 pub struct Tracker {
+    /// suit les groupes aériens (issue #111) au lieu des groupes terrestres
+    pub air: bool,
     power: Option<Power>,
     active: Vec<Active>,
     streak: HashMap<String, u32>,
@@ -353,6 +480,18 @@ pub struct Update {
 }
 
 impl Tracker {
+    pub fn new(air: bool) -> Self {
+        Tracker { air, ..Default::default() }
+    }
+
+    fn min_units(&self) -> i64 {
+        if self.air { AIR_MIN_UNITS } else { MIN_UNITS }
+    }
+
+    fn merge_dist(&self) -> f64 {
+        if self.air { AIR_MERGE_DIST } else { MERGE_DIST }
+    }
+
     fn flips(&mut self, now: f64) -> u32 {
         self.starts.retain(|t| now - t < FLIP_WINDOW_S);
         self.starts.len() as u32
@@ -377,7 +516,7 @@ impl Tracker {
             self.last.clear();
             return Update::default();
         };
-        let gs = groups(forces, &p);
+        let gs = if self.air { air_groups(forces, &p) } else { groups(forces, &p) };
         let total: f64 = gs.iter().map(|g| g.land as f64).sum();
         self.measure_rate(now, total);
         let press = pressure(killed, lost);
@@ -388,13 +527,14 @@ impl Tracker {
         let mut keep = Vec::new();
         let mut streaks = HashMap::new();
         for g in &gs {
-            if g.land < MIN_UNITS {
+            if g.land < self.min_units() {
                 continue;
             }
             let deficit = g.ratio < th.enter && g.seen.n > 0.0;
             let streak = if deficit { self.streak.get(&g.id).copied().unwrap_or(0) + 1 } else { 0 };
             streaks.insert(g.id.clone(), streak);
-            let act = self.active.iter().position(|a| a.id == g.id || dist(a.x, a.z, g.x, g.z) < MERGE_DIST * 1.5);
+            let md = self.merge_dist() * 1.5;
+            let act = self.active.iter().position(|a| a.id == g.id || (a.role == g.role && dist(a.x, a.z, g.x, g.z) < md));
             if let Some(k) = act {
                 let mut a = self.active.remove(k);
                 a.x = g.x;
@@ -426,6 +566,7 @@ impl Tracker {
             }
             evals.push(Eval {
                 id: g.id.clone(),
+                role: g.role,
                 x: g.x,
                 z: g.z,
                 r: g.r,
@@ -507,7 +648,7 @@ impl Tracker {
                 .last
                 .iter()
                 .find(|e| e.id.eq_ignore_ascii_case(id))
-                .ok_or_else(|| format!("aucun groupe terrestre de 6 unités ou plus en zone {id}"))?,
+                .ok_or_else(|| format!("aucun groupe {} de {} unités ou plus nommé {id}", if self.air { "aérien" } else { "terrestre" }, self.min_units()))?,
             None => *self.deficits().first().ok_or("aucun groupe en déficit")?,
         };
         if cand.active {
@@ -521,7 +662,7 @@ impl Tracker {
         }
         let e = cand.clone();
         let cap_s = safety_cap(e.land as f64, e.ratio, e.th.exit, self.rate);
-        self.active.push(Active { id: e.id.clone(), x: e.x, z: e.z, since: now, cap_s, ok: 0, calm: 0 });
+        self.active.push(Active { id: e.id.clone(), role: e.role, x: e.x, z: e.z, since: now, cap_s, ok: 0, calm: 0 });
         self.starts.push(now);
         if let Some(l) = self.last.iter_mut().find(|l| l.id == e.id) {
             l.active = true;
