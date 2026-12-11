@@ -196,7 +196,7 @@ jobs:
             BODY=$(gh release view "$RELTAG" --json body --jq .body)
             if [ -z "$(printf '%s' "$BODY" | tr -d '[:space:]')" ]; then gh release edit "$RELTAG" --notes "$NOTES"; fi
           else
-            gh release create "$RELTAG" $PRE rel/* --title "${{ steps.name.outputs.pkg }}" --notes "$NOTES"
+            gh release create "$RELTAG" $PRE --target "$SHA" rel/* --title "${{ steps.name.outputs.pkg }}" --notes "$NOTES"
           fi
 
       # Instantané glissant « snapshot-<VERSION> », recréé à chaque push sur release/* (le pack nightly y pointe).
