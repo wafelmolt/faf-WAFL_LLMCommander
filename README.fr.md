@@ -4,7 +4,7 @@
 
 Pont entre une partie FAF et un LLM. Une IA alliée répond dans le chat et pilote ses leviers
 (ordres de groupe, dons, production, posture, ACU, économie, recherche, rôles) par appels d'outils.
-Version courante : fichier `VERSION` (`0.2.0-preview`, pré-version non validée en partie ;
+Version courante : fichier `VERSION` (`0.2.0-preview` « Colossus », pré-version ;
 `version = 0.2` dans `mod_info.lua`). Historique : `CHANGELOG.md`.
 
 ## Contenu du dépôt
@@ -303,7 +303,7 @@ le schéma en 1.x ; un changement incompatible, en 2.0 avec un nouvel espace de 
   messages non adressés ignorés, ACK et lots séquentiels.
 - Mode `llm` testé avec `mock_llm.py` pour les deux fournisseurs : réponse découpée en phrases
   au fil du flux, chaque phrase dite dans le chat dès qu'elle est complète.
-- Une vraie API et le jeu réel ont été testés en parties depuis le 01/12 ; la 0.1.0-preview elle-même **n'est pas encore validée en partie**.
+- Une vraie API et le jeu réel ont été testés en parties depuis le 01/12.
 
 ## Suite prévue
 Voir la section « À venir » de `CHANGELOG.md`.
