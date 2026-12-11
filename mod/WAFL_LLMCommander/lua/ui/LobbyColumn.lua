@@ -129,9 +129,38 @@ local function Build(slot, row)
     return box
 end
 
+--- Bouton « LLM » de l'en-tete : ouvre la fenetre de choix groupe (LobbyModal.lua).
+local function BuildHeader(refSlot)
+    local header = Groups[1]
+    if not header or header.wafl_llm_btn or not refSlot or not refSlot.name then return end
+    local UIUtil = import('/lua/ui/uiutil.lua')
+    local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
+    local btn = UIUtil.CreateText(header, 'LLM', 14, 'Arial Gras')
+    header.wafl_llm_btn = btn
+    btn:SetColor('ffffcc33')
+    LayoutHelpers.AtRightIn(btn, refSlot.name, 22)
+    LayoutHelpers.AtVerticalCenterIn(btn, header)
+    LayoutHelpers.DepthOverParent(btn, header, 50)
+    btn.HandleEvent = function(self, event)
+        if event.Type == 'ButtonPress' then
+            LoadModels()
+            local ok, err = pcall(function()
+                import('/mods/WAFL_LLMCommander/lua/ui/LobbyModal.lua').Open(Info, Models,
+                    function(slot, v) Lobby.SetPlayerOption(slot, 'WAFL_LLM', v) end)
+            end)
+            if not ok then WARN('WAFL_LLM lobby (fenetre) : ' .. tostring(err)) end
+            return true
+        end
+        return false
+    end
+    import('/lua/ui/game/tooltip.lua').AddControlTooltipManual(btn, 'LLM Commander',
+        'Choisir le modele de plusieurs IA a la fois : cibles, modeles, alterner.')
+end
+
 local function Refresh(slotNum, playerInfo)
     Info[slotNum] = playerInfo
     local slot = Groups[slotNum + 1]
+    BuildHeader(slot)
     if not slot or not slot.name then return end
     LoadModels()
     local box = slot.wafl_llm or Build(slot, slotNum)
