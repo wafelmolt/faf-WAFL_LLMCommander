@@ -2087,6 +2087,13 @@ Actions.announce = function(a)
     local text = type(a.text) == 'string' and a.text or a.label
     if string.len(text) > MAX_TEXT then text = string.sub(text, 1, MAX_TEXT) end
     import('/lua/SimSyncUtils.lua').SyncAIChat({ group = 'all', text = text, sender = brain.Nickname })
+    -- etiquette flottante sur l'ACU (dessinee par l'UI de chaque client, lue dans Sync.WAFL_ModelTags)
+    local acus = brain:GetListOfUnits(categories.COMMAND, false)
+    local acu = acus and acus[1]
+    if acu and acu.EntityId then
+        Sync.WAFL_ModelTags = Sync.WAFL_ModelTags or {}
+        table.insert(Sync.WAFL_ModelTags, { army = a.army, id = acu.EntityId, label = a.label, icon = a.icon })
+    end
     return nil
 end
 
