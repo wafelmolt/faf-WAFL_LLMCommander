@@ -3,11 +3,14 @@
 
 Croise le log du jeu (lignes WAFLLLM, relevés « Session time / Game time / Heap ») et, si on
 le donne, le journal du pont (~/.local/state/wafl-llm/bridge.log). Sortie XML par défaut,
-conforme à tools/audit-1.0.xsd ; --format text pour un résumé lisible.
+conforme à tools/audit-1.1.xsd ; --format text pour un résumé lisible.
 
 Usage :
   python3 tools/audit.py ~/.faforever/logs/game_28209120.log \\
       --bridge ~/.local/state/wafl-llm/bridge.log -o audit-28209120.xml
+
+Le journal du pont s'allonge de partie en partie : seule la section de la partie auditée est lue.
+Pour n'envoyer que cette portion : --bridge-out bridge-28209120.log (écrit l'extrait).
 """
 import argparse
 import datetime
@@ -18,11 +21,16 @@ import statistics
 import sys
 import xml.etree.ElementTree as ET
 
-SCHEMA_VERSION = '1.0'
+from wafl_decode import wafllm_json
+
+SCHEMA_VERSION = '1.1'
 NS = 'urn:wafl:llmcommander:audit:1'
 TICKS = 10                      # ticks de simulation par seconde de jeu
 REPLY_WINDOW = 30 * TICKS       # délai max pour compter une réponse à un joueur
 GIFT_WINDOW = 15 * TICKS        # un don annoncé doit partir dans ce délai
+LOSS_WINDOW = 180 * TICKS       # fenêtre de mesure des pertes autour d'un ordre
+GAP_MIN = 480 * TICKS           # 8 min sans ordre appliqué = creux
+WEAK_ZONE = 1                   # frappe vers une zone où l'on voit au plus 1 ennemi mobile
 THREAT_MIN = 8                  # ennemis mobiles près d'une base = menace (comme le pont)
 CATS = ('land', 'air', 'naval', 'exp', 'eng', 'struct')
 CAT_FR = {'land': 'terre', 'air': 'air', 'naval': 'mer', 'exp': 'exp', 'eng': 'ing', 'struct': 'bât'}
@@ -39,7 +47,6 @@ GIFT = re.compile(r"\b(je |j')(te |t'|lui |vous |leur )?(r?envoi|r?envoie|donne|
                   r"[^.:;]{0,30}?(masse|énergie|energie|recherche|ressource)", re.I)
 # l'IA dit faire (ou propose de faire) une action qu'elle n'a pas
 MISSING_LEVERS = [
-    (re.compile(r"(j'envoie|envoyons|je (vais |peux )?(en )?(envoyer|lancer)|lançons|je lance)[^.]{0,25}(éclaireur|eclaireur|scout)", re.I), 'éclaireur'),
     (re.compile(r"\b(je me replie|je recule|repliez|je rentre à la base)", re.I), 'repli'),
     (re.compile(r"\b(je construis|je bâtis|je pose|je vais construire)", re.I), 'construction'),
 ]
@@ -76,6 +83,8 @@ class Game:
         self.chat = []
         self.levers = []
         self.signals = []
+        self.acu_states = []    # relevés d'ACU (k='acu')
+        self.acu_deaths = []    # morts d'ACU (k='acu_death')
         self.sent = self.acks = self.errors = self.bad = 0
         self.ack_lat = []
         self.samples = []       # (session_s, game_s, heap_mb)
@@ -95,11 +104,11 @@ class Game:
                     if m:
                         self.samples.append((hms(m[1]), hms(m[2]), mb(m[3])))
                     continue
-                i = line.find('WAFLLLM {')
-                if i < 0:
+                raw = wafllm_json(line)
+                if raw is None:
                     continue
                 try:
-                    v = json.loads(line[i + 8:])
+                    v = json.loads(raw)
                 except ValueError:
                     continue
                 tick = v.get('tick', tick)
@@ -112,6 +121,10 @@ class Game:
                     self.levers.append(v)
                 elif k == 'signal':
                     self.signals.append(v)
+                elif k == 'acu':
+                    self.acu_states.append(v)
+                elif k == 'acu_death':
+                    self.acu_deaths.append(v)
                 elif k == 'sent':
                     self.sent += 1
                     sent_at[v.get('seq')] = tick
@@ -143,31 +156,68 @@ class Game:
         return [ai] + list(a.get('allies', [])) if a else [ai]
 
 
-def parse_bridge(path, game_path):
-    """Section du journal du pont qui concerne cette partie."""
+def cut_bridge(path, game_path):
+    """Portion du journal du pont (cumulatif entre parties) qui concerne cette partie.
+
+    Renvoie (en-tête de la session du pont, lignes de la partie). La partie commence à
+    « [pont] === partie : …game_N.log === » et s'arrête à la prochaine ligne « === » (autre partie,
+    arrêt ou relance du pont). L'en-tête (lancement + réglages) sert de provenance. Sans
+    identifiant de partie dans le nom du log, tout le journal est gardé."""
     gid = re.search(r'game_(\d+)', os.path.basename(game_path))
-    lines, keep = [], gid is None
+    head, lines, keep = [], [], gid is None
     with open(path, encoding='utf-8', errors='replace') as f:
         for line in f:
-            if '=== partie :' in line:
-                keep = gid is None or gid[1] in line
+            line = line.rstrip('\n')
+            if re.match(r'(\[pont\] )?=== ', line):
+                if 'lancement du pont' in line:
+                    head = [line]
+                keep = gid is not None and '=== partie :' in line and \
+                    re.search(r'game_%s\.log' % gid[1], line) is not None
                 continue
             if keep:
-                lines.append(line.rstrip('\n'))
+                lines.append(line)
+            elif gid is not None and head and not lines:
+                head.append(line)   # réglages affichés au lancement, avant la 1re partie
+    return head, lines
+
+
+def parse_bridge(path, game_path):
+    """Section du journal du pont qui concerne cette partie."""
+    lines = cut_bridge(path, game_path)[1]
     b = {'calls': {}, 'ras': 0, 'said': [], 'removed': 0, 'r429': 0, 'cost': 0.0, 'first_ms': [],
-         'total_ms': [], 'refused_tags': [], 'alerts': 0, 'lines': len(lines)}
+         'total_ms': [], 'refused_tags': [], 'alerts': 0, 'lines': len(lines),
+         'lat': {}, 'providers': {}}
+    cur, prompt = None, None  # appel en cours : (type, réflexion) ; jetons du prompt estimés
     for l in lines:
         m = re.match(r'\[llm\] (.+?) réfléchit…(?: \((.+)\))?$', l)
         if m:
             label = m[2] or ''
             kind = ('alerte' if label.startswith('alerte') else 'point' if label.startswith('point')
-                    else 'signal' if label.startswith('signal') else 'demande')
+                    else 'signal' if label.startswith('signal') else 'fait' if label.startswith('haut fait')
+                    else 'demande')
             b['calls'][kind] = b['calls'].get(kind, 0) + 1
+            cur, prompt = (kind, 'réflexion' in label), None
+            b['lat'].setdefault(cur, {'first': [], 'prompt': [], 'billed': []})
             continue
-        m = re.match(r'\[llm\] fini \((.*?)\) : premier texte (\S+) ms, total (\d+) ms', l)
+        m = re.match(r'\[jetons\] prompt ≈(\d+)', l)
+        if m:
+            prompt = int(m[1])
+            continue
+        m = re.match(r'\[jetons\] facturés : (\d+) en entrée', l)
+        if m:
+            if cur:
+                b['lat'][cur]['billed'].append(int(m[1]))
+            continue
+        m = re.match(r'\[llm\] fini \((.*?)\) : premier texte (\S+) ms, total (\d+) ms(?:, fournisseur (.+))?$', l)
         if m:
             if m[2] != '-':
                 b['first_ms'].append(int(m[2]))
+                if cur:
+                    b['lat'][cur]['first'].append(int(m[2]))
+                    if prompt:
+                        b['lat'][cur]['prompt'].append(prompt)
+            if m[4]:
+                b['providers'][m[4]] = b['providers'].get(m[4], 0) + 1
             b['total_ms'].append(int(m[3]))
             continue
         m = re.match(r'\[llm\] coût ([\d.]+) \$', l)
@@ -291,6 +341,41 @@ class Audit:
         z = next((z for z in seen.get('zones', []) if z.get('z') == zone), None)
         return z.get('mob', 0) if z else 0
 
+    def losses(self, ai, t0, t1):
+        """(pertes de notre camp, pertes du camp adverse) en masse entre deux ticks.
+        Les pertes d'un camp = masse tuée par l'autre camp (compteur « kmass » de chaque armée)."""
+        a, b = self.g.state_at(t0), self.g.state_at(t1)
+        if not a or not b:
+            return None
+        team = set(self.g.team(ai))
+        old = {x['i']: x.get('kmass', 0) for x in a[1]}
+        def k(st, mine):
+            # par armée, sans valeur négative : le compteur peut reculer (armée morte, relevé incomplet)
+            return sum(max(0, x.get('kmass', 0) - old.get(x['i'], 0)) for x in st[1] if (x['i'] in team) == mine)
+        return (k(b, False), k(b, True))
+
+    def gaps(self):
+        """Creux : plus de GAP_MIN ticks sans ordre appliqué (du début au 1er ordre, entre deux, et jusqu'à la fin)."""
+        g, out = self.g, []
+        for ai in g.llm_ais:
+            ticks = sorted(l['tick'] for l in g.levers if l.get('type') == 'order' and l.get('ok') and l['army'] == ai)
+            marks = [0] + ticks + [g.last_tick]
+            for t0, t1 in zip(marks, marks[1:]):
+                if t1 - t0 >= GAP_MIN:
+                    loss = self.losses(ai, t0, t1)
+                    out.append((ai, t0, t1, loss))
+                    ls = f" ; pertes masse nous {loss[0]}, adversaire {loss[1]}" if loss else ''
+                    # creux subi : ACU mort avant la fin du creux, ou ordres tentes mais refuses par le jeu
+                    dead = min((d['tick'] for d in g.acu_deaths if d.get('army') == ai and d['tick'] <= t1), default=None)
+                    refused = sum(1 for l in g.levers if l.get('type') == 'order' and not l.get('ok') and l['army'] == ai and t0 <= l['tick'] <= t1)
+                    if dead is not None:
+                        ls += f" ; ACU mort à {clock(dead)} (creux subi, pas une panne du pilote)"
+                    if refused:
+                        ls += f" ; {refused} ordre(s) refusé(s) par le jeu"
+                    self.find('info' if dead is not None else 'moyenne', 'creux_ordres', t0,
+                              f"{g.nick.get(ai)} : {(t1 - t0) // TICKS // 60} min sans ordre ({clock(t0)} → {clock(t1)}){ls}")
+        return out
+
     def tactics(self):
         g = self.g
         orders = []
@@ -304,8 +389,16 @@ class Audit:
             if not zone:
                 continue
             ai = l['army']
-            orders.append((l, zone, [self.zone_enemies(ai, zone, l['tick'] + d * TICKS) for d in (0, 60, 120)]))
+            n = [self.zone_enemies(ai, zone, l['tick'] + d * TICKS) for d in (0, 60, 120)]
+            t = l['tick']
+            after = self.losses(ai, t, min(t + LOSS_WINDOW, g.last_tick))
+            before = self.losses(ai, max(t - LOSS_WINDOW, 0), t)
+            orders.append((l, zone, n, after, before))
+            if l.get('arg') == 'strike' and n[0] is not None and n[0] <= WEAK_ZONE:
+                self.find('moyenne', 'frappe_zone_faible', t,
+                          f"frappe vers {zone} avec {n[0]} ennemi(s) mobile(s) vu(s) : cible mal choisie ou renseignement absent")
         # menaces : épisodes où une base a ≥ THREAT_MIN ennemis proches
+        self.gap_list = self.gaps()
         threats, open_ep = [], {}
         for tick, _, intel in g.states:
             for t in intel:
@@ -447,6 +540,45 @@ class Audit:
                 self.find('haute', 'tech_bloquee', 0,
                           f"{nick} : aucune unité T2/T3 construite (ennemis : {max(foe_t2)} T2) — économie et recherche bloquées")
 
+    def comparison(self):
+        """Test A/B : une ligne par armée IA (pilotée par LLM Commander oui/non) : revenu de masse
+        moyen 10-25 min, effectif mobile final, masse ennemie détruite, minute de mort."""
+        g, rows = self.g, []
+        for x in g.armies:
+            if x.get('human'):
+                continue
+            i = x['i']
+            inc = [a.get('m_in', 0) for t, arm, _ in g.states if 6000 <= t <= 15000
+                   for a in arm if a['i'] == i]
+            died = next((t for t, arm, _ in g.states for a in arm if a['i'] == i and a.get('dead')), None)
+            rows.append({'i': i, 'nick': x.get('nick', '?'), 'piloted': i in g.llm_ais,
+                         'team': sorted(g.team(i)),
+                         'm_in': sum(inc) / len(inc) if inc else None,
+                         'units': sum(x.get(c, 0) for c in ('land', 'air', 'naval', 'exp')),
+                         'kmass': x.get('kmass'), 'died': died})
+        return rows
+
+    def acus(self):
+        """Valeur des ACU (issue #67, mesure seule) : dernier relevé de chaque ACU (améliorations, coût,
+        valeur tactique, S = racine(PV x DPS)) et chaque mort avec le bilan de l'explosion."""
+        g = self.g
+        last = {}
+        for v in g.acu_states:
+            last[v.get('e')] = v
+        unknown = sorted({n for v in last.values() for n in (v.get('unknown') or [])})
+        if unknown:
+            self.find('info', 'acu_amelioration_inconnue', 0,
+                      'améliorations d\'ACU sans classe dans ACU_CLASSES (coefficient par défaut) : ' + ', '.join(unknown))
+        for d in g.acu_deaths:
+            who = d.get('nick') or g.nick.get(d.get('army'), '?')
+            blast, loss = d.get('blast', 0), d.get('value_loss', 0)
+            if d.get('net', 0) < 0:
+                self.find('moyenne', 'acu_perte_deficitaire', d.get('tick', 0),
+                          f"ACU de {who} mort ({d.get('bp')}, {len(d.get('enh') or [])} amélioration(s), PV {d.get('hp_frac')} % au dernier relevé) : "
+                          f"explosion estimée {blast} de masse contre une valeur de perte de {loss}, bilan {d.get('net')}"
+                          f"{' (victoire par ACU)' if d.get('critical') else ''}")
+        return list(last.values()), list(g.acu_deaths)
+
     def run(self):
         self.requests, self.signals = self.dialogue()
         self.coherence()
@@ -456,6 +588,7 @@ class Audit:
         self.intel = self.intel_quality()
         self.perf = self.performance()
         self.economy()
+        self.acu_list, self.acu_dead = self.acus()
         g = self.g
         if g.errors:
             self.find('haute', 'erreur_lua', 0, f'{g.errors} erreur(s) Lua du mod')
@@ -500,8 +633,24 @@ def to_xml(a):
             'appels': str(sum(b['calls'].values())), 'ras': str(b['ras']), 'promessesRetirees': str(b['removed']),
             'refus429': str(b['r429']), 'cout': f"{b['cost']:.4f}",
             **({'premierTexteMedian': str(int(statistics.median(b['first_ms'])))} if b['first_ms'] else {})})
+        if b['providers']:
+            le.set('fournisseur', ' | '.join(f'{k} ×{n}' for k, n in sorted(b['providers'].items())))
         for k, n in sorted(b['calls'].items()):
-            ET.SubElement(le, q('appel'), {'type': k, 'n': str(n)})
+            for refl in (False, True):
+                st = b['lat'].get((k, refl))
+                if not st:
+                    continue
+                at = {'type': k, 'n': str(len(st['first']) or n)}
+                if refl:
+                    at['reflexion'] = 'true'
+                if st['first']:
+                    at['premierTexteMedian'] = str(int(statistics.median(st['first'])))
+                    at['premierTexteMax'] = str(max(st['first']))
+                if st['prompt']:
+                    at['jetonsPromptMedian'] = str(int(statistics.median(st['prompt'])))
+                if st['billed']:
+                    at['jetonsEntreeMedian'] = str(int(statistics.median(st['billed'])))
+                ET.SubElement(le, q('appel'), at)
     lv = ET.SubElement(root, q('leviers'), {'marqueurs': str(sum(1 for l in g.levers if l.get('quiet')))})
     for l in g.levers:
         if l.get('quiet'):
@@ -522,9 +671,20 @@ def to_xml(a):
                                         'type': s.get('type', ''), 'zone': s.get('zone', ''),
                                         'commente': str(r is not None).lower()})
     tc = ET.SubElement(root, q('tactique'))
-    for l, zone, n in a.orders:
-        ET.SubElement(tc, q('ordre'), {'t': str(l['tick']), 'ia': str(l['army']), 'type': str(l.get('arg')), 'zone': zone,
-                                       'ennemisAvant': fmt(n[0]), 'ennemis60s': fmt(n[1]), 'ennemis120s': fmt(n[2])})
+    for l, zone, n, after, before in a.orders:
+        at = {'t': str(l['tick']), 'ia': str(l['army']), 'type': str(l.get('arg')), 'zone': zone,
+              'ennemisAvant': fmt(n[0]), 'ennemis60s': fmt(n[1]), 'ennemis120s': fmt(n[2]),
+              'faible': str(l.get('arg') == 'strike' and n[0] is not None and n[0] <= WEAK_ZONE).lower()}
+        if after:
+            at.update(pertesNous=str(after[0]), pertesAdversaire=str(after[1]))
+        if before:
+            at.update(pertesNousAvant=str(before[0]), pertesAdversaireAvant=str(before[1]))
+        ET.SubElement(tc, q('ordre'), at)
+    for ai, t0, t1, loss in a.gap_list:
+        at = {'ia': str(ai), 'debut': str(t0), 'fin': str(t1), 'duree': str((t1 - t0) // TICKS)}
+        if loss:
+            at.update(pertesNous=str(loss[0]), pertesAdversaire=str(loss[1]))
+        ET.SubElement(tc, q('creux'), at)
     for ai, base, ep, react in a.threats:
         ET.SubElement(tc, q('menace'), {'debut': str(ep['start']), 'fin': str(ep['end']), 'ia': str(ai), 'base': str(base),
                                         'zone': str(ep.get('zone') or ''), 'pic': str(ep['peak']), 'reaction': react})
@@ -544,6 +704,30 @@ def to_xml(a):
         for c, v in cats.items():
             if v is not None:
                 ET.SubElement(e, q('vu'), {'categorie': c, 'part': f'{v:.2f}'})
+    if a.acu_list or a.acu_dead:
+        ac = ET.SubElement(root, q('acus'))
+        for v in a.acu_list:
+            e = ET.SubElement(ac, q('acu'), {
+                'e': str(v.get('e')), 'ia': str(v.get('army')), 'nom': str(v.get('nick') or g.nick.get(v.get('army'), '?')),
+                'blueprint': str(v.get('bp')), 'legacy': str(bool(v.get('legacy'))).lower(),
+                'coutAmeliorations': str(v.get('cost', 0)), 'valeurTactique': str(v.get('tact', 0)),
+                'pv': str(v.get('hp', 0)), 'pvMax': str(v.get('maxhp', 0)), 'dps': str(v.get('dps', 0)),
+                's': str(v.get('s', 0)), 'valeurPerte': str(v.get('value_loss', 0)),
+                'victoire': str(v.get('victory') or ''), 't': str(v.get('tick', 0))})
+            for en in v.get('enh') or []:
+                ET.SubElement(e, q('amelioration'), {'nom': str(en.get('n')), 'masse': str(en.get('m', 0)),
+                                                     'classe': str(en.get('c'))})
+        for d in a.acu_dead:
+            ET.SubElement(ac, q('mort'), {
+                't': str(d.get('tick', 0)), 'ia': str(d.get('army')), 'nom': str(d.get('nick') or '?'),
+                'blueprint': str(d.get('bp')), 'legacy': str(bool(d.get('legacy'))).lower(),
+                'ameliorations': str(len(d.get('enh') or [])), 'coutAmeliorations': str(d.get('cost', 0)),
+                's': str(d.get('s', 0)), 'pvPourcent': fmt(d.get('hp_frac')), 'zone': str(d.get('zone') or ''),
+                'valeurPerte': str(d.get('value_loss', 0)), 'critique': str(bool(d.get('critical'))).lower(),
+                'detruiteFenetre': str(d.get('own_delta', 0)), 'rythmeNormal': str(d.get('base', 0)),
+                'explosion': str(d.get('blast', 0)), 'bilan': str(d.get('net', 0)),
+                'ennemisProches': str(d.get('foes_n', 0)), 'masseEnnemisProches': str(d.get('foes_mass', 0)),
+                'poussee': str(bool(d.get('push'))).lower(), 'detection': str(d.get('how') or '')})
     cs = ET.SubElement(root, q('constats'))
     order = {'haute': 0, 'moyenne': 1, 'info': 2}
     for level, code, tick, text in sorted(a.findings, key=lambda f: (order[f[0]], f[2])):
@@ -572,10 +756,31 @@ def to_text(a):
     w(f"Style : {a.n_meta} message(s) qui commentent ses règles ou parlent à la 3e personne, {a.n_en} en anglais")
     w(f"Tactique : {len(a.orders)} ordres, {len(a.threats)} menaces "
       f"({sum(1 for t in a.threats if t[3] == 'aucune')} sans réaction)")
+    for l, zone, n, after, before in a.orders:
+        lo = f", pertes masse 3 min après : nous {after[0]} / adversaire {after[1]}" if after else ''
+        w(f"  ordre {clock(l['tick'])} {l.get('arg')} → {zone} (ennemis vus {fmt(n[0])}){lo}")
+    for ai, t0, t1, _ in a.gap_list:
+        w(f"  creux : {g.nick.get(ai)} {clock(t0)} → {clock(t1)}")
     for ai, cats in a.intel.items():
         if all(v is None for v in cats.values()):
             continue
         w(f"Renseignement {g.nick.get(ai)} : " + ', '.join(f'{CAT_FR[c]} {v:.0%}' for c, v in cats.items() if v is not None))
+    for v in a.acu_list:
+        w(f"ACU {v.get('nick')} ({v.get('bp')}{', Legacy' if v.get('legacy') else ''}) : "
+          f"{len(v.get('enh') or [])} amélioration(s) coût {v.get('cost')} valeur tactique {v.get('tact')}, "
+          f"S {v.get('s')} (PV {v.get('maxhp')}, DPS {v.get('dps')}), valeur de perte {v.get('value_loss')}"
+          + (' : ' + ', '.join(f"{e['n']}[{e['c']}]" for e in v['enh']) if v.get('enh') else ''))
+    for d in a.acu_dead:
+        w(f"  mort d'ACU {clock(d.get('tick', 0))} {d.get('nick')} : explosion {d.get('blast')} (détruit {d.get('own_delta')}, "
+          f"rythme normal {d.get('base')}) contre valeur {d.get('value_loss')}, bilan {d.get('net')}, "
+          f"PV {d.get('hp_frac')} %, ennemis à 40 : {d.get('foes_n')}")
+    rows = a.comparison()
+    if rows and {r['piloted'] for r in rows} == {True, False}:
+        w('Comparaison A/B (IA pilotée par LLM Commander oui/non) :')
+        for r in rows:
+            w(f"  {r['nick']:<14} pilotée {'oui' if r['piloted'] else 'non'}  masse/s 10-25 min "
+              f"{fmt(r['m_in'], 0)}  unités finales {r['units']}  masse ennemie détruite {fmt(r['kmass'], 0)}  "
+              f"{'morte à ' + clock(r['died']) if r['died'] is not None else 'survit'}")
     w('Constats :')
     for level, code, tick, text in a.findings:
         w(f'  [{level}] {clock(tick)} {code} : {text}')
@@ -586,9 +791,21 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('log', help='log du jeu (game_NNN.log)')
     ap.add_argument('--bridge', help='journal du pont (bridge.log), facultatif')
+    ap.add_argument('--bridge-out', metavar='FICHIER',
+                    help="écrit seulement la portion du journal du pont qui concerne cette partie "
+                         "(à envoyer à la place de tout l'historique) ; sans --bridge, lit "
+                         "~/.local/state/wafl-llm/bridge.log")
     ap.add_argument('--format', choices=('xml', 'text'), default='xml')
     ap.add_argument('-o', '--output', help='fichier de sortie (sinon la sortie standard)')
     args = ap.parse_args()
+    if args.bridge_out:
+        src = args.bridge or os.path.expanduser('~/.local/state/wafl-llm/bridge.log')
+        head, part = cut_bridge(src, args.log)
+        if not part:
+            sys.exit(f'aucune section de cette partie dans {src}')
+        with open(args.bridge_out, 'w', encoding='utf-8') as f:
+            f.write('\n'.join(head + [f'=== partie : {args.log} (extrait) ==='] + part) + '\n')
+        print(f'journal du pont coupé : {len(part)} ligne(s) -> {args.bridge_out}', file=sys.stderr)
     g = Game(args.log)
     if not g.states:
         sys.exit("aucun relevé WAFLLLM dans ce log : le mod n'était pas actif ?")

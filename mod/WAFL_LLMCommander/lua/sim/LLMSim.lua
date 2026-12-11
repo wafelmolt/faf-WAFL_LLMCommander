@@ -7,8 +7,23 @@
 --------------------------------------------------------------------------------
 
 local Json = import('/mods/WAFL_LLMCommander/lua/Json.lua')
+local Power = import('/mods/WAFL_LLMCommander/lua/sim/LLMPower.lua')
 
-local STATE_PERIOD = 5       -- secondes de jeu entre deux resumes
+local STATE_PERIOD = 5       -- secondes de jeu entre deux tours de la boucle (leviers, releves ACU)
+-- Cadence de l'etat (le LOG du moteur garde la memoire des lignes : 10 s par defaut). Option de lobby
+-- WAFL_LLM_StatePeriod (5, 10 ou 15 s), lue au demarrage du fil d'etat ; annoncee au pont dans sim_hello.
+-- every : un resume tous les `every` tours ; secs : periode reelle ; scans/trend : fenetre de tendance
+-- (~15 s de jeu, au moins 1 releve) ; closing : baisse de distance minimale d'un ennemi qui se rapproche.
+local Cad = { every = 2, secs = 10, scans = 2, trend = 20, closing = 6 }
+local function SetCadence(secs)
+    secs = tonumber(secs)
+    if secs ~= 5 and secs ~= 15 then secs = 10 end
+    Cad.secs = secs
+    Cad.every = secs / STATE_PERIOD
+    Cad.scans = math.max(1, math.floor(15 / secs + 0.5))
+    Cad.trend = Cad.scans * secs
+    Cad.closing = 0.6 * secs   -- 3 pour 5 s
+end
 local NEAR_BASE = 0.2        -- rayon "pres de la base", en part de la taille de carte
 local MAX_SCAN = 1500        -- unites ennemies examinees au plus par resume
 local MAX_TEXT = 300         -- caracteres max par message de chat d'IA
@@ -18,6 +33,21 @@ local MasterSource = nil     -- source de commande du premier pont qui parle
 local LastSeq = 0
 
 local function Round(x) return math.floor(x + 0.5) end
+
+--- Une combinaison de categories (`*`, `+`, `-`) construit un ensemble de milliers de plans d'unites, dans la memoire
+--- du moteur (hors tas Lua, donc invisible au ramasse-miettes Lua qui laisse s'accumuler ces ensembles).
+--- Construite a chaque releve, elle faisait monter la memoire du jeu de ~100 Mo/min (bissection des parties
+--- 28241681 et 28241939) : on la construit une seule fois, par cle.
+local CatMemo = {}
+local function Memo(key, build)
+    local c = CatMemo[key]
+    if c == nil then
+        local ok, v = pcall(build)
+        c = ok and v or false
+        CatMemo[key] = c
+    end
+    return c or nil
+end
 
 --------------------------------------------------------------------------------
 -- Zones : la carte est coupee en 3 x 3 (NO, N, NE, O, C, E, SO, S, SE).
@@ -57,6 +87,16 @@ local function Visible(unit, army)
     return ok2 and seen and true or false
 end
 
+--- Union du renseignement de l'equipe : une unite est vue si UN membre de l'equipe de `army`
+--- (IA ou humain, vivant) la voit. Les parts vues et les ennemis comptes sont ainsi ceux de l'equipe.
+local function TeamVisible(unit, army, mates)
+    if Visible(unit, army) then return true end
+    for _, j in ipairs(mates) do
+        if j ~= army and Visible(unit, j) then return true end
+    end
+    return false
+end
+
 local function Kind(unit)
     if EntityCategoryContains(categories.EXPERIMENTAL, unit) then return 'exp' end
     if EntityCategoryContains(categories.STRUCTURE, unit) then return 'struct' end
@@ -69,6 +109,38 @@ end
 
 local LastIntel = {}   -- army -> derniers releves { zone -> unites mobiles }, pour la tendance
 local Known = {}       -- army -> { entityId -> fiche d'une unite ennemie deja reperee }
+
+-- Part des forces ennemies mobiles que l'equipe de l'IA connait (vues depuis moins de RECENT),
+-- par categorie : le sim connait le total reel, l'IA non. Sert a ESTIMER les forces ennemies
+-- (vu / part) avant un garde-fou offensif (partie 28239085 : terre 27-46 %, air 11-50 % vus).
+local SHARE_MIN_TOTAL = 10   -- sous ce total reel, la part n'a pas de sens : on garde l'ancienne
+local SHARE_FLOOR = 0.1      -- plancher : une estimation ne depasse jamais 10x le vu
+local SHARE_SMOOTH = 0.5     -- lissage exponentiel entre releves
+local VisShare = {}          -- army -> { land, air, naval }
+local VIS_RECENT = 300
+local function UpdateVisShare(i, total, now)
+    local cnt = { land = 0, air = 0, naval = 0 }
+    for _, f in pairs(Known[i] or {}) do
+        if cnt[f.kind] and f.seen and now - f.seen <= VIS_RECENT then cnt[f.kind] = cnt[f.kind] + 1 end
+    end
+    local vs = VisShare[i]
+    if not vs then vs = {}; VisShare[i] = vs end
+    for k, n in pairs(total) do
+        if n >= SHARE_MIN_TOTAL then
+            local share = math.min(1, cnt[k] / n)
+            vs[k] = vs[k] and (vs[k] * (1 - SHARE_SMOOTH) + share * SHARE_SMOOTH) or share
+        end
+    end
+end
+
+local function ShareOut(i)
+    local vs = VisShare[i]
+    if not vs then return nil end
+    local o = {}
+    for k, v in pairs(vs) do o[k] = math.floor(v * 100 + 0.5) / 100 end
+    return o
+end
+
 local LOST_MOBILE = 1800   -- ticks (3 min) sans revoir une unite mobile : on l'oublie
 local CHECK_RADIUS = 40    -- une unite alliee a moins de 40 de l'epave : sa destruction est vue
 
@@ -101,9 +173,9 @@ local PendingFeats = {}
 local FEAT_TAGS = {
     { 'acu', function() return categories.COMMAND end },
     { 'exp', function() return categories.EXPERIMENTAL end },
-    { 'sml', function() return categories.NUKE * categories.SILO * categories.STRUCTURE end },
-    { 'smd', function() return categories.ANTIMISSILE * categories.SILO * categories.STRUCTURE end },
-    { 'arty', function() return categories.ARTILLERY * categories.STRATEGIC * categories.STRUCTURE end },
+    { 'sml', function() return Memo('nuke_silo', function() return categories.NUKE * categories.SILO * categories.STRUCTURE end) end },
+    { 'smd', function() return Memo('smd_silo', function() return categories.ANTIMISSILE * categories.SILO * categories.STRUCTURE end) end },
+    { 'arty', function() return Memo('arty_strat', function() return categories.ARTILLERY * categories.STRATEGIC * categories.STRUCTURE end) end },
 }
 local function FeatTag(u)
     for _, t in ipairs(FEAT_TAGS) do
@@ -194,26 +266,45 @@ local LastNear = {}    -- army -> derniers releves { base -> unites mobiles enne
 
 --- Ce que l'equipe de l'IA `i` voit de l'ennemi, par zone, et pres de chaque base alliee.
 local RECENT = 300      -- ticks (30 s) : une unite mobile compte dans sa zone si vue depuis moins longtemps
-local TREND_SCANS = 3   -- tendance calculee sur 3 releves (15 s), pour lisser le scintillement de la vision
 
 --- Ce que l'equipe de l'IA `i` sait de l'ennemi, par zone, et pres de chaque base alliee.
 --- On part de la comptabilite des unites reperees (derniere position connue) plutot que
 --- de la seule vue instantanee : un eclaireur qui passe ne fait plus varier les zones de 40 unites.
+--#DEBUG-BEGIN
+-- Bissection memoire (WAFL_LLM_Bisect = etapes) : 1 = rien, 2 = + balayage des ennemis, 3 = + memorisation et zones,
+-- 4 = + leviers et blobs, 5 = + points d'interet, 6 = + forces, 7 = + marqueurs de blobs, 8 = tout.
+-- Pilote par StateThread selon le temps de jeu ; 8 en usage normal.
+local IntelStage = 8
+--#DEBUG-END
+local function EmptyIntel(i) return { army = i, zones = {}, near = {}, enemies = {}, levers = {} } end
+
 local function TeamIntel(i, brain, markBlobs)
+    if IntelStage < 2 then return EmptyIntel(i) end --#DEBUG
     local w, h = MapSize()
     local center = { w / 2, 0, h / 2 }
     local radius = math.sqrt(w * w + h * h) / 2 + 10
-    local units = brain:GetUnitsAroundPoint(categories.ALLUNITS - categories.WALL, center, radius, 'Enemy') or {}
+    local units = brain:GetUnitsAroundPoint(Memo('all_nowall', function() return categories.ALLUNITS - categories.WALL end), center, radius, 'Enemy') or {}
     local visible = {}
     local scanned = 0
+    local total = { land = 0, air = 0, naval = 0 }
+    local mates = {}
+    for j, other in ipairs(ArmyBrains) do
+        if j ~= i and IsAlly(i, j) and not ArmyIsCivilian(j) and not other:IsDefeated() then table.insert(mates, j) end
+    end
     for _, u in ipairs(units) do
         if scanned >= MAX_SCAN then break end
         scanned = scanned + 1
-        if not u.Dead and Visible(u, i) then table.insert(visible, u) end
+        if not u.Dead then
+            local k = Kind(u)
+            if total[k] then total[k] = total[k] + 1 end
+            if TeamVisible(u, i, mates) then table.insert(visible, u) end
+        end
     end
+    if IntelStage < 3 then return EmptyIntel(i) end --#DEBUG
     local now = GetGameTick()
     local seen = UpdateKnown(i, brain, visible, now, LastScanTick[i] or 0)
     LastScanTick[i] = now
+    UpdateVisShare(i, total, now)
 
     local bases = {}
     for j, other in ipairs(ArmyBrains) do
@@ -269,7 +360,7 @@ local function TeamIntel(i, brain, markBlobs)
         end
     end
     table.insert(hist, cur)
-    while table.getn(hist) > TREND_SCANS do table.remove(hist, 1) end
+    while table.getn(hist) > Cad.scans do table.remove(hist, 1) end
     LastIntel[i] = hist
     local nhist = LastNear[i] or {}
     local prevNear = nhist[1] or {}
@@ -280,29 +371,36 @@ local function TeamIntel(i, brain, markBlobs)
         table.insert(near, { army = b.army, zone = ZoneOf(b.x, b.z), n = b.n, d = b.n - (prevNear[b.army] or 0) })
     end
     table.insert(nhist, curNear)
-    while table.getn(nhist) > TREND_SCANS do table.remove(nhist, 1) end
+    while table.getn(nhist) > Cad.scans do table.remove(nhist, 1) end
     LastNear[i] = nhist
+    if IntelStage < 4 then return EmptyIntel(i) end --#DEBUG
     local lv = {}
     if LeverState then lv = LeverState(i) end
     -- blobs d'abord : Danger() s'appuie sur le vecteur de chaque blob
     local okb, blobs, found = pcall(Blobs, i, now)
     if not okb then Json.Emit('err', { where = 'blobs', msg = tostring(blobs) }); blobs = nil end
+    if IntelStage < 5 then return { army = i, zones = out, near = near, enemies = seen, levers = lv, blobs = blobs } end --#DEBUG
     local okp, poi = pcall(Poi, i)
     if not okp then Json.Emit('err', { where = 'poi', msg = tostring(poi) }); poi = nil end
     if okb and okp and poi and found then
         local okj, err = pcall(ProjectBlobs, found, poi.team)
         if not okj then Json.Emit('err', { where = 'blob_proj', msg = tostring(err) }) end
     end
+    if IntelStage < 6 then return { army = i, zones = out, near = near, enemies = seen, levers = lv, blobs = blobs, poi = poi } end --#DEBUG
     local okf, forces = pcall(Forces, i)
     if not okf then Json.Emit('err', { where = 'forces', msg = tostring(forces) }); forces = nil end
     local feats = PendingFeats[i]
     PendingFeats[i] = nil
+    if IntelStage < 7 then markBlobs = false end --#DEBUG
     if okb and markBlobs then
         local okm, err = pcall(MarkBlobs, i, found)
         if not okm then Json.Emit('err', { where = 'blob_marks', msg = tostring(err) }) end
     end
+    if IntelStage < 8 then return { army = i, zones = out, near = near, enemies = seen, levers = lv, blobs = blobs, poi = poi, forces = forces, feats = feats } end --#DEBUG
+    local okw, power = pcall(PowerIntel, i, now)
+    if not okw then Json.Emit('err', { where = 'power', msg = tostring(power) }); power = nil end
     return { army = i, zones = out, near = near, enemies = seen, levers = lv, poi = poi, forces = forces,
-        feats = feats, blobs = blobs }
+        feats = feats, blobs = blobs, share = ShareOut(i), power = power }
 end
 
 
@@ -396,7 +494,6 @@ end
 --- moins de 60 s. Risque = ennemis qui pourraient y etre en moins de 60 s mais ne s'en rapprochent
 --- pas (immobiles, qui s'eloignent, ou plus vus depuis le releve). Seul le danger fait le niveau.
 --- Unite d'un blob suivi : le vecteur du blob (cap, distance de passage minimale) remplace le test par unite.
-local CLOSING = 3            -- se rapproche : distance en baisse d'au moins 3 depuis le releve precedent
 local function Danger(threats, x, z, now)
     local d = { n = 0, m = 0, an = 0, am = 0, eta = nil, rn = 0, rm = 0, k = {} }
     for _, f in ipairs(threats) do
@@ -432,7 +529,7 @@ local function Danger(threats, x, z, now)
                 local closing = false
                 if f.seen == now and f.ppos and f.pseen and now - f.pseen <= 120 then
                     local px, pz = f.ppos[1] - x, f.ppos[3] - z
-                    closing = math.sqrt(px * px + pz * pz) - dist >= CLOSING
+                    closing = math.sqrt(px * px + pz * pz) - dist >= Cad.closing
                 end
                 if closing then
                     d.an = d.an + 1
@@ -487,7 +584,7 @@ local function FactoryCapacity(j)
     if c and now - c.t < FACTORY_POWER_EVERY then return c.v end
     local v = 0
     local brain = ArmyBrains[j]
-    local list = brain and brain:GetListOfUnits(categories.FACTORY * categories.STRUCTURE, false) or {}
+    local list = brain and brain:GetListOfUnits(Memo('fact_struct', function() return categories.FACTORY * categories.STRUCTURE end), false) or {}
     for n, u in ipairs(list) do
         if n > 40 then break end
         if not u.Dead and u:GetFractionComplete() >= 1 then
@@ -497,7 +594,7 @@ local function FactoryCapacity(j)
             local st = 0
             for _, o in ipairs(near) do
                 if st < 4 and not o.Dead and o:GetAIBrain() == brain and o:GetFractionComplete() >= 1
-                    and EntityCategoryContains(categories.MASSSTORAGE * categories.STRUCTURE, o) then
+                    and EntityCategoryContains(Memo('massstor', function() return categories.MASSSTORAGE * categories.STRUCTURE end), o) then
                     st = st + 1
                 end
             end
@@ -768,8 +865,10 @@ end
 --- ravitaillement et unites a sec. Sert au tableau d'arbitrage du pont.
 function Forces(i)
     local brain = ArmyBrains[i]
-    local cat = categories.MOBILE * (categories.LAND + categories.NAVAL + categories.AIR)
-        - categories.ENGINEER - categories.COMMAND - Cat('SUBCOMMANDER')
+    local cat = Memo('combat_nosacu', function()
+        return categories.MOBILE * (categories.LAND + categories.NAVAL + categories.AIR)
+            - categories.ENGINEER - categories.COMMAND - Cat('SUBCOMMANDER')
+    end)
     local units = brain:GetListOfUnits(cat, false) or {}
     local zones, order = {}, {}
     for n, u in ipairs(units) do
@@ -807,12 +906,152 @@ function Forces(i)
     return out
 end
 
+--------------------------------------------------------------------------------
+-- Puissance de combat (issue #66, etape 1 : MESURE SEULE, aucune decision n'en depend).
+-- Voir LLMPower.lua. Journalise, pour l'equipe de l'IA i, la puissance de ses groupes et celle
+-- de l'ennemi connu (vu depuis moins de RECENT), en lineaire et en quadratique, avec la
+-- confiance c (part vue de la force ennemie reelle, VisShare) et, si Supply est actif, le
+-- facteur de cadence alpha selon la reserve (ACU exempt : exclu de la mesure, voir #67).
+-- Limite connue : les PV d'une unite ennemie sont ses PV max reels (recherche comprise) et
+-- sa sante au dernier contact ; les bonus de degats de recherche ne sont pas pris en compte.
+--------------------------------------------------------------------------------
+local POWER_EVERY = 3        -- une mesure tous les 3 releves (15 s) : cout borne
+local PowerCount = {}
+local PowerLevelsDone = false
+
+local function PowerZone(zones, zn)
+    local z = zones[zn]
+    if not z then
+        z = { own = Power.NewSide(), en = Power.NewSide() }
+        zones[zn] = z
+    end
+    return z
+end
+
+local function SupplyAcc() return { n = 0, res = 0, alpha = 0, dry = 0 } end
+local function SupplyAdd(a, res, alpha)
+    if not res then return end
+    a.n = a.n + 1
+    a.res = a.res + res
+    a.alpha = a.alpha + alpha
+    if res < DRY then a.dry = a.dry + 1 end
+end
+local function SupplyOut(a)
+    if a.n <= 0 then return nil end
+    return { n = a.n, res = Round(a.res / a.n), alpha = Round(100 * a.alpha / a.n) / 100, dry = a.dry }
+end
+
+function PowerIntel(i, now)
+    PowerCount[i] = (PowerCount[i] or 0) + 1
+    local q = PowerCount[i] - 1
+    if q - math.floor(q / POWER_EVERY) * POWER_EVERY ~= 0 then return nil end  -- pas de % en Lua 5.0
+    if not PowerLevelsDone then
+        PowerLevelsDone = true
+        local ok, m = pcall(import, '/mods/WAFL_SupplyNetwork/lua/SupplyConfig.lua')
+        if ok and m and m.Config then Power.SetLevels(m.Config.Levels) end
+    end
+    local own, en = Power.NewSide(), Power.NewSide()
+    local zones = {}
+    local supOwn, supEn, relays = SupplyAcc(), SupplyAcc(), 0
+    -- nos groupes : toute l'equipe, ACU exclu (SACU inclus)
+    local cat = Memo('combat_acu_out', function()
+        return categories.MOBILE * (categories.LAND + categories.NAVAL + categories.AIR)
+            - categories.ENGINEER - categories.COMMAND
+    end)
+    for _, j in ipairs(TeamArmies(i)) do
+        local units = ArmyBrains[j]:GetListOfUnits(cat, false) or {}
+        for n, u in ipairs(units) do
+            if n > MAX_FORCES then break end
+            if not u.Dead then
+                local ok, bp = pcall(u.GetBlueprint, u)
+                if ok and bp then
+                    local p = Power.CombatProfile(bp)
+                    if p.dg > 0 or p.da > 0 then
+                        local okh, hp = pcall(function() return u:GetHealth() end)
+                        local res = Reserve(u)
+                        local alpha = Power.Alpha(res)
+                        SupplyAdd(supOwn, res, alpha)
+                        local air = EntityCategoryContains(categories.AIR, u)
+                        local pos = u:GetPosition()
+                        Power.AddUnit(own, p, okh and hp or p.hp, alpha, air, true)
+                        Power.AddUnit(PowerZone(zones, ZoneOf(pos[1], pos[3])).own, p, okh and hp or p.hp, alpha, air, true)
+                    end
+                end
+            end
+        end
+    end
+    -- ennemis connus (mobiles, vus recemment)
+    for _, f in pairs(Known[i] or {}) do
+        local u = f.unit
+        if f.kind == 'struct' then
+            if f.relay == nil then
+                f.relay = Cat('SUPPLYRELAY') and EntityCategoryContains(Cat('SUPPLYRELAY'), u) and true or false
+            end
+            if f.relay then relays = relays + 1 end
+        elseif f.kind and f.kind ~= 'eng' and f.pos and now - f.seen <= RECENT then
+            if f.cp == nil then
+                local ok, bp = pcall(u.GetBlueprint, u)
+                f.cp = ok and bp and Power.CombatProfile(bp) or false
+                f.mob = EntityCategoryContains(categories.MOBILE, u) and true or false
+                f.air = EntityCategoryContains(categories.AIR, u) and true or false
+                f.cmd = EntityCategoryContains(categories.COMMAND, u) and true or false
+            end
+            if f.cp and f.mob and not f.cmd and (f.cp.dg > 0 or f.cp.da > 0) then
+                if f.seen == now then
+                    local ok, frac = pcall(function() return u:GetHealth() / math.max(1, u:GetMaxHealth()) end)
+                    f.hpf = ok and frac or 1
+                    f.res = Reserve(u)
+                end
+                local okm, mx = pcall(u.GetMaxHealth, u)
+                local hp = (okm and mx or f.cp.hp) * (f.hpf or 1)
+                local alpha = Power.Alpha(f.res)
+                SupplyAdd(supEn, f.res, alpha)
+                Power.AddUnit(en, f.cp, hp, alpha, f.air, true)
+                Power.AddUnit(PowerZone(zones, ZoneOf(f.pos[1], f.pos[3])).en, f.cp, hp, alpha, f.air, true)
+            end
+        end
+    end
+    local vs = VisShare[i] or {}
+    local c = { sol = vs.land or vs.naval or 1, air = vs.air or 1 }
+    c.aa = c.sol
+    local r, rv, est = {}, {}, {}
+    for _, k in ipairs({ 'sol', 'air', 'aa' }) do
+        local e = Power.Scale(en[k], c[k], SHARE_FLOOR)
+        est[k] = Power.Out(e)
+        r[k] = Power.OutRatios(Power.Ratios(own[k], e, c[k]))
+        rv[k] = Power.OutRatios(Power.Ratios(own[k], en[k], c[k]))
+    end
+    local zout = {}
+    for zn, z in pairs(zones) do
+        local e = { z = zn }
+        local any = false
+        for _, k in ipairs({ 'sol', 'air' }) do
+            if z.own[k].n > 0 or z.en[k].n > 0 then
+                any = true
+                e[k] = { o = Power.Out(z.own[k]), e = Power.Out(z.en[k]) }
+            end
+        end
+        if any then table.insert(zout, e) end
+    end
+    table.sort(zout, function(a, b) return a.z < b.z end)
+    local sup = nil
+    if SupplyMgr then
+        sup = { own = SupplyOut(supOwn), en = SupplyOut(supEn), relays = relays }
+    end
+    return {
+        own = { sol = Power.Out(own.sol), air = Power.Out(own.air), aa = Power.Out(own.aa) },
+        en = { sol = Power.Out(en.sol), air = Power.Out(en.air), aa = Power.Out(en.aa) },
+        est = est, c = { sol = Round(c.sol * 100) / 100, air = Round(c.air * 100) / 100 },
+        r = r, rv = rv, sup = sup, zones = zout,
+    }
+end
+
 local POI_CATS = {
     { 'acu', function() return categories.COMMAND end },
     { 'sacu', function() return Cat('SUBCOMMANDER') end },
-    { 'exp', function() return categories.EXPERIMENTAL * categories.MOBILE end },
-    { 'smd', function() return categories.ANTIMISSILE * categories.SILO * categories.STRUCTURE end },
-    { 'sml', function() return categories.NUKE * categories.SILO * categories.STRUCTURE end },
+    { 'exp', function() return Memo('exp_mobile', function() return categories.EXPERIMENTAL * categories.MOBILE end) end },
+    { 'smd', function() return Memo('smd_silo', function() return categories.ANTIMISSILE * categories.SILO * categories.STRUCTURE end) end },
+    { 'sml', function() return Memo('nuke_silo', function() return categories.NUKE * categories.SILO * categories.STRUCTURE end) end },
     { 'centre', function() return Cat('EVOCAP') end },
     { 'relais', function() return Cat('SUPPLYRELAY') end },
 }
@@ -858,7 +1097,7 @@ function Poi(i)
         if bx then table.insert(team, PoiEntry('base', j, bx, bz, threats)) end
         local far2 = (math.max(w, h) * POSTE_DIST) ^ 2
         local postes, porder = {}, {}
-        for _, u in ipairs(brain:GetListOfUnits(categories.FACTORY * categories.STRUCTURE, false) or {}) do
+        for _, u in ipairs(brain:GetListOfUnits(Memo('fact_struct', function() return categories.FACTORY * categories.STRUCTURE end), false) or {}) do
             local pos = u:GetPosition()
             if not bx or (pos[1] - bx) ^ 2 + (pos[3] - bz) ^ 2 > far2 then
                 local zn = ZoneOf(pos[1], pos[3])
@@ -885,10 +1124,10 @@ function Poi(i)
             pcall(function()
                 if EntityCategoryContains(categories.COMMAND, u) then tag = 'acu'
                 elseif EntityCategoryContains(categories.EXPERIMENTAL, u) then tag = 'exp'
-                elseif EntityCategoryContains(categories.NUKE * categories.SILO * categories.STRUCTURE, u) then tag = 'sml'
-                elseif EntityCategoryContains(categories.ANTIMISSILE * categories.SILO * categories.STRUCTURE, u) then tag = 'smd'
-                elseif EntityCategoryContains(categories.ARTILLERY * categories.STRATEGIC * categories.STRUCTURE, u) then tag = 'arty'
-                elseif EntityCategoryContains(categories.FACTORY * categories.STRUCTURE, u) then tag = 'usine'
+                elseif EntityCategoryContains(Memo('nuke_silo', function() return categories.NUKE * categories.SILO * categories.STRUCTURE end), u) then tag = 'sml'
+                elseif EntityCategoryContains(Memo('smd_silo', function() return categories.ANTIMISSILE * categories.SILO * categories.STRUCTURE end), u) then tag = 'smd'
+                elseif EntityCategoryContains(Memo('arty_strat', function() return categories.ARTILLERY * categories.STRATEGIC * categories.STRUCTURE end), u) then tag = 'arty'
+                elseif EntityCategoryContains(Memo('fact_struct', function() return categories.FACTORY * categories.STRUCTURE end), u) then tag = 'usine'
                 end
             end)
             f.tag = tag
@@ -926,12 +1165,18 @@ local function CountUnits(brain, cat)
     return units and table.getn(units) or 0
 end
 
+function LobbyTeam(brain)
+    local setup = ScenarioInfo and ScenarioInfo.ArmySetup and ScenarioInfo.ArmySetup[brain.Name]
+    return setup and setup.Team and (setup.Team - 1) or 0
+end
+
 local function ArmySummary(i, brain)
     local s = {
         i = i,
         nick = brain.Nickname,
         human = (brain.BrainType == 'Human'),
         dead = brain:IsDefeated() and true or false,
+        lt = LobbyTeam(brain),   -- equipe du lobby (diagnostic : le pont l'affiche avec les allies reels)
     }
     if s.dead then return s end
     -- personnage M28 (voix et ton du pont) : numéro de M28Chat.refiAssignedPersonality
@@ -956,9 +1201,9 @@ local function ArmySummary(i, brain)
     s.e_pct = Round(brain:GetEconomyStoredRatio('ENERGY') * 100)
     local x, z = StartPos(brain)
     if x then s.home = ZoneOf(x, z) end
-    s.land = CountUnits(brain, categories.LAND * categories.MOBILE - categories.ENGINEER)
-    s.air = CountUnits(brain, categories.AIR * categories.MOBILE)
-    s.naval = CountUnits(brain, categories.NAVAL * categories.MOBILE)
+    s.land = CountUnits(brain, Memo('land_mobile_noeng', function() return categories.LAND * categories.MOBILE - categories.ENGINEER end))
+    s.air = CountUnits(brain, Memo('air_mobile', function() return categories.AIR * categories.MOBILE end))
+    s.naval = CountUnits(brain, Memo('naval_mobile', function() return categories.NAVAL * categories.MOBILE end))
     s.eng = CountUnits(brain, categories.ENGINEER)
     s.struct = CountUnits(brain, categories.STRUCTURE)
     s.exp = CountUnits(brain, categories.EXPERIMENTAL)
@@ -973,13 +1218,52 @@ local function ArmySummary(i, brain)
     return s
 end
 
---- L'IA i est-elle alliee d'un humain (c'est elle que les joueurs interrogent) ?
-local function TalksToHumans(i, brain)
-    if brain.BrainType == 'Human' or ArmyIsCivilian(i) or brain:IsDefeated() then return false end
+--- Option de lobby WAFL_LLM_Piloted (identique chez tous les joueurs et dans le replay) :
+--- allies (defaut : IA alliees d'un humain), none, team1 a team8 (equipe du lobby), all.
+--- Le numero d'equipe du lobby est ArmySetup.Team - 1 (Team 1 = « sans equipe »).
+local function PilotedMode()
+    local o = ScenarioInfo and ScenarioInfo.Options and ScenarioInfo.Options.WAFL_LLM_Piloted
+    if o == 'none' or o == 'all' then return o end
+    if type(o) == 'string' and string.find(o, '^team[1-8]$') then return o end
+    return 'allies'
+end
+
+--- L'armee i est-elle dans l'equipe `n` du lobby ET dans la meme equipe reelle (alliance du moteur)
+--- que la premiere armee de cette equipe ? Une seule equipe reelle est pilotee, jamais un melange.
+function InLobbyTeam(i, brain, n)
+    if LobbyTeam(brain) ~= n then return false end
+    for j, other in ipairs(ArmyBrains) do
+        if not ArmyIsCivilian(j) and LobbyTeam(other) == n then
+            return j == i or IsAlly(i, j)
+        end
+    end
+    return false
+end
+
+--- Mode debug (option de lobby, lue ici : identique chez tous) : les equipes 100 % IA parlent
+--- dans le chat « tous ».
+local function DebugChat()
+    local o = ScenarioInfo and ScenarioInfo.Options and ScenarioInfo.Options.WAFL_LLM_Debug
+    return o == 'on' or o == 2
+end
+
+--- L'equipe de l'IA i compte-t-elle un humain ?
+local function TeamHasHuman(i)
     for j, other in ipairs(ArmyBrains) do
         if j ~= i and other.BrainType == 'Human' and IsAlly(i, j) then return true end
     end
     return false
+end
+
+--- L'IA i est-elle pilotee par le pont, selon l'option de lobby WAFL_LLM_Piloted.
+local function TalksToHumans(i, brain)
+    if brain.BrainType == 'Human' or ArmyIsCivilian(i) or brain:IsDefeated() then return false end
+    local mode = PilotedMode()
+    if mode == 'none' then return false end
+    if mode == 'all' then return true end
+    local n = tonumber(string.sub(mode, 5))   -- 'teamN' : equipe N du lobby
+    if string.sub(mode, 1, 4) == 'team' and n then return InLobbyTeam(i, brain, n) end
+    return TeamHasHuman(i)
 end
 
 --- Production recente d'une IA : unites mobiles terminees depuis 2 min, par type.
@@ -987,6 +1271,12 @@ end
 local BUILT_WINDOW = 120
 local OwnSeen = {}   -- army -> { entityId -> true }
 local Built = {}     -- army -> liste { t = secondes, kind = 'land'|'air'|'naval'|'exp'|'eng' }
+local EngStat = {}   -- army -> { built = total construits, lost = total perdus, times = { secondes des pertes } }
+local ENG_LOST_WINDOW = 300
+local AirLost = {}   -- army -> { secondes des pertes d'avions } (letalite de l'air ennemi, fenetre ENG_LOST_WINDOW)
+-- Parametres : i (indice de l'armee), brain (son AIBrain). Rend { land, air, naval, exp, eng } = unites terminees
+-- dans les BUILT_WINDOW dernieres secondes, plus eng_total/eng_lost/eng_lost5 (ingenieurs) et air_lost5 (avions
+-- perdus en ENG_LOST_WINDOW secondes, indicateur de la letalite de l'air ennemi).
 local function RecentProduction(i, brain)
     local now = GetGameTimeSeconds()
     local first = OwnSeen[i] == nil
@@ -994,6 +1284,8 @@ local function RecentProduction(i, brain)
     OwnSeen[i] = seen
     local list = Built[i] or {}
     Built[i] = list
+    local eng = EngStat[i] or { built = 0, lost = 0, times = {} }
+    EngStat[i] = eng
     local units = brain:GetListOfUnits(categories.MOBILE, false) or {}
     local alive = {}
     for _, u in ipairs(units) do
@@ -1003,16 +1295,41 @@ local function RecentProduction(i, brain)
         if done then
             alive[id] = true
             if not seen[id] then
-                seen[id] = true
                 local kind = Kind(u)
+                seen[id] = kind or true
                 if kind and not first then table.insert(list, { t = now, kind = kind }) end
+                if kind == 'eng' then eng.built = eng.built + 1 end
             end
         end
     end
-    for id in pairs(seen) do
-        if not alive[id] then seen[id] = nil end
+    for id, kind in pairs(seen) do
+        if not alive[id] then
+            -- un ingenieur qui disparait (mort, pas transforme) compte comme perdu
+            if kind == 'eng' and not first then
+                eng.lost = eng.lost + 1
+                table.insert(eng.times, now)
+            end
+            if kind == 'air' and not first then
+                local al = AirLost[i] or {}
+                AirLost[i] = al
+                table.insert(al, now)
+            end
+            seen[id] = nil
+        end
     end
-    local out = { land = 0, air = 0, naval = 0, exp = 0, eng = 0 }
+    local air5 = {}
+    for _, t in ipairs(AirLost[i] or {}) do
+        if now - t <= ENG_LOST_WINDOW then table.insert(air5, t) end
+    end
+    AirLost[i] = air5
+    local recent = {}
+    for _, t in ipairs(eng.times) do
+        if now - t <= ENG_LOST_WINDOW then table.insert(recent, t) end
+    end
+    eng.times = recent
+    local out = { land = 0, air = 0, naval = 0, exp = 0, eng = 0,
+        eng_total = eng.built, eng_lost = eng.lost, eng_lost5 = table.getn(recent),
+        air_lost5 = table.getn(air5) }
     local keep = {}
     for _, b in ipairs(list) do
         if now - b.t <= BUILT_WINDOW then
@@ -1024,13 +1341,15 @@ local function RecentProduction(i, brain)
     return out
 end
 
-function EmitState()
+--- Construit l'etat de toutes les armees (sans l'ecrire) : separe pour que le banc mesure construction et ecriture.
+function BuildState()
     local armies = {}
     local intel = {}
     local marked = {}   -- equipes dont une IA pose deja les marqueurs de blobs
     for i, brain in ipairs(ArmyBrains) do
         if not ArmyIsCivilian(i) then
             local summary = ArmySummary(i, brain)
+            summary.piloted = TalksToHumans(i, brain)
             table.insert(armies, summary)
             if TalksToHumans(i, brain) then
                 local okb, built = pcall(RecentProduction, i, brain)
@@ -1049,19 +1368,581 @@ function EmitState()
             end
         end
     end
-    Json.Emit('state', { tick = GetGameTick(), armies = armies, intel = intel })
+    return { tick = GetGameTick(), armies = armies, intel = intel, debug = DebugChat(), piloted = PilotedMode() }
+end
+
+-- Etat en deltas (issue #76) : un etat complet au depart, sur demande du pont (Actions.state, apres un trou de sequence) et tous
+-- les Delta.every paquets ; sinon le patch depuis le dernier etat envoye. `armies` (cle `i`) et `intel` (cle `army`) passent en
+-- cartes indexees par numero d'armee pour que le diff ne depende pas de la position ; le pont les remet en listes triees.
+-- (une seule locale : le chunk est a 199 sur 200, limite de Lua 5.0)
+local Delta = { sent = nil, seq = -1, since = 0, every = 12 }
+
+function EmitState(full)
+    local s = BuildState()
+    for _, f in ipairs({ { 'armies', 'i' }, { 'intel', 'army' } }) do
+        local m = {}
+        for _, e in ipairs(s[f[1]]) do m[tostring(e[f[2]])] = e end
+        s[f[1]] = m
+    end
+    Delta.seq = math.mod(Delta.seq + 1, 2704)
+    if full or not Delta.sent or Delta.since >= Delta.every then
+        Json.EmitPacket('F', Delta.seq, s)
+        Delta.since = 0
+    else
+        Json.EmitPacket('D', Delta.seq, Json.Diff(Delta.sent, s))
+        Delta.since = Delta.since + 1
+    end
+    Delta.sent = Json.Copy(s)
+end
+
+-- ===== Mesure de la valeur des ACU (issue #67, etape 1 : journalisation SEULE, aucune decision changee) =====
+-- Emet dans le log (« WAFLLLM {json} ») :
+--   k='acu'       : etat d'un ACU (ameliorations, cout, valeur tactique, PV, DPS des armes, S = racine(PV x DPS)),
+--                   a la creation, a chaque changement d'amelioration, puis toutes les ACU_REPORT_S secondes ;
+--   k='acu_death' : mort d'un ACU, 12 s apres (le temps de l'explosion) : masse detruite par l'armee de l'ACU
+--                   pendant la fenetre (« own_delta »), son rythme normal (« base ») et l'estimation de l'explosion
+--                   (« blast » = own_delta - base), valeur de perte, bilan net, contexte (PV, ennemis a 40, poussee).
+-- Le cout en masse ne suffit pas (Legacy ACU est tres desequilibre, certaines ameliorations n'ont pas de lien
+-- lineaire cout/puissance) : chaque amelioration recoit une CLASSE et un coefficient de valeur tactique
+-- (table ACU_CLASSES, a calibrer sur les mesures). Les ameliorations de classe inconnue sont listees (`unknown`).
+local ACU_REPORT_S = 60
+local ACU_DEATH_WINDOW = 12
+local ACU_BASE_MASS = 4000       -- masse de base d'un ACU (hors ameliorations) : valeur initiale, a calibrer
+local ACU_VICTORY_MULT = 3       -- majoration de la valeur de perte si la victoire depend de l'ACU (Victory = demoralization)
+-- { motif Lua sur le nom d'amelioration (insensible a la casse), classe, coefficient de valeur tactique par masse }
+local ACU_CLASSES = {
+    { 'cannon', 'dps', 1.2 }, { 'rateoffire', 'dps', 1.2 }, { 'cooling', 'dps', 1.2 },
+    { 'laser', 'dps', 1.2 }, { 'blast', 'dps', 1.2 }, { 'overcharge', 'dps', 1.0 }, { 'missile', 'dps', 1.0 },
+    { 'nuke', 'strategique', 1.0 }, { 'shield', 'survie', 1.0 }, { 'stabli', 'survie', 1.0 }, { 'repair', 'survie', 1.0 },
+    { 'regen', 'survie', 1.0 }, { 'barrier', 'survie', 1.0 }, { 'tele', 'mobilite', 0.6 }, { 'speed', 'mobilite', 0.6 },
+    { 'resourceall', 'eco', 0.4 }, { 'engineering', 'build', 0.3 }, { 'pod', 'build', 0.3 },
+    { 'stealth', 'intel', 0.2 }, { 'cloak', 'intel', 0.2 }, { 'sensor', 'intel', 0.2 }, { 'radar', 'intel', 0.2 },
+    { 'jammer', 'intel', 0.2 }, { 'intel', 'intel', 0.2 },
+}
+local ACU_UNKNOWN_COEF = 0.5
+local AcuWatch = {}   -- entityId -> { dernier releve du ACU vivant }
+local KHist = {}      -- army -> { { s = secondes, k = kmass } ... } (derniers releves)
+
+local function AcuClass(name)
+    local low = string.lower(name)
+    for _, c in ipairs(ACU_CLASSES) do
+        if string.find(low, c[1], 1, true) then return c[2], c[3] end
+    end
+    return 'inconnue', ACU_UNKNOWN_COEF
+end
+
+local function KMassOf(brain)
+    local v = 0
+    pcall(function() v = brain:GetArmyStat('Enemies_MassValue_Destroyed', 0).Value or 0 end)
+    return v
+end
+
+--- Releve d'un ACU vivant : ameliorations, cout, valeur tactique, PV, DPS soutenu des armes (hors anti-air, mort,
+--- tir manuel, nucleaire) d'apres les blueprints d'armes (les bonus d'ameliorations appliques par buff n'y sont pas).
+local function AcuSnapshot(u, army)
+    local bp = u:GetBlueprint()
+    local id = bp and bp.BlueprintId or 'ACU'
+    local enh, cost, tact, unknown = {}, 0, 0, nil
+    local classes = {}
+    if bp and bp.Enhancements then
+        for name, e in pairs(bp.Enhancements) do
+            if type(e) == 'table' and e.BuildCostMass and not string.find(name, 'Remove$') then
+                local has = false
+                pcall(function() has = u:HasEnhancement(name) end)
+                if has then
+                    local class, coef = AcuClass(name)
+                    table.insert(enh, { n = name, m = Round(e.BuildCostMass), c = class })
+                    cost = cost + e.BuildCostMass
+                    tact = tact + e.BuildCostMass * coef
+                    classes[class] = (classes[class] or 0) + Round(e.BuildCostMass * coef)
+                    if class == 'inconnue' then unknown = unknown or {}; table.insert(unknown, name) end
+                end
+            end
+        end
+    end
+    table.sort(enh, function(a, b) return a.n < b.n end)
+    local hp, maxhp = u:GetHealth() or 0, u:GetMaxHealth() or 0
+    local dps = 0
+    pcall(function()
+        for w = 1, u:GetWeaponCount() do
+            local wb = u:GetWeapon(w):GetBlueprint()
+            if wb and (wb.Damage or 0) > 0 and not wb.ManualFire and not wb.NukeWeapon
+                and wb.WeaponCategory ~= 'Death' and wb.WeaponCategory ~= 'Anti Air' and wb.Label ~= 'OverCharge'
+                and wb.Label ~= 'DeathWeapon' and wb.Label ~= 'DeathImpact' then
+                dps = dps + wb.Damage * (wb.MuzzleSalvoSize or 1) * (wb.RateOfFire or 1)
+            end
+        end
+    end)
+    local pos = u:GetPosition()
+    local victory = ScenarioInfo and ScenarioInfo.Options and ScenarioInfo.Options.Victory
+    local value = ACU_BASE_MASS + cost
+    local critical = victory == 'demoralization'
+    return {
+        e = u:GetEntityId(), army = army, bp = id, legacy = string.sub(string.lower(id), 1, 1) == 'g',
+        enh = enh, enh_n = table.getn(enh), cost = Round(cost), tact = Round(tact), classes = classes, unknown = unknown,
+        hp = Round(hp), maxhp = Round(maxhp), dps = Round(dps), s = Round(math.sqrt(math.max(0, maxhp * dps))),
+        value = Round(value), victory = victory, critical = critical,
+        value_loss = Round(value * (critical and ACU_VICTORY_MULT or 1)),
+        x = Round(pos[1]), z = Round(pos[3]), zone = ZoneOf(pos[1], pos[3]),
+    }
+end
+
+local function AcuNote(brain)
+    return brain and brain.Nickname or '?'
+end
+
+--- Mort d'un ACU : contexte immediat, puis bilan de l'explosion apres ACU_DEATH_WINDOW secondes.
+local function AcuDied(e, how)
+    local rec = AcuWatch[e]
+    if not rec or rec.dead then return end
+    rec.dead = true
+    local army = rec.army
+    local brain = ArmyBrains[army]
+    local t0 = GetGameTimeSeconds()
+    local ctx = { foes_n = 0, foes_mass = 0 }
+    pcall(function()
+        local foes = brain:GetUnitsAroundPoint(Memo('mob_or_def', function() return categories.MOBILE + categories.STRUCTURE * categories.DEFENSE end),
+            { rec.x, 0, rec.z }, 40, 'Enemy') or {}
+        for _, f in ipairs(foes) do
+            ctx.foes_n = ctx.foes_n + 1
+            local fb = f:GetBlueprint()
+            ctx.foes_mass = ctx.foes_mass + ((fb and fb.Economy and fb.Economy.BuildCostMass) or 0)
+        end
+    end)
+    ctx.foes_mass = Round(ctx.foes_mass)
+    local hist = KHist[army] or {}
+    local own0 = KMassOf(brain)
+    local foe0 = 0
+    for j, b in ipairs(ArmyBrains) do
+        if j ~= army and not ArmyIsCivilian(j) and not IsAlly(army, j) then foe0 = foe0 + KMassOf(b) end
+    end
+    ForkThread(function()
+        WaitSeconds(ACU_DEATH_WINDOW)
+        local own1 = KMassOf(brain)
+        local foe1 = 0
+        for j, b in ipairs(ArmyBrains) do
+            if j ~= army and not ArmyIsCivilian(j) and not IsAlly(army, j) then foe1 = foe1 + KMassOf(b) end
+        end
+        -- rythme normal de destruction de l'armee de l'ACU avant la mort (derniers 60 s de releves)
+        local base = 0
+        local first = hist[1]
+        if first and t0 - first.s > 5 then base = (own0 - first.k) / (t0 - first.s) * ACU_DEATH_WINDOW end
+        local own_delta = own1 - own0
+        local blast = math.max(0, own_delta - base)
+        Json.Emit('acu_death', {
+            army = army, nick = rec.nick, e = e, bp = rec.bp, legacy = rec.legacy, how = how,
+            enh = rec.enh, cost = rec.cost, tact = rec.tact, s = rec.s, hp_last = rec.hp, maxhp = rec.maxhp,
+            hp_frac = rec.maxhp > 0 and math.floor(rec.hp / rec.maxhp * 100) or nil,
+            x = rec.x, z = rec.z, zone = rec.zone, t = Round(t0), age_s = Round(t0 - (rec.born or t0)),
+            value = rec.value, value_loss = rec.value_loss, victory = rec.victory, critical = rec.critical,
+            window_s = ACU_DEATH_WINDOW, own_delta = Round(own_delta), base = Round(base), blast = Round(blast),
+            foe_delta = Round(foe1 - foe0), net = Round(blast - rec.value_loss),
+            foes_n = ctx.foes_n, foes_mass = ctx.foes_mass, push = rec.push, tick = GetGameTick(),
+        })
+        AcuWatch[e] = nil
+    end)
+end
+
+--- Releves periodiques (appele depuis StateThread, STATE_PERIOD) : nouveaux ACU, changements, morts.
+local function AcuTick()
+    local now = GetGameTimeSeconds()
+    local alive = {}
+    for i, brain in ipairs(ArmyBrains) do
+        if not ArmyIsCivilian(i) then
+            local h = KHist[i] or {}
+            KHist[i] = h
+            table.insert(h, { s = now, k = KMassOf(brain) })
+            while table.getn(h) > 13 do table.remove(h, 1) end
+            for _, u in ipairs(brain:GetListOfUnits(categories.COMMAND, false) or {}) do
+                if not u.Dead and not u:IsDead() and u:GetFractionComplete() >= 1 then
+                    local e = u:GetEntityId()
+                    alive[e] = true
+                    local snap = AcuSnapshot(u, i)
+                    local old = AcuWatch[e]
+                    snap.nick = AcuNote(brain)
+                    snap.born = old and old.born or now
+                    snap.reported = old and old.reported
+                    snap.sig = tostring(snap.enh_n) .. ':' .. tostring(snap.cost)
+                    local push = brain.WAFL_ACUPushUntil
+                    snap.push = push and push > now or false
+                    AcuWatch[e] = snap
+                    if not old then
+                        -- mort immediate si le moteur le permet (sinon relevee par le releve suivant)
+                        pcall(function()
+                            u:AddUnitCallback(function(unit)
+                                local r = AcuWatch[e]
+                                if r and unit then
+                                    pcall(function()
+                                        local p = unit:GetPosition()
+                                        r.x, r.z, r.zone = Round(p[1]), Round(p[3]), ZoneOf(p[1], p[3])
+                                        r.hp = Round(unit:GetHealth() or r.hp)
+                                    end)
+                                end
+                                AcuDied(e, 'callback')
+                            end, 'OnKilled')
+                        end)
+                    end
+                    if not old or old.sig ~= snap.sig or now - (old.reported or 0) >= ACU_REPORT_S then
+                        snap.reported = now
+                        local out = {}
+                        for k, v in pairs(snap) do out[k] = v end
+                        out.reported = nil; out.born = nil; out.sig = nil; out.dead = nil
+                        out.t = Round(now); out.tick = GetGameTick(); out.why = not old and 'nouveau' or (old.sig ~= snap.sig and 'amelioration' or 'periodique')
+                        Json.Emit('acu', out)
+                    end
+                end
+            end
+        end
+    end
+    -- ACU disparus sans callback
+    for e, rec in pairs(AcuWatch) do
+        if not alive[e] and not rec.dead then AcuDied(e, 'releve') end
+    end
+end
+
+-- Trace des ordres d'ACU : l'ordre en tete de file de chaque ACU d'IA M28, toutes les ACU_CMD_PERIOD s,
+-- journalise seulement les changements (`k:'acu_cmd'`). Partie 28243197 (video : ACU a mouvements
+-- erratiques) : le log ne dit pas qui change l'ordre ; une alternance rapide de types (Move / Attack /
+-- BuildMobile / Guard...) revele plusieurs pilotes. Mesure seule, aucune decision modifiee.
+-- Dans un bloc do...end : Lua 5.0 limite le chunk a 200 locales.
+local AcuCmdThread
+do
+local ACU_CMD_PERIOD = 2
+local AcuCmd = {}   -- entityId -> { sig, t0, n = changements dans la fenetre, w0 }
+
+local function CmdField(v)
+    local t = type(v)
+    if t == 'number' then return tostring(Round(v)) end
+    if t == 'string' or t == 'boolean' then return tostring(v) end
+    if t == 'table' then
+        if v[1] and v[3] then return Round(v[1]) .. ',' .. Round(v[3]) end
+        if v.x and v.z then return Round(v.x) .. ',' .. Round(v.z) end
+        return nil
+    end
+    if v ~= nil and v.GetEntityId then
+        local bp = ''
+        pcall(function() bp = v:GetUnitId() or '' end)
+        return 'e' .. tostring(v:GetEntityId()) .. bp
+    end
+    return nil
+end
+
+local function AcuCmdTick()
+    local now = GetGameTimeSeconds()
+    for i, brain in ipairs(ArmyBrains) do
+        if not ArmyIsCivilian(i) and brain.M28AI then
+            for _, u in ipairs(brain:GetListOfUnits(categories.COMMAND, false) or {}) do
+                if u and not u.Dead and u:GetFractionComplete() >= 1 then
+                    local q = u:GetCommandQueue() or {}
+                    local c = q[1]
+                    local parts = {}
+                    if c then
+                        for k, v in pairs(c) do
+                            local f = CmdField(v)
+                            if f then table.insert(parts, tostring(k) .. '=' .. f) end
+                        end
+                        table.sort(parts)
+                    end
+                    local sig = c and table.concat(parts, ' ') or 'aucun'
+                    local e = u:GetEntityId()
+                    -- orders attempted by M28 since the last sample (Coop Patch hook AI/M28Orders.lua), then cleared
+                    local ord = nil
+                    local lg = u.WAFL_OrderLog
+                    if lg and table.getn(lg) > 0 then
+                        local o = {}
+                        for _, x in ipairs(lg) do
+                            table.insert(o, x.tag .. (x.n > 1 and ('*' .. x.n) or ''))
+                        end
+                        ord = table.concat(o, ' | ')
+                        u.WAFL_OrderLog = nil
+                    end
+                    local old = AcuCmd[e]
+                    if not old then
+                        AcuCmd[e] = { sig = sig, w0 = now, n = 0 }
+                    elseif old.sig ~= sig then
+                        if now - old.w0 > 30 then old.w0 = now; old.n = 0 end
+                        old.n = old.n + 1
+                        old.sig = sig
+                        local p = u:GetPosition()
+                        Json.Emit('acu_cmd', {
+                            army = i, nick = AcuNote(brain), cmd = sig, q = table.getn(q), n30 = old.n,
+                            x = Round(p[1]), z = Round(p[3]), zone = ZoneOf(p[1], p[3]), ord = ord,
+                            push = (brain.WAFL_ACUPushUntil or 0) > now, t = Round(now),
+                        })
+                    end
+                end
+            end
+        end
+    end
+end
+
+function AcuCmdThread()
+    WaitSeconds(5)
+    while true do
+        local ok, err = pcall(AcuCmdTick)
+        if not ok then Json.Emit('err', { where = 'acu_cmd', msg = tostring(err) }) end
+        WaitSeconds(ACU_CMD_PERIOD)
+    end
+end
 end
 
 local LeverTick  -- defini plus bas, avec les leviers
 
+--#DEBUG-BEGIN
+--- Sonde memoire (issue « Reduire la memoire du sim », mesure SEULE) : toutes les MEM_PERIOD secondes,
+--- tas Lua en Ko (gcinfo(), Lua 5.0 = Ko), effectif de chaque memorisation du mod et nombre
+--- d'unites vivantes. Avec WAFL_LLM_Debug on, un ramasse-miettes complet precede la 2e mesure (`ret` = tas
+--- retenu, sans les dechets) : coute quelques dizaines de ms, donc pas hors debug.
+local MEM_PERIOD = 60
+local function Size(t)
+    local n = 0
+    for _ in pairs(t or {}) do n = n + 1 end
+    return n
+end
+local function SizeNested(t)
+    local n = 0
+    for _, v in pairs(t or {}) do n = n + Size(v) end
+    return n
+end
+local MemProbe  -- defini apres les memorisations des leviers (LastGift, LastMark, Scout*)
+
+--- Banc de fonctions du sim (WAFL_LLM_Bisect = bench) : apres 2 min de jeu, une fonction REELLE du sim par fenetre de
+--- BENCH_WINDOW secondes, appelee BENCH_CALLS fois toutes les 0,5 s (quelques dizaines de fois le rythme normal).
+--- Aucun envoi au pont, aucune decision. La fenetre dont la pente de fa-mem.log depasse nettement la base
+--- (~15 Mo/min) designe la fonction qui fait croitre la memoire du jeu. `bench` = indice de fenetre dans la sonde `mem`.
+--- Resultat du 2e banc (28243384) : Poi, Forces, Blobs, PowerIntel isoles ne montent pas ; TeamIntel +154 Mo/min ;
+--- EmitState environ 9 Mo de memoire du moteur par appel, d'ou ~100 Mo/min au rythme normal (1 appel / 5 s).
+--- Resultat du 1er banc (appels moteur isoles : GetListOfUnits, GetUnitsAroundPoint, GetPosition, GetBlueprint,
+--- GetHealth, EntityCategoryContains, combinaison de categories, LOG) : aucun ne fait monter la memoire (~17 Mo/min).
+local BENCH_START = 120
+local BenchIndex = 0
+local BenchPre = nil   -- etat construit une fois, rejoue par les fenetres encode/emit (v3)
+-- Chaque test : { nom, fonction(brain, n, unites) }. Trois jeux selectionnables par WAFL_LLM_Bisect :
+-- bench1 = appels moteur isoles (120 s/fenetre), bench2 = fonctions du sim (90 s), bench3 (ou bench) = EmitState decoupe (90 s).
+local function Cycle(units, j)
+    local k = table.getn(units)
+    return units[1 + math.floor(j - math.floor(j / k) * k)]
+end
+local BENCH_SETS = {
+    bench1 = { window = 120, calls = 2500, tests = {
+        { 'noop', function(brain, n) for _ = 1, n do pcall(function() return 1 end) end end },
+        { 'list', function(brain, n) for _ = 1, n / 50 do brain:GetListOfUnits(categories.MOBILE, false) end end },
+        { 'around', function(brain, n)
+            local w, h = MapSize()
+            local cat = Memo('all_nowall', function() return categories.ALLUNITS - categories.WALL end)
+            for _ = 1, n / 125 do brain:GetUnitsAroundPoint(cat, { w / 2, 0, h / 2 }, math.sqrt(w * w + h * h) / 2 + 10, 'Enemy') end end },
+        { 'pos', function(brain, n, units)
+            for j = 1, n do local u = Cycle(units, j); if u and not u.Dead then u:GetPosition() end end end },
+        { 'bp', function(brain, n, units)
+            for j = 1, n do local u = Cycle(units, j); if u and not u.Dead then u:GetBlueprint() end end end },
+        { 'health', function(brain, n, units)
+            for j = 1, n do local u = Cycle(units, j); if u and not u.Dead then u:GetHealth(); u:GetMaxHealth() end end end },
+        { 'ecc', function(brain, n, units)
+            local cat = categories.LAND
+            for j = 1, n do local u = Cycle(units, j); if u and not u.Dead then EntityCategoryContains(cat, u) end end end },
+        { 'catalg', function(brain, n)
+            for _ = 1, n / 25 do local c = categories.MOBILE * (categories.LAND + categories.AIR) - categories.ENGINEER end end },
+        { 'emit', function(brain, n)
+            local pad = string.rep('x', 12000)
+            for _ = 1, 4 do Json.Emit('bench', { pad = pad }) end end },
+    } },
+    bench2 = { window = 90, calls = 6, tests = {
+        { 'poi', function(brain, n) for _ = 1, n do Poi(1) end end },
+        { 'forces', function(brain, n) for _ = 1, n do Forces(1) end end },
+        { 'blobs', function(brain, n) for _ = 1, n do Blobs(1, GetGameTick()) end end },
+        { 'power', function(brain, n) for _ = 1, n do PowerIntel(1, GetGameTick()) end end },
+        { 'intel', function(brain, n) for _ = 1, n do TeamIntel(1, brain, false) end end },
+        { 'state', function(brain, n) for _ = 1, n / 3 do EmitState() end end },
+        { 'summary', function(brain, n)
+            for _ = 1, n do
+                for i, b in ipairs(ArmyBrains) do
+                    if not ArmyIsCivilian(i) then ArmySummary(i, b); RecentProduction(i, b) end
+                end
+            end end },
+        { 'noop', function(brain, n) for _ = 1, n * 100 do pcall(function() return 1 end) end end },
+    } },
+    bench3 = { window = 90, calls = 6, tests = {
+        { 'encode', function(brain, n) for _ = 1, n do Json.Encode(BenchPre) end end },
+        { 'emit', function(brain, n) for _ = 1, n do Json.Emit('state', BenchPre) end end },
+        { 'summary', function(brain, n)
+            for _ = 1, n do
+                for i, b in ipairs(ArmyBrains) do
+                    if not ArmyIsCivilian(i) then ArmySummary(i, b); RecentProduction(i, b) end
+                end
+            end end },
+        { 'build', function(brain, n) for _ = 1, n / 3 do BuildState() end end },
+        { 'state', function(brain, n) for _ = 1, n / 3 do EmitState() end end },
+    } },
+}
+-- bench4 (28243455 : fenetre `emit` de bench3 = +900 Mo en ~30 s, `encode` seul = plat, donc c'est LOG() d'une ligne d'etat
+-- de 7,7 Ko qui coute ~3 Mo/appel, alors que 12 Ko de 'x' (bench1) ne coutait rien) : meme ligne, caracteres changes, pour savoir
+-- ce que le LOG du moteur n'aime pas. Fenetres de 60 s alignees sur la sonde, 4 appels/s.
+do
+local BenchStr = nil
+local function BenchLine(variant)
+    if BenchStr == nil then
+        BenchStr = {}
+        local raw = 'WAFLLLM ' .. Json.Encode(BenchPre)
+        BenchStr.raw = raw
+        BenchStr.pad = string.rep('x', string.len(raw))
+        BenchStr.quotes = (string.gsub(raw, '"', "'"))
+        BenchStr.braces = (string.gsub(raw, '[{}%[%]]', ' '))
+    end
+    return BenchStr[variant]
+end
+BENCH_SETS.bench4 = { window = 60, calls = 2, tests = {
+    { 'pad', function(brain, n) local l = BenchLine('pad'); for _ = 1, n do LOG(l) end end },
+    { 'uniq', function(brain, n)
+        local l = BenchLine('pad')
+        for i = 1, n do LOG(i .. ':' .. GetGameTick() .. l) end end },
+    { 'quotes', function(brain, n) local l = BenchLine('quotes'); for _ = 1, n do LOG(l) end end },
+    { 'braces', function(brain, n) local l = BenchLine('braces'); for _ = 1, n do LOG(l) end end },
+    { 'raw', function(brain, n) local l = BenchLine('raw'); for _ = 1, n do LOG(l) end end },
+} }
+end
+-- bench5 (28243492, resultat de bench4) : `pad` (x) +69 Mo/min, `uniq` +79, `quotes` +721, `braces` +704, `raw` non atteint ;
+-- ni les guillemets ni les accolades ne sont seuls fautifs. Meme ligne reduite a 2 Ko (4 appels/s), variantes par classe de
+-- caracteres + SPEW/WARN a la place de LOG.
+do
+local Bench5 = nil
+local function Bench5Line(v)
+    if Bench5 == nil then
+        local raw = string.sub('WAFLLLM ' .. Json.Encode(BenchPre), 1, 2000)
+        Bench5 = {
+            raw = raw,
+            prefx = 'WAFLLLM ' .. string.rep('x', 1992),
+            alnum = (string.gsub(raw, '[^%w]', 'a')),
+            spaces = (string.gsub(raw, '[^%w]', ' ')),
+            punct = (string.gsub(raw, '%w', '')),
+            digits = (string.gsub(raw, '%D', '')),
+            letters = (string.gsub(raw, '[^%a]', '')),
+        }
+    end
+    return Bench5[v]
+end
+BENCH_SETS.bench5 = { window = 60, calls = 2, tests = {
+    { 'prefx', function(brain, n) local l = Bench5Line('prefx'); for _ = 1, n do LOG(l) end end },
+    { 'alnum', function(brain, n) local l = Bench5Line('alnum'); for _ = 1, n do LOG(l) end end },
+    { 'spaces', function(brain, n) local l = Bench5Line('spaces'); for _ = 1, n do LOG(l) end end },
+    { 'punct', function(brain, n) local l = Bench5Line('punct'); for _ = 1, n do LOG(l) end end },
+    { 'digits', function(brain, n) local l = Bench5Line('digits'); for _ = 1, n do LOG(l) end end },
+    { 'letters', function(brain, n) local l = Bench5Line('letters'); for _ = 1, n do LOG(l) end end },
+    { 'spew', function(brain, n) local l = Bench5Line('raw'); for _ = 1, n do SPEW(l) end end },
+    { 'warn', function(brain, n) local l = Bench5Line('raw'); for _ = 1, n do WARN(l) end end },
+    { 'raw', function(brain, n) local l = Bench5Line('raw'); for _ = 1, n do LOG(l) end end },
+} }
+end
+-- bench6 (28243525, resultat de bench5) : le cout du LOG suit la variete du contenu (chiffres seuls ou 'x' : ~0 ; lettres seules :
+-- faible ; ponctuation et melanges : fort). Meme source de 1500 octets (debut de l'etat JSON) encodee dans 8 alphabets,
+-- 4 lignes/s ; le brut sert de reference. Cout par octet utile = (pente - base) / (1500 x 240 lignes).
+do
+local function DigitsFor(base)
+    local k, p = 1, base
+    while p < 16777216 do k = k + 1; p = p * base end
+    return k
+end
+local function Enc(raw, alphabet)
+    local base = string.len(alphabet)
+    local k = DigitsFor(base)
+    local len = string.len(raw)
+    local out, n = {}, 0
+    local i = 1
+    while i <= len do
+        local b1, b2, b3 = string.byte(raw, i), string.byte(raw, i + 1), string.byte(raw, i + 2)
+        local v = b1 * 65536 + (b2 or 0) * 256 + (b3 or 0)
+        local piece = ''
+        for _ = 1, k do
+            local q = math.floor(v / base)
+            local d = v - q * base
+            piece = string.sub(alphabet, d + 1, d + 1) .. piece
+            v = q
+        end
+        n = n + 1
+        out[n] = piece
+        i = i + 3
+    end
+    return table.concat(out)
+end
+local BENCH_ALPHA = {
+    hex = '0123456789abcdef', ap = 'abcdefghijklmnop', b26 = 'abcdefghijklmnopqrstuvwxyz',
+    b36 = '0123456789abcdefghijklmnopqrstuvwxyz', b52 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz',
+    b58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz',
+    b62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz',
+    b64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/',
+}
+local Bench6Src = nil
+local function Bench6Test(name)
+    return { name, function(brain, n)
+        if Bench6Src == nil then Bench6Src = string.sub(Json.Encode(BenchPre), 1, 1500) end
+        local line
+        if name == 'json' then line = 'WAFLLLM ' .. Bench6Src
+        else line = 'WAFLLLM ' .. Enc(Bench6Src, BENCH_ALPHA[name]) end
+        for _ = 1, n do LOG(line) end
+    end }
+end
+BENCH_SETS.bench6 = { window = 60, calls = 2, tests = {
+    Bench6Test('ap'), Bench6Test('b26'), Bench6Test('b52'), Bench6Test('b36'), Bench6Test('hex'),
+    Bench6Test('b58'), Bench6Test('b62'), Bench6Test('b64'), Bench6Test('json'),
+} }
+end
+BENCH_SETS.bench = BENCH_SETS.bench3
+local function BenchThread(set)
+    local brain = ArmyBrains[1]
+    local tests = set.tests
+    while true do
+        WaitSeconds(0.5)
+        local w = math.floor((GetGameTimeSeconds() - BENCH_START) / set.window) + 1
+        BenchIndex = 0
+        if w >= 1 and w <= table.getn(tests) then
+            BenchIndex = w
+            if BenchPre == nil then BenchPre = BuildState() end
+            local units = brain:GetListOfUnits(categories.MOBILE, false) or {}
+            if table.getn(units) > 0 then
+                local ok, err = pcall(tests[w][2], brain, set.calls, units)
+                if not ok then Json.Emit('err', { where = 'bench', test = tests[w][1], msg = tostring(err) }) end
+            end
+        end
+    end
+end
+--#DEBUG-END
+
 local function StateThread()
     WaitSeconds(2)
-    Json.Emit('sim_hello', { proto = PROTOCOL, tick = GetGameTick() })
+    SetCadence(ScenarioInfo and ScenarioInfo.Options and ScenarioInfo.Options.WAFL_LLM_StatePeriod)
+    Json.Emit('sim_hello', { proto = PROTOCOL, tick = GetGameTick(), state_period = Cad.secs, trend_secs = Cad.trend })
+    --#DEBUG-BEGIN
+    -- Bissection de la memoire (mesure) : WAFL_LLM_Bisect = full (tout), state (etat + sonde, sans leviers ni
+    -- releves ACU), etapes (comme state, avec le renseignement active par paliers de 4 min) ou probe (sonde seule). Defaut full : comportement inchange.
+    local stage = ScenarioInfo and ScenarioInfo.Options and ScenarioInfo.Options.WAFL_LLM_Bisect
+    if stage ~= 'state' and stage ~= 'probe' and stage ~= 'etapes' and not BENCH_SETS[stage or ''] then stage = 'full' end
+    local benchSet = BENCH_SETS[stage]
+    if benchSet then ForkThread(BenchThread, benchSet) end
+    --#DEBUG-END
+    --#CLASSIC local stage, benchSet = 'full', nil
+    local round = 0
     while true do
-        local ok, err = pcall(EmitState)
+        round = round + 1
+        --#DEBUG-BEGIN
+        if round - math.floor(round / (MEM_PERIOD / STATE_PERIOD)) * (MEM_PERIOD / STATE_PERIOD) == 0 then
+            local okm, errm = pcall(MemProbe)
+            if not okm then Json.Emit('err', { where = 'mem', msg = tostring(errm) }) end
+        end
+        if stage == 'etapes' then
+            -- 0-2 min : etapes 1 a 3 (mesurees saines, 25-30 Mo/min) ; puis un palier de 3 min par etape 4 a 8
+            local secs = GetGameTimeSeconds()
+            IntelStage = 3
+            if secs >= 120 then IntelStage = math.min(8, 4 + math.floor((secs - 120) / 180)) end
+        end
+        --#DEBUG-END
+        local ok, err = true, nil
+        if stage ~= 'probe' and not benchSet and math.mod(round - 1, Cad.every) == 0 then ok, err = pcall(EmitState) end
         if not ok then Json.Emit('err', { where = 'state', msg = tostring(err) }) end
-        local ok2, err2 = pcall(LeverTick)
+        local ok2, err2 = true, nil
+        if stage == 'full' then ok2, err2 = pcall(LeverTick) end
         if not ok2 then Json.Emit('err', { where = 'levers', msg = tostring(err2) }) end
+        local ok3, err3 = true, nil
+        if stage == 'full' then ok3, err3 = pcall(AcuTick) end
+        if not ok3 then Json.Emit('err', { where = 'acu', msg = tostring(err3) }) end
         WaitSeconds(STATE_PERIOD)
     end
 end
@@ -1147,6 +2028,7 @@ function Start()
         if not ok then Json.Emit('err', { where = 'blueprints', msg = tostring(err) }) end
     end)
     ForkThread(StateThread)
+    ForkThread(AcuCmdThread)
 end
 
 --- Retrouve une armee d'IA vivante par index ou par pseudo.
@@ -1171,6 +2053,12 @@ Actions.say = function(a)
     if string.len(text) > MAX_TEXT then text = string.sub(text, 1, MAX_TEXT) end
     local group = 'allies'
     if a.group == 'all' then group = 'all' end
+    -- equipe 100 % IA : personne a qui parler, sauf en mode debug (chat « tous »)
+    local i = brain:GetArmyIndex()
+    if not TeamHasHuman(i) then
+        if not DebugChat() then return nil end
+        group = 'all'
+    end
     import('/lua/SimSyncUtils.lua').SyncAIChat({ group = group, text = text, sender = brain.Nickname })
     return nil
 end
@@ -1178,12 +2066,18 @@ end
 -- Mesure du temps aller-retour : le pont compare le tick de reception au sien.
 Actions.ping = function(a)
     Json.Emit('pong', { tick = GetGameTick(), id = a.id })
+    -- reponse visible meme si l'equipe de l'IA n'a aucun humain (observateur, hote sans armee) :
+    -- le joueur a demande le ping, le chat « tous » est le seul canal qui l'atteint
+    local brain = FindAIBrain(a.army)
+    if brain then
+        import('/lua/SimSyncUtils.lua').SyncAIChat({ group = 'all', text = 'pong', sender = brain.Nickname })
+    end
     return nil
 end
 
 -- Demande un resume d'etat immediat.
 Actions.state = function(a)
-    EmitState()
+    EmitState(true)
     return nil
 end
 
@@ -1373,9 +2267,129 @@ local function EnemiesNear(i, x, z, r, recent, kind)
     return n
 end
 
+-- Force libre pour un ordre (strike/hold/defend) : meme definition que DLAIAttack.LaunchFist
+-- (unites terrestres de combat terminees, hors ACU, sans ennemi vu a moins de 90) ; DLAI refuse
+-- sous 6 unites (4 pour defendre). Mis en cache 5 s par IA : le releve de l'etat est frequent.
+local FREE_FORCE_RADIUS = 90
+local FreeForceCache = {}
+local function FreeForce(i)
+    local now = GetGameTick()
+    local c = FreeForceCache[i]
+    if c and now - c.tick < 50 then return c.n end
+    local brain = ArmyBrains[i]
+    local n = 0
+    if brain then
+        pcall(function()
+            local M = import(DLAI .. 'M28UnitInfo.lua')
+            local cat = Memo('landcombat_m28', function()
+                local c = (M and M.refCategoryLandCombat) or (categories.LAND * categories.MOBILE * (categories.DIRECTFIRE + categories.INDIRECTFIRE))
+                c = c + categories.EXPERIMENTAL * categories.LAND * categories.MOBILE
+                return c - categories.COMMAND - categories.ENGINEER
+            end)
+            local seen = {}
+            for _, u in ipairs(brain:GetListOfUnits(cat, false) or {}) do
+                if u and not u.Dead and u:GetFractionComplete() >= 1 and not seen[u] then
+                    seen[u] = true
+                    local pos = u:GetPosition()
+                    if EnemiesNear(i, pos[1], pos[3], FREE_FORCE_RADIUS, RECENT) == 0 then n = n + 1 end
+                end
+            end
+        end)
+    end
+    FreeForceCache[i] = { tick = now, n = n }
+    return n
+end
+
+-- Poussee geographique d'une frappe : barycentre des unites terrestres de combat terminees de l'IA
+-- (hors ACU et ingenieurs), et progression vers la cible depuis l'ordre. Le pont s'en sert pour juger
+-- si une frappe avance avant d'y envoyer un renfort. Mis en cache 5 s par IA.
+local ForceCentroidCache = {}
+local function ForceCentroid(i)
+    local now = GetGameTick()
+    local c = ForceCentroidCache[i]
+    if c and now - c.tick < 50 then return c.x, c.z end
+    local brain = ArmyBrains[i]
+    local sx, sz, n = 0, 0, 0
+    if brain then
+        pcall(function()
+            local cat = Memo('landcombat', function()
+                local c = categories.LAND * categories.MOBILE * (categories.DIRECTFIRE + categories.INDIRECTFIRE)
+                c = c + categories.EXPERIMENTAL * categories.LAND * categories.MOBILE
+                return c - categories.COMMAND - categories.ENGINEER
+            end)
+            for _, u in ipairs(brain:GetListOfUnits(cat, false) or {}) do
+                if u and not u.Dead and u:GetFractionComplete() >= 1 then
+                    local p = u:GetPosition()
+                    sx, sz, n = sx + p[1], sz + p[3], n + 1
+                end
+            end
+        end)
+    end
+    local x, z
+    if n > 0 then x, z = sx / n, sz / n end
+    ForceCentroidCache[i] = { tick = now, x = x, z = z }
+    return x, z
+end
+
+local StrikeProg = {}  -- army -> { x, z (cible), d0 (distance du barycentre au depart) }
+local function StrikePush(i)
+    local sp = StrikeProg[i]
+    if not sp then return nil end
+    local x, z = ForceCentroid(i)
+    if not x then return nil end
+    local d = math.sqrt((x - sp.x) * (x - sp.x) + (z - sp.z) * (z - sp.z))
+    if sp.d0 < 60 then return 100 end  -- deja sur place au depart
+    return math.max(-100, math.min(100, math.floor(100 * (sp.d0 - d) / sp.d0 + 0.5)))
+end
+
 local ORDER_ENEMY_RADIUS = 100  -- defendre/tenir exige au moins un ennemi mobile vu a moins de 100 de la cible
 local AIR_THREAT_RADIUS = 150   -- orientation air : ennemis aeriens vus pres d'une base de l'equipe...
+local AIR_LOST_MIN = 4          -- ...ou au moins 4 avions de l'equipe perdus en 5 min (letalite averee)
 local AIR_THREAT_MIN = 6        -- ...au nombre de 6 au moins
+
+-- Garde-fou offensif (game_28237596, t=6657 : RUSH avec 16 unites terre contre 53-117 reelles).
+-- Refuse RUSH et frapper si nos forces mobiles sont sous la moitie des ennemis estimes. Le renseignement
+-- est partiel (terre ~20 % vu) : les ennemis comptes sont un minimum, on les majore de INTEL_MARGIN.
+local RUSH_MIN_RATIO = 0.5  -- nos forces / ennemis estimes en dessous : offensive refusee
+local INTEL_MARGIN = 2.0    -- majoration de repli quand la part vue n'est pas encore mesuree
+
+--- Forces mobiles ennemies estimees : vu par categorie / part vue de cette categorie (plancher
+--- SHARE_FLOOR). Categorie sans part mesuree : vu x INTEL_MARGIN. Renvoie estime, vu, details.
+local function EstimateEnemies(i)
+    local now = GetGameTick()
+    local seen = { land = 0, air = 0, naval = 0, exp = 0 }
+    for _, f in pairs(Known[i] or {}) do
+        if seen[f.kind] and f.seen and now - f.seen <= RECENT then seen[f.kind] = seen[f.kind] + 1 end
+    end
+    local vs = VisShare[i] or {}
+    local est, tot, parts = 0, 0, {}
+    for k, n in pairs(seen) do
+        tot = tot + n
+        local share = vs[k]
+        local e
+        if k == 'exp' then e = n  -- peu nombreux, voyants : comptes tels quels
+        elseif share then e = n / math.max(share, SHARE_FLOOR)
+        else e = n * INTEL_MARGIN end
+        est = est + e
+        if n > 0 then parts[k] = { seen = n, share = share, est = math.floor(e + 0.5) } end
+    end
+    return est, tot, parts
+end
+local function OffenseGuard(i, brain)
+    local est, seen = EstimateEnemies(i)
+    if seen == 0 then return true end
+    local cat = Memo('combat_nosacu', function()
+        return categories.MOBILE * (categories.LAND + categories.NAVAL + categories.AIR)
+            - categories.ENGINEER - categories.COMMAND - Cat('SUBCOMMANDER')
+    end)
+    local ok, units = pcall(brain.GetListOfUnits, brain, cat, false)
+    local own = ok and units and table.getn(units) or 0
+    if own < est * RUSH_MIN_RATIO then
+        return false, 'forces trop faibles : ' .. own .. ' unités contre ' .. seen .. ' ennemis vus (≈ ' .. math.floor(est)
+            .. ' estimés d\'après la part de renseignement, sous la moitié : pas d\'offensive'
+    end
+    return true
+end
 
 -- Frapper / tenir / defendre une zone (ou la base d'un allie) : DLAIAttack.PingOrder,
 -- la fonction qui execute les signaux Attaque / Deplacement / Alerte des joueurs.
@@ -1414,6 +2428,10 @@ Actions.order = function(a)
     if kind ~= 'strike' and EnemiesNear(i, x, z, ORDER_ENEMY_RADIUS, RECENT) == 0 then
         return Lever(a, false, 'aucun ennemi vu près de la cible : ton pilote DLAI défend seul')
     end
+    if kind == 'strike' then
+        local okg, why = OffenseGuard(i, brain)
+        if not okg then return Lever(a, false, why) end
+    end
     local Attack = TryImport(DLAI .. 'DLAIAttack.lua')
     if not Attack or not Attack.PingOrder then return Lever(a, false, 'DarkLegacyAI absent') end
     local pos = { x, GetSurfaceHeight(x, z), z }
@@ -1421,11 +2439,83 @@ Actions.order = function(a)
     if not ok then return Lever(a, false, tostring(sent)) end
     if not sent then return Lever(a, false, 'aucune force disponible') end
     Orders[i].n = Orders[i].n - 1
+    if kind == 'strike' then
+        local cx, cz = ForceCentroid(i)
+        if cx then
+            StrikeProg[i] = { x = x, z = z, d0 = math.sqrt((cx - x) * (cx - x) + (cz - z) * (cz - z)) }
+        end
+    end
     -- defendre / tenir : le groupe d'attaque reste ORDER_HOLD s sur place une fois arrive
     -- (4e argument de PingOrder, fourni par le Coop Patch ; sans lui DLAI garde 150 s)
     if kind ~= 'strike' then HoldUntil[i] = GetGameTimeSeconds() + ORDER_HOLD end
     local signal = { strike = 'attack', hold = 'move', defend = 'alert' }
     SpawnPing(i, signal[kind], x, z)
+    return Lever(a, true)
+end
+
+-- Eclaireur : envoie une unite d'eclairage (categorie SCOUT) de l'IA vers le centre d'une zone, pour
+-- percer le brouillard (game_28237069 : renseignement terre 18 %, « ia fouille cote NE » sans effet).
+-- Ne passe pas par DLAI/M28 : un simple IssueMove sur l'unite. M28 peut la reprendre ensuite pour son
+-- propre usage ; l'ordre est ponctuel. Air d'abord (franchit tout), sinon terre/mer.
+local SCOUT_ZONE_GAP = 90     -- s avant de renvoyer un eclaireur vers la meme zone
+local SCOUT_GAP = 8           -- s entre deux ordres d'eclaireur d'une meme IA
+local ScoutBusy = {}          -- EntityId -> secondes de jeu jusqu'auxquelles l'eclaireur est en route
+local ScoutZone = {}          -- 'ia:zone' -> secondes de jeu du dernier envoi
+local ScoutLast = {}          -- army -> secondes de jeu du dernier ordre
+
+--- Eclaireurs libres de l'armee `i` (vivants, pas deja envoyes quelque part), air en premier.
+local function FreeScouts(i)
+    local brain = ArmyBrains[i]
+    local now = GetGameTimeSeconds()
+    local air, other = {}, {}
+    if not brain then return air, other end
+    local ok, units = pcall(function() return brain:GetListOfUnits(Memo('scout_mobile', function() return categories.SCOUT * categories.MOBILE end), false) end)
+    if not ok or not units then return air, other end
+    for _, u in ipairs(units) do
+        if u and not u.Dead and u:GetFractionComplete() >= 1 and (ScoutBusy[u:GetEntityId()] or 0) <= now then
+            if EntityCategoryContains(categories.AIR, u) then table.insert(air, u) else table.insert(other, u) end
+        end
+    end
+    return air, other
+end
+
+Actions.scout = function(a)
+    local brain = FindAIBrain(a.army)
+    if not brain then return Lever(a, false, 'armee inconnue') end
+    local i = ArmyIndexOf(brain)
+    if type(a.zone) ~= 'string' then return Lever(a, false, 'zone manquante') end
+    local x, z = ZoneCenter(a.zone)
+    if not x then return Lever(a, false, 'zone inconnue') end
+    local now = GetGameTimeSeconds()
+    if now - (ScoutLast[i] or -1000) < SCOUT_GAP then
+        return Lever(a, false, 'délai : un éclaireur toutes les ' .. SCOUT_GAP .. ' s')
+    end
+    local zkey = i .. ':' .. a.zone
+    if now - (ScoutZone[zkey] or -1000) < SCOUT_ZONE_GAP then
+        return Lever(a, false, 'un éclaireur est déjà parti vers ' .. a.zone .. ' il y a moins de ' .. SCOUT_ZONE_GAP .. ' s')
+    end
+    local air, other = FreeScouts(i)
+    local pool = table.getn(air) > 0 and air or other
+    if table.getn(pool) == 0 then return Lever(a, false, 'aucun éclaireur libre') end
+    -- le plus proche de la cible
+    local best, bestD
+    for _, u in ipairs(pool) do
+        local p = u:GetPosition()
+        local d = (p[1] - x) * (p[1] - x) + (p[3] - z) * (p[3] - z)
+        if not bestD or d < bestD then best, bestD = u, d end
+    end
+    local pos = { x, GetSurfaceHeight(x, z), z }
+    local ok, err = pcall(function()
+        IssueClearCommands({ best })
+        IssueMove({ best }, pos)
+    end)
+    if not ok then return Lever(a, false, tostring(err)) end
+    local speed = 5
+    pcall(function() speed = math.max(best:GetBlueprint().Physics.MaxSpeed or 5, 1) end)
+    ScoutBusy[best:GetEntityId()] = now + math.min(math.sqrt(bestD) / speed + 20, 240)
+    ScoutLast[i] = now
+    ScoutZone[zkey] = now
+    SpawnPing(i, 'move', x, z)
     return Lever(a, true)
 end
 
@@ -1544,6 +2634,9 @@ end
 
 -- Orientation de la production : drapeaux de personnalite de M28, relus en continu
 -- par ses usines et ingenieurs. Valeurs d'origine retablies a l'expiration.
+-- Parametres de `a` : army (indice de l'armee de l'IA), focus ('land'|'air'|'navy'|'tech'|'rush'|'defence'|'none'),
+-- minutes (duree, 1..MAX_MINUTES, defaut 5). 'air' exige une menace aerienne avérée : au moins AIR_THREAT_MIN
+-- avions vus pres d'une base de l'equipe, ou au moins AIR_LOST_MIN avions de l'equipe perdus en 5 min.
 Actions.focus = function(a)
     local brain = FindAIBrain(a.army)
     if not brain or not brain.M28AI then return Lever(a, false, 'pas une IA M28') end
@@ -1564,8 +2657,17 @@ Actions.focus = function(a)
                 if bx then threat = math.max(threat, EnemiesNear(i, bx, bz, AIR_THREAT_RADIUS, RECENT, 'air')) end
             end
         end
-        if threat < AIR_THREAT_MIN then
-            return Lever(a, false, 'pas de menace aérienne près de nos bases (' .. threat .. ' avion(s) vus)')
+        -- Letalite averee : l'equipe a perdu des avions recemment (l'air vu pres des bases sous-estime
+        -- l'air ennemi, game_28239085 : 2-10 avions contre 16-30, aucun « focus air » pose).
+        local lost = 0
+        for j in ipairs(ArmyBrains) do
+            if (j == i or IsAlly(i, j)) and not ArmyIsCivilian(j) then
+                lost = lost + table.getn(AirLost[j] or {})
+            end
+        end
+        if threat < AIR_THREAT_MIN and lost < AIR_LOST_MIN then
+            return Lever(a, false, 'pas de menace aérienne avérée (' .. threat .. ' avion(s) vus près de nos bases, '
+                .. lost .. ' avion(s) perdu(s) en 5 min)')
         end
     end
     local minutes = math.max(1, math.min(MAX_MINUTES, tonumber(a.minutes) or 5))
@@ -1590,6 +2692,10 @@ Actions.posture = function(a)
     if not brain then return Lever(a, false, 'armee inconnue') end
     local B = TryImport(DLAI .. 'DLAIBrain.lua')
     if not B or not B.WAFL_SetPhase then return Lever(a, false, 'DarkLegacyAI absent') end
+    if a.phase == 'RUSH' then
+        local okg, whyg = OffenseGuard(ArmyIndexOf(brain), brain)
+        if not okg then return Lever(a, false, whyg) end
+    end
     local minutes = math.max(1, math.min(MAX_MINUTES, tonumber(a.minutes) or 5))
     local ok, done, why = pcall(B.WAFL_SetPhase, brain, a.phase, minutes * 60)
     if not ok then return Lever(a, false, tostring(done)) end
@@ -1736,6 +2842,9 @@ function LeverState(i)
     local hold = (HoldUntil[i] or 0) - GetGameTimeSeconds()
     if hold > 0 then st.hold_s = math.ceil(hold) end
     if n <= 0 then st.order_cd = wait end
+    st.free_force = FreeForce(i)
+    local push = StrikePush(i)
+    if push then st.strike_push = push end
     local f = Focus[i]
     if f and f.untilTick > now then st.focus = f.name; st.focus_s = math.ceil((f.untilTick - now) / 10) end
     local rcd = RESEARCH_COOLDOWN - (GetGameTimeSeconds() - (LastResearch[i] or -1000))
@@ -1751,6 +2860,11 @@ function LeverState(i)
     if B and B.WAFL_GetPhase and ArmyBrains[i] then
         local okp, ph, since = pcall(B.WAFL_GetPhase, ArmyBrains[i])
         if okp and ph then st.dlai_phase = ph; st.dlai_phase_age_s = since and math.floor(since) or nil end
+    end
+    -- eclaireurs libres (levier eclaireur)
+    do
+        local air, other = FreeScouts(i)
+        st.scouts = table.getn(air) + table.getn(other)
     end
     -- plafond d'un don maintenant (la moitie du stock)
     local brain = ArmyBrains[i]
@@ -1778,6 +2892,29 @@ function LeverState(i)
     end
     return st
 end
+
+--#DEBUG-BEGIN
+MemProbe = function()
+    local units = 0
+    for _, brain in ipairs(ArmyBrains) do
+        local ok, n = pcall(brain.GetCurrentUnits, brain, categories.ALLUNITS)
+        if ok and n then units = units + n end
+    end
+    local out = { heap = gcinfo(), units = units, stage = IntelStage, t = Round(GetGameTimeSeconds()), bench = BenchIndex,
+        known = SizeNested(Known), own = SizeNested(OwnSeen), built = SizeNested(Built),
+        acu = Size(AcuWatch), khist = SizeNested(KHist), blobs = SizeNested(BlobTrack),
+        intel = SizeNested(LastIntel), profiles = Size(Profiles), gift = Size(LastGift),
+        mark = Size(LastMark), scout = Size(ScoutZone) + Size(ScoutBusy) }
+    if DebugChat() then
+        collectgarbage()
+        out.ret = gcinfo()
+    end
+    Json.Emit('mem', out)
+end
+
+-- point d'entree du banc de test hors jeu (tools/fake_game.py) : la boucle d'etat n'y tourne pas
+function EmitMem() MemProbe() end
+--#DEBUG-END
 
 LeverTick = function()
     local now = GetGameTick()

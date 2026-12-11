@@ -48,6 +48,7 @@ g._consent = os.environ.get('FAKE_CONSENT', '1') != '0'
 g._read = lambda p: open(vfs(p), encoding='utf-8').read()
 lua.execute('''
 table.getn = function(t) return #t end
+math.mod = math.fmod  -- Lua 5.0 : math.mod (pas d operateur %)
 function doscript(path, env)
   local f, e = load(_read(path), path, "t", env)
   if not f then error(e) end
@@ -90,7 +91,12 @@ local NoUnits = { EXPERIMENTAL = true, ANTIMISSILE = true, NUKE = true, FACTORY 
 function Brain:GetListOfUnits(c, b)
   if c[1] == "COMMAND" then return {Acu(self)} end
   if NoUnits[c[1]] then return {} end
-  return {FakeUnit("AIR"), FakeUnit("LAND"), FakeUnit("AIR")}
+  -- les unites deja produites restent en vie (sinon chaque releve compterait des avions perdus)
+  self.made = self.made or {}
+  table.insert(self.made, FakeUnit("AIR")); table.insert(self.made, FakeUnit("LAND")); table.insert(self.made, FakeUnit("AIR"))
+  local t = {}
+  for _, u in ipairs(self.made) do table.insert(t, u) end
+  return t
 end
 function Brain:GetEconomyRequested(r) return r == "MASS" and 1.0 or 50 end
 function Brain:GetEconomyStoredRatio(r) return r == "MASS" and (self.BrainType == "Human" and 0.92 or 0.3) or 0.05 end
@@ -165,6 +171,7 @@ function GetGameTimeSeconds() return GetGameTick() / 10 end
 function GetSurfaceHeight(x, z) return 10 end
 function ForkThread(f, ...) end
 function WaitSeconds(s) end
+function gcinfo() return collectgarbage('count') end  -- Lua 5.0 : tas en Ko
 function Brain:TakeResource(k, n) local s = self.stock or 350; local t = math.min(s, n); self.stock = s - t; return t end
 function Brain:GiveResource(k, n) _event("don reçu par " .. self.Nickname .. " : " .. n .. " " .. k) end
 function Brain:GetArmyStat(name, d) return {Value = 4000} end
@@ -248,10 +255,10 @@ def chat(sender, text):
         lua.eval('function(x, z) rawget(_G, "WAFL_LLM_Event")("mex_gift", {army = 2, to = 1, x = x, z = z, kind = "mex", bp = "ueb1202", tech = 2, storages = 1}) end')(float(x), float(z))
         return
     if text.startswith('!tueexp '):
-        # « !tueexp X Z » : un expérimental ennemi vu en (X, Z), détruit 6 s plus tard (haut fait)
+        # « !tueexp X Z » : un expérimental ennemi vu en (X, Z), détruit 25 s plus tard (au moins un état entre les deux) (haut fait)
         _, x, z = text.split()
         print(f'  [jeu] un expérimental ennemi en ({x}, {z}) va être détruit')
-        lua.eval('function(x, z) local u = _addEnemy("EXPERIMENTAL", x, z); u.killAt = GetGameTick() + 60 end')(float(x), float(z))
+        lua.eval('function(x, z) local u = _addEnemy("EXPERIMENTAL", x, z); u.killAt = GetGameTick() + 250 end')(float(x), float(z))
         return
     if text.startswith('!menace '):
         # « !menace X Z N » : N terrestres ennemies vues en (X, Z) (veille des menaces, arbitrage)
@@ -297,7 +304,10 @@ while time.time() - start < deadline:
     # une itération de la boucle de l'UI toutes les 0,3 s
     if tick[0] % 3 == 0:
         ui.PollOnce()
-    # résumé d'état du sim toutes les 5 s
-    if tick[0] % 50 == 0:
+    # résumé d état du sim toutes les 10 s (STATE_PERIOD * STATE_EVERY)
+    if tick[0] % 100 == 0:
         sim.EmitState()
+    if tick[0] % 100 == 0:
+        if sim.EmitMem:  # absent de la distribution classique
+            sim.EmitMem()
 logfile.close()

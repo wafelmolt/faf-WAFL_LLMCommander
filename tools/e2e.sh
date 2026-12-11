@@ -6,7 +6,7 @@ BIN="$(readlink -f "$1")"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 W="${E2E_DIR:-$(mktemp -d)}"; mkdir -p "$W"
 mkdir -p "$W/logs" "$W/mods"
-cp -r "$ROOT/mod/WAFL_LLMCommander" "$W/mods/"
+cp -r "${MOD_DIR:-$ROOT/mod}/WAFL_LLMCommander" "$W/mods/"
 MOCK_SHOW_PROMPT=1 python3 "$ROOT/tools/mock_llm.py" 8799 >"$W/mock.txt" 2>&1 &
 MOCK=$!
 sleep 1
@@ -26,7 +26,7 @@ PATH="$W/bin:$PATH" "$BIN" --mode llm --base-url http://127.0.0.1:8799/v1 --mode
     --review 0.3 --cooldown 0 ${E2E_TTS:+--tts --piper "$W/bin/piper" --voix "$W/voix"} ${E2E_ARGS:-} >"$W/bridge.txt" 2>&1 &
 BRIDGE=$!
 sleep 1
-FAKE_DURATION=48 python3 "$ROOT/tools/fake_game.py" "$W/logs" "$W/mods" \
+FAKE_DURATION=70 python3 "$ROOT/tools/fake_game.py" "$W/logs" "$W/mods" \
     'ia ping|ia défends-moi|ia donne-moi de la masse|ia mets-toi en tortue|!signal attack 450 60|!mex 120 400|!mex 120 400|!don 300 420|!menace 62 452 20|ia !! défends ma base|!bouge 60 -20|!tueexp 300 200|ia explique-moi la SMD|ia quelle est la portée du monkeylord ?' >"$W/game.txt" 2>&1
 sleep 3
 kill "$BRIDGE" "$MOCK" 2>/dev/null || true
@@ -55,6 +55,9 @@ grep -q "ACU (commandant) de toi : zone SO (85, 440), santé 70 %, danger faible
     || { echo "ÉCHEC : ACU de l'IA absent des points clés"; fail=1; }
 grep -q "je libère mon extracteur en zone SO (120, 400)" "$W/bridge.txt" || { echo "ÉCHEC : libération d'extracteur non annoncée"; fail=1; }
 grep -q "\[veille\] alerte de .* regroupée" "$W/bridge.txt" || { echo "ÉCHEC : alertes non regroupées"; fail=1; }
+python3 "$ROOT/tools/wafl_decode.py" "$W"/logs/*.log >"$W/decoded.log"
+grep -q 'WAFLLLM Z' "$W"/logs/*.log || { echo "ÉCHEC : le mod n'écrit pas en lettres"; fail=1; }
+[ -n "${CLASSIC:-}" ] || grep -q '"k":"mem"' "$W/decoded.log" || { echo "ÉCHEC : sonde mémoire du sim absente du log"; fail=1; }
 grep -q "erreur dans le jeu" "$W/bridge.txt" && { echo "ÉCHEC : erreur Lua dans le jeu"; grep "erreur dans le jeu" "$W/bridge.txt" | head -3; fail=1; }
 grep -q "MARQUEUR « Blob 2[0-9] u\." "$W/game.txt" || { echo "ÉCHEC : blob ennemi non marqué"; fail=1; }
 grep -q "MARQUEUR [0-9]* de l'armée 2 retiré" "$W/game.txt" || { echo "ÉCHEC : le marqueur du blob ne suit pas son centroïde"; fail=1; }
@@ -92,13 +95,13 @@ if [ -z "${E2E_ARGS:-}" ]; then
         || { echo "ÉCHEC : réflexion demandée à chaque appel"; fail=1; }
 fi
 if command -v xmllint >/dev/null; then
-    xmllint --noout --schema "$ROOT/tools/audit-1.0.xsd" "$W/audit.xml" || { echo "ÉCHEC : audit non conforme au schéma"; fail=1; }
+    xmllint --noout --schema "$ROOT/tools/audit-1.1.xsd" "$W/audit.xml" || { echo "ÉCHEC : audit non conforme au schéma"; fail=1; }
 fi
 for want in 'repondu="true"' 'type="give"' 'type="demande"'; do
     if ! grep -q "$want" "$W/audit.xml"; then echo "ÉCHEC : « $want » absent de l'audit"; fail=1; fi
 done
 python3 "$ROOT/tools/audit.py" "$W"/logs/*.log --bridge "$W/bridge.txt" --format text
-if grep -q '"k":"err"' "$W"/logs/*.log; then echo "ÉCHEC : erreur Lua dans le log"; grep '"k":"err"' "$W"/logs/*.log; fail=1; fi
+if grep -q '"k":"err"' "$W/decoded.log"; then echo "ÉCHEC : erreur Lua dans le log"; grep '"k":"err"' "$W/decoded.log"; fail=1; fi
 # lancement côte à côte (--jeu) : jeu lancé avec ses arguments intacts, code rendu, pont arrêté
 printf '#!/usr/bin/env bash\necho "$#:$2" >"%s/jeu.txt"; sleep 2; exit 3\n' "$W" >"$W/jeu.sh"; chmod +x "$W/jeu.sh"
 set +e; XDG_STATE_HOME="$W/state" "$BIN" --logs "$W/logs" --mods "$W/mods" --jeu "$W/jeu.sh" /init "a b"; code=$?; set -e
@@ -107,7 +110,7 @@ grep -qx "2:a b" "$W/jeu.txt" || { echo "ÉCHEC : --jeu a modifié les arguments
 grep -q "pont arrêté" "$W/state/wafl-llm/bridge.log" || { echo "ÉCHEC : pont non arrêté par --jeu"; fail=1; }
 grep -q "mode   : echo" "$W/state/wafl-llm/bridge.log" || { echo "ÉCHEC : pont non lancé par --jeu"; fail=1; }
 # refus de la collecte des données par le joueur qui fait tourner le pont : le pont reste inactif
-mkdir -p "$W/refus/logs" "$W/refus/mods"; cp -r "$ROOT/mod/WAFL_LLMCommander" "$W/refus/mods/"
+mkdir -p "$W/refus/logs" "$W/refus/mods"; cp -r "${MOD_DIR:-$ROOT/mod}/WAFL_LLMCommander" "$W/refus/mods/"
 "$BIN" --mode echo --logs "$W/refus/logs" --mods "$W/refus/mods" >"$W/refus/bridge.txt" 2>&1 &
 BRIDGE=$!
 sleep 1

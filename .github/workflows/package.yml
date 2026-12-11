@@ -1,13 +1,16 @@
 # [WAFL] LLM Commander - compile, teste et empaquette le mod et le pont.
 # Archive : WAFL_LLMCommander_<VERSION>-SNAPSHOT.aaaammjj+SHA (branches, PR)
-#           WAFL_LLMCommander_<VERSION> (tag v<VERSION> : publiée en Release, pré-version si suffixe -preview ; VERSION = fichier VERSION)
+#           snapshot-<VERSION> : pré-version glissante (mod + pont, deux zips) réécrite à chaque push sur release/* ;
+#             titre, noms de fichiers et corps portent la date et le SHA du commit
+#           WAFL_LLMCommander_<VERSION> (tag v<VERSION> ou <VERSION> : Release stable, pré-version si suffixe -preview ; VERSION = fichier VERSION)
+# Le mod et le pont sont indissociables : chaque Release contient toujours les deux (WAFL_LLMCommander_*.zip + wafl-llm-bridge_*.zip).
 name: package
 
 # Une PR lance une seule CI (plus de doublon push + pull_request sur la même branche) ;
 # un nouveau commit annule la CI encore en cours de la même branche.
 on:
   push:
-    branches: [main]
+    branches: [main, "release/**"]
     tags: ["v*", "[0-9]*"]
   pull_request:
   workflow_dispatch:
@@ -80,35 +83,75 @@ jobs:
           cargo build --release
           cargo build --release --target x86_64-pc-windows-gnu
 
+      - name: Cache Lua 5.0 (version du moteur FA)
+        uses: actions/cache@v4
+        with:
+          path: .cache/lua50
+          key: lua50-${{ runner.os }}-v1
+
+      - name: Chargement du mod sous Lua 5.0 (celui du jeu)
+        run: tools/check_lua50.sh
+
+      - name: Paquets d'état sous Lua 5.0 (deltas, LZ) relus par le décodeur Python
+        run: .cache/lua50/lua50 tools/test_state_packets.lua mod/WAFL_LLMCommander/lua/Json.lua | python3 tools/test_state_packets.py
+
+      - name: Tests de la puissance de combat (Lua, calibrage)
+        run: |
+          python3 tools/test_power.py
+          python3 tools/power_calibrate.py --selftest
+
       - name: Test de bout en bout hors jeu
         run: tools/e2e.sh bridge/target/release/wafl-llm-bridge
 
-      - name: Nom de l'archive
+      - name: Nom des archives
         id: name
         run: |
           N=$(tr -d '[:space:]' < VERSION)
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            SUFFIX=""
+            SUFFIX=""; DEBUG="+debug"
           else
             SHA=$(git rev-parse --short HEAD)
             if [ "${{ github.event_name }}" = "pull_request" ]; then SHA=$(git rev-parse --short "${{ github.event.pull_request.head.sha }}"); fi
-            SUFFIX="-SNAPSHOT.$(date -u +%Y%m%d)+$SHA"
+            SUFFIX="-SNAPSHOT.$(date -u +%Y%m%d)+$SHA"; DEBUG="$SUFFIX.debug"
           fi
           echo "pkg=WAFL_LLMCommander_$N$SUFFIX" >> "$GITHUB_OUTPUT"
+          echo "debugpkg=WAFL_LLMCommander_$N$DEBUG" >> "$GITHUB_OUTPUT"
           echo "suffix=$SUFFIX" >> "$GITHUB_OUTPUT"
+
+      # Deux distributions : classique (code debug retire par tools/strip_debug.py) et debug (bissection,
+      # bancs, sonde memoire compiles). Memes binaires, memes uid.
+      - name: Distribution classique, sans debug (Lua 5.0 et bout en bout)
+        run: |
+          mkdir -p dist-classic && cp -r mod/WAFL_LLMCommander dist-classic/
+          python3 -I tools/strip_debug.py dist-classic/WAFL_LLMCommander
+          MOD_DIR=dist-classic tools/check_lua50.sh
+          CLASSIC=1 MOD_DIR=dist-classic tools/e2e.sh bridge/target/release/wafl-llm-bridge
 
       - name: Assemblage
         run: |
-          P="dist/${{ steps.name.outputs.pkg }}"
-          mkdir -p "$P/bin"
-          cp -r mod/WAFL_LLMCommander "$P/"
-          rm -f "$P"/WAFL_LLMCommander/inbox/b*.lua
-          cp bridge/target/release/wafl-llm-bridge "$P/bin/wafl-llm-bridge-linux${{ steps.name.outputs.suffix }}"
-          cp bridge/target/x86_64-pc-windows-gnu/release/wafl-llm-bridge.exe "$P/bin/wafl-llm-bridge-windows${{ steps.name.outputs.suffix }}.exe"
-          cp launcher/wafl-llm-run.sh launcher/env.example "$P/bin/"
-          chmod +x "$P"/bin/wafl-llm-bridge-linux* "$P/bin/wafl-llm-run.sh"
-          cp README.md "$P/LISEZMOI.md"
-          (cd dist && zip -qr "${{ steps.name.outputs.pkg }}.zip" "${{ steps.name.outputs.pkg }}")
+          for PROFILE in classic debug; do
+            if [ $PROFILE = classic ]; then P="dist/${{ steps.name.outputs.pkg }}"; SRC=dist-classic; else P="dist/${{ steps.name.outputs.debugpkg }}"; SRC=mod; fi
+            mkdir -p "$P/bin"
+            cp -r $SRC/WAFL_LLMCommander "$P/"
+            rm -f "$P"/WAFL_LLMCommander/inbox/b*.lua
+            cp bridge/target/release/wafl-llm-bridge "$P/bin/wafl-llm-bridge-linux${{ steps.name.outputs.suffix }}"
+            cp bridge/target/x86_64-pc-windows-gnu/release/wafl-llm-bridge.exe "$P/bin/wafl-llm-bridge-windows${{ steps.name.outputs.suffix }}.exe"
+            cp launcher/wafl-llm-run.sh launcher/env.example "$P/bin/"
+            chmod +x "$P"/bin/wafl-llm-bridge-linux* "$P/bin/wafl-llm-run.sh"
+            cp README.md "$P/LISEZMOI.md"
+            (cd dist && zip -qr "$(basename "$P").zip" "$(basename "$P")")
+          done
+          # Zips de Release : le mod seul, le pont seul (binaires + env.example + lanceur)
+          S="${{ steps.name.outputs.suffix }}"; N=$(tr -d '[:space:]' < VERSION)
+          mkdir -p rel
+          for PROFILE in classic debug; do
+            if [ $PROFILE = classic ]; then SRC="dist/${{ steps.name.outputs.pkg }}"; OUT="${{ steps.name.outputs.pkg }}"; else SRC="dist/${{ steps.name.outputs.debugpkg }}"; OUT="${{ steps.name.outputs.debugpkg }}"; fi
+            (cd "$SRC" && zip -qr "$GITHUB_WORKSPACE/rel/$OUT-mod.zip" WAFL_LLMCommander)
+          done
+          B="wafl-llm-bridge_$N$S"
+          mkdir -p "rel/$B" && cp "dist/${{ steps.name.outputs.pkg }}"/bin/* "rel/$B/"
+          (cd rel && zip -qr "$B.zip" "$B" && rm -rf "$B")
+          (cd rel && sha256sum *.zip > SHA256SUMS.txt)
 
       # Artefact = le dossier lui-même (un seul zip, fait par GitHub). GitHub y perd les droits
       # d'exécution : le lanceur se lance avec « bash » et rend le pont exécutable lui-même.
@@ -119,11 +162,33 @@ jobs:
           path: dist/${{ steps.name.outputs.pkg }}/
           retention-days: 30
 
-      - name: Release (tag vN seulement)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.name.outputs.debugpkg }}
+          path: dist/${{ steps.name.outputs.debugpkg }}/
+          retention-days: 30
+
+      # Release stable (tag) : mod + pont, zips séparés, SHA256SUMS.
+      - name: Release (tag)
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           PRE=""; case "$GITHUB_REF_NAME" in *-*) PRE="--prerelease";; esac
-          gh release create "$GITHUB_REF_NAME" $PRE "dist/${{ steps.name.outputs.pkg }}.zip" \
-            --title "${{ steps.name.outputs.pkg }}" --notes "Auteur : Wafèlmolt. Voir CHANGELOG.md."
+          gh release create "$GITHUB_REF_NAME" $PRE rel/* \
+            --title "${{ steps.name.outputs.pkg }}" \
+            --notes "Commit: $GITHUB_SHA. Mod and Rust bridge are built together and must be used together: install WAFL_LLMCommander_*-mod.zip as a mod, wafl-llm-bridge_*.zip holds the Linux/Windows binaries, env.example and wafl-llm-run.sh. See CHANGELOG.md. Author: Wafèlmolt."
+
+      # Instantané glissant « snapshot-<VERSION> », recréé à chaque push sur release/* (le pack nightly y pointe).
+      # Identifié par la date et le SHA : titre, noms de fichiers, corps.
+      - name: Instantané (push sur release/*)
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          N=$(tr -d '[:space:]' < VERSION); TAG="snapshot-$N"; SHA=$(git rev-parse --short HEAD)
+          S="${{ steps.name.outputs.suffix }}"
+          gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
+          gh release create "$TAG" --prerelease --target "$GITHUB_SHA" rel/* \
+            --title "$N $S" \
+            --notes "Rolling snapshot, rewritten on every push to $GITHUB_REF_NAME. Commit: $GITHUB_SHA (https://github.com/$GITHUB_REPOSITORY/commit/$GITHUB_SHA). Mod and Rust bridge are built from the same commit and must be used together: install WAFL_LLMCommander_*-mod.zip as a mod, wafl-llm-bridge_*.zip holds the Linux/Windows binaries, env.example and wafl-llm-run.sh. Author: Wafèlmolt."
