@@ -2740,6 +2740,12 @@ Actions.posture = function(a)
     if not brain then return Lever(a, false, 'armee inconnue') end
     local B = TryImport(DLAI .. 'DLAIBrain.lua')
     if not B or not B.WAFL_SetPhase then return Lever(a, false, 'DarkLegacyAI absent') end
+    if a.phase == 'NORMAL' then
+        -- fin d'une posture imposee (repli general) : DLAI reprend la main
+        if B.WAFL_ReleasePhase then pcall(B.WAFL_ReleasePhase, brain) end
+        Posture[ArmyIndexOf(brain)] = nil
+        return Lever(a, true, 'normal')
+    end
     if a.phase == 'RUSH' then
         local okg, whyg = OffenseGuard(ArmyIndexOf(brain), brain)
         if not okg then return Lever(a, false, whyg) end
