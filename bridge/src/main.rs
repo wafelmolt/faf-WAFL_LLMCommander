@@ -596,6 +596,8 @@ struct Bridge {
     retreat: HashMap<i64, retreat::Tracker>,
     /// idem pour les groupes aériens (issue #111)
     retreat_air: HashMap<i64, retreat::Tracker>,
+    /// groupes entrés en déficit dont le point urgent n'est pas encore parti, par IA (issue #134)
+    deficit_due: HashMap<i64, Vec<String>>,
     llm_fail: HashMap<i64, Instant>,
     /// modèles dont la proposition `reasoning` a déjà été écrite pendant cette session
     reasoning_hinted: std::collections::HashSet<String>,
@@ -3002,6 +3004,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             let nick = self.nick(army);
             self.update_air_retreat(army, now_s, (&forces, power.clone()), (killed, lost));
             let up = self.retreat.entry(army).or_default().update(now_s, &forces, power, killed, lost);
+            self.note_deficit_entries(army, &up.entered);
             let tr = &self.retreat[&army];
             for id in &up.entered {
                 if let Some(e) = tr.last.iter().find(|e| &e.id == id) {
@@ -3058,10 +3061,31 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         }
     }
 
+    /// Un groupe qui entre en déficit appelle un point stratégique tout de suite : l'état déclenche,
+    /// pas l'horloge du point périodique.
+    fn note_deficit_entries(&mut self, army: i64, entered: &[String]) {
+        let due = self.deficit_due.entry(army).or_default();
+        for id in entered {
+            if !due.contains(id) {
+                due.push(id.clone());
+            }
+        }
+    }
+
+    /// Groupes de `ais` encore en déficit sans repli : purge les autres (sortis, détruits, repliés).
+    fn deficits_due(&mut self, ai: i64) -> Vec<String> {
+        let pending = self.deficit_due.get(&ai).cloned().unwrap_or_default();
+        let trackers: Vec<&retreat::Tracker> = [self.retreat.get(&ai), self.retreat_air.get(&ai)].into_iter().flatten().collect();
+        let keep = retreat::still_in_deficit(&pending, &trackers);
+        self.deficit_due.insert(ai, keep.clone());
+        keep
+    }
+
     /// Repli des groupes aériens (issue #111) : mêmes transitions, journal et repli sans LLM que le sol.
     fn update_air_retreat(&mut self, army: i64, now_s: f64, (forces, power): (&[retreat::ZoneForce], Option<retreat::Power>), (killed, lost): (i64, i64)) {
         let nick = self.nick(army);
         let up = self.retreat_air.entry(army).or_insert_with(|| retreat::Tracker::new(true)).update(now_s, forces, power, killed, lost);
+        self.note_deficit_entries(army, &up.entered);
         for id in &up.entered {
             if let Some(e) = self.retreat_air[&army].last.iter().find(|e| &e.id == id) {
                 println!(
@@ -3438,10 +3462,17 @@ choisis une autre cible ou un autre levier (ou attends que sa frappe avance ou e
             }
             // le premier point arrive un intervalle après le début du suivi
             let last = *self.review_at.entry(ai).or_insert_with(Instant::now);
-            if last.elapsed() < every {
+            let due = self.deficits_due(ai);
+            if last.elapsed() < every && due.is_empty() {
                 continue;
             }
             let team = if self.cfg.tools { self.team_ais(ai) } else { vec![ai] };
+            for i in &team {
+                if let Some(v) = self.deficit_due.get_mut(i) {
+                    v.clear();
+                }
+            }
+            self.deficit_due.insert(ai, Vec::new());
             let team_mode = team.len() >= 2;
             let now = Instant::now();
             for i in &team {
@@ -3453,17 +3484,23 @@ choisis une autre cible ou un autre levier (ou attends que sa frappe avance ou e
                 self.think_next.insert(ai);
             }
             *n += 1;
+            let note = if due.is_empty() {
+                String::new()
+            } else {
+                println!("[stratégie] déficit de {} : point urgent ({})", self.nick(ai), due.join(", "));
+                format!(" Groupe(s) entré(s) en déficit : {}. Donne un ordre (frappe, défense ou repli) ou dis pourquoi tu n'en donnes pas.", due.join(", "))
+            };
             let question = if team_mode {
                 println!(
                     "[stratégie] point d'équipe décidé par {} pour {} IA",
                     self.nick(ai),
                     team.len()
                 );
-                "Fais le point stratégique de TOUTE ton équipe d'IA (liste ci-dessus) et répartis les ordres.".to_string()
+                "Fais le point stratégique de TOUTE ton équipe d'IA (liste ci-dessus) et répartis les ordres.".to_string() + &note
             } else {
                 self.auto_roles(ai);
                 println!("[stratégie] point périodique de {}", self.nick(ai));
-                "Fais ton point stratégique.".to_string()
+                "Fais ton point stratégique.".to_string() + &note
             };
             self.ask_llm(
                 ai,
@@ -4820,6 +4857,7 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         no_force: HashMap::new(),
         retreat: HashMap::new(),
         retreat_air: HashMap::new(),
+        deficit_due: HashMap::new(),
         llm_fail: HashMap::new(),
         reasoning_hinted: Default::default(),
         recent_said: VecDeque::new(),
