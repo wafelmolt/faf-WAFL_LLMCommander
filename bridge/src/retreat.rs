@@ -216,7 +216,7 @@ pub fn parse_power(intel: &Value) -> Option<Power> {
     Some(out)
 }
 
-fn grid_pos(zone: &str) -> Option<(i32, i32)> {
+pub fn grid_pos(zone: &str) -> Option<(i32, i32)> {
     for (r, row) in ZONE_GRID.iter().enumerate() {
         if let Some(c) = row.iter().position(|z| *z == zone) {
             return Some((r as i32, c as i32));
@@ -226,7 +226,7 @@ fn grid_pos(zone: &str) -> Option<(i32, i32)> {
 }
 
 /// La zone et ses 8 voisines.
-fn around(zone: &str) -> Vec<&'static str> {
+pub fn around(zone: &str) -> Vec<&'static str> {
     let Some((r, c)) = grid_pos(zone) else { return Vec::new() };
     let mut v = Vec::new();
     for (rr, row) in ZONE_GRID.iter().enumerate() {
@@ -261,7 +261,7 @@ pub struct Group {
     pub ratio: f64,
 }
 
-fn dist(ax: f64, az: f64, bx: f64, bz: f64) -> f64 {
+pub fn dist(ax: f64, az: f64, bx: f64, bz: f64) -> f64 {
     ((ax - bx) * (ax - bx) + (az - bz) * (az - bz)).sqrt()
 }
 

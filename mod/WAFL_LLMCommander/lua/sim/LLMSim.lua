@@ -3088,10 +3088,62 @@ Actions.retreat = function(a)
     return Lever(a, true, n .. ' unités vers la base, plafond ' .. cap .. ' s')
 end
 
+-- Attaque d'un groupe terrestre (issue #149). Meme voie d'execution que le repli : recherche ponctuelle des unites
+-- a l'ordre, puis DLAIPlatoons.MarchAsPlatoon en marche AGRESSIVE vers le barycentre ennemi de la zone cible.
+-- Le pont decide du depart et de la fin (etat Engage / Au contact / Libere) ; le sim n'attend aucun delai.
+-- Parametres : army, mode ('start'|'end'), group, x, z, r (groupe), zone (cible), cap (s, plafond de securite).
+-- Les unites en mission longue (meme regle que le repli) ne sont pas prises. Fin : retenue levee, DLAI reprend la main.
+LLMRetreat.atk = {}            -- army -> { [groupe] = { units, start (tick), cap (s), release } }
+Actions.attack = function(a)
+    local brain = FindAIBrain(a.army)
+    if not brain then return Lever(a, false, 'armee inconnue') end
+    local i = ArmyIndexOf(brain)
+    LLMRetreat.atk[i] = LLMRetreat.atk[i] or {}
+    if a.mode == 'end' then
+        local rec = LLMRetreat.atk[i][a.group or '']
+        if rec then rec.release = true; LLMRetreat.Unflag(rec.units) end
+        return Lever(a, true, 'fin')
+    end
+    local P = TryImport(DLAI .. 'DLAIPlatoons.lua')
+    if not P or not P.MarchAsPlatoon then return Lever(a, false, 'DarkLegacyAI absent') end
+    local x, z = tonumber(a.x), tonumber(a.z)
+    if not x or not z then return Lever(a, false, 'centre du groupe inconnu') end
+    local tx, tz
+    local c = Centroid[i] and Centroid[i][a.zone]
+    if c then tx, tz = c[1], c[2] else tx, tz = ZoneCenter(a.zone) end
+    if not tx then return Lever(a, false, 'cible inconnue') end
+    local r = math.max(30, math.min(100, tonumber(a.r) or 60))
+    local cap = math.max(60, math.min(900, tonumber(a.cap) or 900))
+    local now = GetGameTimeSeconds()
+    local units = {}
+    local ok, near = pcall(brain.GetUnitsAroundPoint, brain, LLMRetreat.LandCat(), { x, GetSurfaceHeight(x, z), z }, r, 'Ally')
+    for _, u in ipairs(ok and near or {}) do
+        if not u.Dead and u:GetAIBrain() == brain and u:GetFractionComplete() >= 1 and not LLMRetreat.Busy(u, now) then
+            table.insert(units, u)
+        end
+    end
+    local n = table.getn(units)
+    if n < LLMRetreat.MIN_UNITS then
+        return Lever(a, false, 'moins de ' .. LLMRetreat.MIN_UNITS .. ' unités libres dans le groupe (' .. n .. ', les autres sont en mission longue)')
+    end
+    local dist = math.sqrt((tx - x) * (tx - x) + (tz - z) * (tz - z))
+    local timeout = math.max(60, math.min(300, math.ceil(dist / LLMRetreat.SPEED)))
+    local okm, marched = pcall(P.MarchAsPlatoon, brain, units, { tx, GetSurfaceHeight(tx, tz), tz }, true, timeout, cap)
+    if not okm or not marched then return Lever(a, false, 'DLAI a refusé la marche : ' .. tostring(marched)) end
+    LLMRetreat.atk[i][a.group or ''] = { units = units, start = GetGameTick(), timeout = timeout, cap = cap }
+    return Lever(a, true, n .. ' unités à l\'attaque vers ' .. tostring(a.zone) .. ', plafond ' .. cap .. ' s')
+end
+
 -- Releve : retire la retenue des replis termines (jusqu'a la fin de la marche, qui la repose a l'arrivee)
 -- et oublie les enregistrements echus.
 function LLMRetreat.Tick()
     local now = GetGameTick()
+    -- attaques : enregistrement oublie une fois la fin donnee (marche DLAI) ou le plafond depasse
+    for _, groups in pairs(LLMRetreat.atk) do
+        for id, rec in pairs(groups) do
+            if now >= rec.start + (rec.timeout + 15 + rec.cap) * 10 then groups[id] = nil end
+        end
+    end
     for _, groups in pairs(LLMRetreat.by) do
         for id, rec in pairs(groups) do
             if rec.air then
