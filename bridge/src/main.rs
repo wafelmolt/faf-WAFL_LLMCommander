@@ -19,6 +19,7 @@ mod retreat;
 mod sight;
 mod trade;
 mod tts;
+mod vtarget;
 
 use follow::LogEvent;
 use inbox::{Action, Inbox};
@@ -598,6 +599,8 @@ struct Bridge {
     call_req: HashMap<i64, u64>,
     /// repli par groupe (issue #106) : un suivi par IA, et dernière erreur du LLM par IA (repli sans LLM)
     retreat: HashMap<i64, retreat::Tracker>,
+    /// cibles virtuelles (issue #114, étape A) : un registre par équipe, observation seule (aucun ordre)
+    vtargets: vtarget::Tracker,
     /// idem pour les groupes aériens (issue #111)
     retreat_air: HashMap<i64, retreat::Tracker>,
     /// groupes entrés en déficit dont le point urgent n'est pas encore parti, par IA (issue #134)
@@ -866,6 +869,7 @@ impl Bridge {
         self.handled_pings.clear();
         self.ping_fallback.clear();
         self.poi_lvl.clear();
+        self.vtargets.reset();
         self.feats.clear();
         self.feat_said.clear();
         self.feat_queue.clear();
@@ -996,6 +1000,7 @@ impl Bridge {
                     self.check_alerts();
                 }
                 self.update_retreats();
+                self.update_vtargets();
                 if let Some(a) = v["armies"].as_array() {
                     let first = self.armies.is_empty();
                     self.armies = a.clone();
@@ -2996,6 +3001,40 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         }
     }
 
+    /// Cibles virtuelles (issue #114, étape A), observation seule : les blobs ennemis vus alimentent le
+    /// registre de chaque équipe ; une ligne `[cible]` par changement d'état. N'émet aucun ordre et ne touche
+    /// ni les prompts ni le LLM. Un blob absent du relevé est « disparu » (pas forcément détruit : l'attribution
+    /// des destructions viendra avec l'engagement des ressources).
+    fn update_vtargets(&mut self) {
+        if !self.live || self.cfg.mode == Mode::Listen {
+            return;
+        }
+        let mut done: Vec<i64> = Vec::new();
+        let armies: Vec<i64> = self.intel.iter().filter_map(|t| t["army"].as_i64()).collect();
+        for army in armies {
+            let team_id = self.team_of(army).into_iter().min().unwrap_or(army);
+            if done.contains(&team_id) {
+                continue;
+            }
+            done.push(team_id);
+            let Some(t) = self.intel.iter().find(|t| t["army"] == army) else {
+                continue;
+            };
+            let blobs = t["blobs"].as_array().cloned().unwrap_or_default();
+            let reg = self.vtargets.team(team_id);
+            let mut scan: Vec<vtarget::Obs> = blobs.iter().map(|b| vtarget::blob_obs(ival(b, "id") as u32, b["x"].as_f64().unwrap_or(0.0), b["z"].as_f64().unwrap_or(0.0), b["m"].as_f64().unwrap_or(0.0))).collect();
+            scan.extend(reg.missing_blobs(&scan));
+            for id in reg.observe(&scan) {
+                if let Some(g) = reg.get(id) {
+                    println!(
+                        "[cible] équipe {team_id} cible {id} {:?} ({:.0}, {:.0}) valeur {:.0} : {:?}",
+                        g.kind, g.x, g.z, g.value, g.state
+                    );
+                }
+            }
+        }
+    }
+
     /// Repli par groupe (issue #106) : met à jour le suivi de chaque IA à chaque relevé, termine les
     /// replis dont une condition de sortie est vraie, et, si le LLM échoue, replie sans lui avec les
     /// mêmes seuils. Journal : une ligne par transition, avec le rapport R et les seuils calculés.
@@ -4980,6 +5019,7 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         alert_llm_at: HashMap::new(),
         no_force: HashMap::new(),
         retreat: HashMap::new(),
+        vtargets: vtarget::Tracker::default(),
         retreat_air: HashMap::new(),
         deficit_due: HashMap::new(),
         llm_fail: HashMap::new(),
