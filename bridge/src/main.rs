@@ -13,6 +13,7 @@ mod launch;
 mod levers;
 mod llm;
 mod packet;
+mod ping;
 mod pool;
 mod retreat;
 mod sight;
@@ -65,8 +66,6 @@ const JOIN_EVIDENCE: i64 = 500;
 /// progression (%) du barycentre de la force vers la cible à partir de laquelle une frappe sans combat
 /// compte comme « en poussée » : un renfort peut la suivre
 const JOIN_PUSH: i64 = 30;
-/// un commentaire de signal au plus par joueur pendant ce délai
-const SIGNAL_COOLDOWN: Duration = Duration::from_secs(30);
 
 #[derive(PartialEq, Clone, Copy)]
 enum Mode {
@@ -453,6 +452,20 @@ enum Ev {
     Llm { army: i64, chunk: llm::Chunk },
 }
 
+/// Signal d'un joueur dont on observe la réaction des pilotes DLAI alliés avant de faire parler le LLM.
+struct PendingPing {
+    from: String,
+    army: i64,
+    kind: String,
+    zone: String,
+    at_base: String,
+    responder: i64,
+    started: Instant,
+    /// IA alliées du joueur : (armée, pseudo) ; leur ordre est lu dans leur chat
+    allies: Vec<(i64, String)>,
+    seen: HashMap<i64, ping::Outcome>,
+}
+
 /// Un lot écrit dans l'inbox, en attente de lecture puis d'accusé.
 struct InFlight {
     seq: u64,
@@ -553,8 +566,12 @@ struct Bridge {
     warned_unknown_cost: bool,
     /// dernière question adressée au LLM, par joueur
     last_ask: HashMap<String, Instant>,
-    /// dernier signal commenté, par joueur humain
-    signal_at: HashMap<i64, Instant>,
+    /// signaux de joueurs en attente de l'ordre de DLAI (issue #122)
+    pending_pings: Vec<PendingPing>,
+    /// signaux (zone, type) déjà traités : rouverts seulement si la situation change
+    handled_pings: HashMap<(String, String), (ping::Handled, Instant)>,
+    /// phrase de secours d'un signal en cours d'appel LLM, dite si le LLM ne parle pas
+    ping_fallback: HashMap<i64, String>,
     /// alternance des demandes entre IA alliées, par joueur
     ai_rr: HashMap<String, usize>,
     /// synthèse vocale (--tts ou --mode ecoute)
@@ -843,6 +860,9 @@ impl Bridge {
         self.acted.clear();
         self.current.clear();
         self.alert_at.clear();
+        self.pending_pings.clear();
+        self.handled_pings.clear();
+        self.ping_fallback.clear();
         self.poi_lvl.clear();
         self.feats.clear();
         self.feat_said.clear();
@@ -1292,29 +1312,146 @@ impl Bridge {
         if self.cfg.mode != Mode::Llm || !self.live {
             return;
         }
-        let Some(ai) = self.ai_for(&from, "") else { return };
+        let cands = self.allied_ais(&from);
+        if cands.is_empty() {
+            return;
+        }
+        // B : l'alliée la plus proche de la zone signalée répond (repli : alternance)
+        let near: Vec<(i64, Vec<String>)> = cands.iter().map(|&i| (i, self.presence_zones(i))).collect();
+        let responder = match ping::nearest(&zone, &near) {
+            Some(i) => i,
+            None => match self.ai_for(&from, "") {
+                Some(i) => i,
+                None => return,
+            },
+        };
+        // A : on attend l'ordre de DLAI (sa phrase de chat) avant de faire parler le LLM
+        let allies: Vec<(i64, String)> = cands.iter().map(|&i| (i, self.nick(i))).collect();
+        self.pending_pings.push(PendingPing {
+            from,
+            army,
+            kind: kind.to_string(),
+            zone,
+            at_base,
+            responder,
+            started: Instant::now(),
+            allies,
+            seen: HashMap::new(),
+        });
+    }
+
+    /// Zones où l'armée a des forces (terre ou air), à défaut sa base.
+    fn presence_zones(&self, army: i64) -> Vec<String> {
+        let mut zs: Vec<String> = self
+            .intel
+            .iter()
+            .find(|t| t["army"] == army)
+            .map(retreat::parse_forces)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|f| f.land > 0 || f.chasse.n > 0 || f.frappe.n > 0)
+            .map(|f| f.zone)
+            .collect();
+        if zs.is_empty() {
+            if let Some(h) = self.army(|a| a["i"] == army).and_then(|a| a["home"].as_str().map(String::from)) {
+                zs.push(h);
+            }
+        }
+        zs
+    }
+
+    /// Phrase de chat d'un pilote DLAI allié : s'il répond à un signal en attente, on retient son ordre.
+    fn observe_ping_reply(&mut self, from: &str, text: &str) {
+        if self.spoken.iter().any(|t| t == text) {
+            return; // une phrase du LLM, pas celle de DLAI
+        }
+        let Some(o) = ping::classify(text) else { return };
+        for p in &mut self.pending_pings {
+            if let Some((i, _)) = p.allies.iter().find(|(_, n)| n == from) {
+                p.seen.entry(*i).or_insert(o);
+            }
+        }
+    }
+
+    /// Un signal est prêt dès que l'IA répondante a un ordre observé ; sinon au plafond de sécurité.
+    fn poll_pings(&mut self) {
+        if self.pending_pings.is_empty() {
+            return;
+        }
+        let (ready, wait): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pending_pings).into_iter().partition(|p| {
+            p.seen.contains_key(&p.responder)
+                || p.seen.len() == p.allies.len()
+                || p.started.elapsed() >= ping::OBSERVE_CAP
+        });
+        self.pending_pings = wait;
+        for p in ready {
+            self.answer_ping(p);
+        }
+    }
+
+    fn answer_ping(&mut self, p: PendingPing) {
+        let outcome = p.seen.get(&p.responder).copied();
+        let enemy = self
+            .intel
+            .iter()
+            .find(|t| t["army"] == p.responder)
+            .and_then(retreat::parse_power)
+            .and_then(|pw| pw.zones.get(&p.zone).map(|z| z.1.n))
+            .unwrap_or(0.0);
+        let key = (p.zone.clone(), p.kind.clone());
+        if let Some((h, at)) = self.handled_pings.get(&key) {
+            if !ping::reopen(h, outcome, enemy, at.elapsed()) {
+                println!(
+                    "[signal] {} en zone {} déjà traité, situation inchangée : pas de nouveau commentaire",
+                    p.kind, p.zone
+                );
+                return;
+            }
+        }
+        self.handled_pings.insert(key, (ping::Handled { outcome, enemy }, Instant::now()));
+        let ai = p.responder;
+        println!(
+            "[signal] {} répond ({} ) : ordre DLAI {:?}",
+            self.nick(ai),
+            p.kind,
+            outcome
+        );
         if self.busy.contains_key(&ai) {
             return; // l'IA répond déjà à quelqu'un : un signal ne prend pas son tour
         }
-        if self
-            .signal_at
-            .get(&army)
-            .is_some_and(|t| t.elapsed() < SIGNAL_COOLDOWN)
-        {
-            println!(
-                "[signal] (moins de {} s depuis le précédent de {from} : pas de commentaire)",
-                SIGNAL_COOLDOWN.as_secs()
-            );
+        let fb = ping::fallback(&p.kind, &p.from, &p.zone, outcome);
+        if self.over_limit().is_some() || self.at_capacity() {
+            self.say(ai, fb, None);
             return;
         }
-        self.signal_at.insert(army, Instant::now());
-        let question = format!("SIGNAL {kind} de {from} en zone {zone}{at_base}.");
+        let others: Vec<String> = p
+            .seen
+            .iter()
+            .filter(|(i, _)| **i != ai)
+            .map(|(i, o)| {
+                let what = match o {
+                    ping::Outcome::Strike => "frappe",
+                    ping::Outcome::Defend => "défend",
+                    ping::Outcome::Refuse => "refuse",
+                };
+                format!("{} {what}", self.nick(*i))
+            })
+            .collect();
+        let question = format!(
+            "SIGNAL {} de {} en zone {}{}.\n{}",
+            p.kind,
+            p.from,
+            p.zone,
+            p.at_base,
+            ping::order_line(outcome, &others.join(", "))
+        );
+        self.ping_fallback.insert(ai, fb);
         self.ask_llm(
             ai,
             Ask {
-                from,
+                from: p.from,
                 question,
-                requester: Some(army),
+                requester: Some(p.army),
                 scope: Scope::Signal,
                 urgent: false,
                 internal: false,
@@ -1394,6 +1531,7 @@ impl Bridge {
         }
         if ai && !engine {
             self.read_aloud(&from, &text);
+            self.observe_ping_reply(&from, &text);
         }
         if ai || text.is_empty() || self.cfg.mode == Mode::Listen {
             return;
@@ -4082,7 +4220,11 @@ suis le tableau d'arbitrage."
                     .current
                     .remove(&army)
                     .is_some_and(|a| a.scope != Scope::Request || a.internal);
-                if auto {
+                let fb = self.ping_fallback.remove(&army);
+                if let Some(fb) = fb.filter(|_| !spoke) {
+                    // signal de joueur : appel échoué ou muet, on répond quand même (sans LLM)
+                    self.say(army, fb, None);
+                } else if auto {
                     // une alerte ou un point stratégique sans réponse reste silencieux
                 } else if llm::is_refusal(&stop) {
                     self.say(army, "(je ne peux pas répondre à ça)", None);
@@ -4814,7 +4956,9 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         last_ask: HashMap::new(),
         spoken: VecDeque::new(),
         marked: HashMap::new(),
-        signal_at: HashMap::new(),
+        pending_pings: Vec::new(),
+        handled_pings: HashMap::new(),
+        ping_fallback: HashMap::new(),
         ai_rr: HashMap::new(),
         promised: HashMap::new(),
         consent: HashMap::new(),
@@ -4859,6 +5003,7 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
             Err(RecvTimeoutError::Disconnected) => break,
         }
         b.check_timeouts();
+        b.poll_pings();
         b.flush();
     }
 }

@@ -385,7 +385,8 @@ Une orientation déjà en cours (voir « Tes leviers ») n'a pas à être renouv
 Ne change pas d'avis sans fait nouveau par rapport à tes décisions récentes (voir le chat). \
 Aucun don ni aucune autre action n'est possible ici : n'en promets pas.",
         Scope::Signal => "SIGNAL D'UN JOUEUR : ton pilote DLAI exécute déjà ce signal avec tes unités, \
-ne redonne pas l'ordre. Réponds avec dire en UNE phrase courte à ce joueur : ce que tu sais de la zone d'après l'état \
+ne redonne pas l'ordre. La ligne « ORDRE DLAI » de la question dit ce qu'il a réellement fait : décris-le sans le contredire. \
+Réponds avec dire en UNE phrase courte à ce joueur : cet ordre, puis ce que tu sais de la zone d'après l'état \
 (ennemis repérés, ou rien de repéré), ou une réserve utile. Si le signal le justifie vraiment, tu peux ajuster :\n\
 - [[production terre|air|mer|tech|rush|defense|normale MINUTES]] (10 min au plus)\n\
 - [[posture rush|tech|tortue|contre MINUTES]] (10 min au plus)\n\
@@ -765,7 +766,7 @@ tu les engages et tu gagnes des points de recherche ; défendre (zone « base »
 danger est une zone sans ennemi visible, et un ordre défendre immobilise ton groupe 40 s une fois arrivé. Sinon aucun \
 ordre : ton pilote DLAI défend seul. Aucun autre levier n'est permis ici.",
         Scope::Signal => "SIGNAL D'UN JOUEUR : ton pilote DLAI exécute déjà ce signal avec tes unités, ne redonne pas \
-l'ordre. Réponds avec dire en UNE phrase courte à ce joueur : ce que tu sais de la zone d'après l'état (ennemis repérés, ou rien \
+l'ordre. La ligne « ORDRE DLAI » de la question dit ce qu'il a réellement fait : décris-le sans le contredire. Réponds avec dire en UNE phrase courte à ce joueur : cet ordre, puis ce que tu sais de la zone d'après l'état (ennemis repérés, ou rien \
 de repéré), ou une réserve utile. Si le signal le justifie vraiment, tu peux ajuster ta production ou ta posture avec \
 leurs outils. Aucun don ni aucun autre levier ici.",
         Scope::Feat => "HAUT FAIT : personne ne t'a parlé. Réagis en UNE phrase courte et naturelle, sans flatterie \
