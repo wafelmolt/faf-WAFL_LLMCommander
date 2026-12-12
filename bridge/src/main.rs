@@ -3020,7 +3020,12 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 .iter()
                 .map(|b| vtarget::blob_obs(ival(b, "id") as u32, b["x"].as_f64().unwrap_or(0.0), b["z"].as_f64().unwrap_or(0.0), b["m"].as_f64().unwrap_or(0.0)))
                 .collect();
-            scan.extend(reg.missing_blobs(&scan));
+            for st in t["sites"].as_array().cloned().unwrap_or_default() {
+                if let Some(o) = vtarget::site_obs(st["k"].as_str().unwrap_or(""), st["x"].as_f64().unwrap_or(0.0), st["z"].as_f64().unwrap_or(0.0), st["m"].as_f64().unwrap_or(0.0)) {
+                    scan.push(o);
+                }
+            }
+            scan.extend(reg.missing(&scan));
             for id in reg.observe(&scan) {
                 if let Some(g) = reg.get(id) {
                     println!(
