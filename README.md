@@ -299,6 +299,9 @@ XML output by default, conforming to `tools/audit-1.1.xsd` (namespace
 `xmllint --noout --schema tools/audit-1.1.xsd audit-NNN.xml`. An optional addition to the report keeps
 the schema at 1.x; an incompatible change goes to 2.0 with a new namespace.
 
+### Audit as a `wafl-reporting` plugin (WASM, issue #153)
+`audit/` is the same audit in Rust (XML only, same output as `tools/audit.py` byte for byte, tested on three reference games), built as `wafl_llmc_audit.wasm` and published with every release as `wafl-llmc-audit-plugin_<version>.zip` (`wafl_llmc_audit.wasm` + `wafl_llmc_audit.errors.json`). It is a middleware plugin (ABI 1.0, see `contract/plugin-abi/CONTRACT.md` in faf-WAFL_Reporting): it reads `game_<id>.log` and `bridge.log` and adds `audit-<id>.xml`; a game without any `WAFLLLM` line gets no audit. Reporting never downloads it: put both files in the Reporting plugins folder and enable it (`--plugins wafl_llmc_audit` or `WAFL_ENABLE_PLUGINS=wafl_llmc_audit`). The generation date comes from the host (`now`), a plugin has no clock. Build and test: `cd audit && cargo test --release && cargo build --release --target wasm32-unknown-unknown`. Check against the contract: `wafl-reporting plugin-check wafl_llmc_audit.wasm --vectors audit/vectors`. `tools/audit.py` stays until the Rust port is validated on more games.
+
 ## Tests done (state as of 07/12/2026)
 - `cargo test` and `tools/e2e.sh` green in CI on the release branch (0.1.0-preview).
 - First tests (01/12):

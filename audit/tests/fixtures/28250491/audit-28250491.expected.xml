@@ -1,0 +1,484 @@
+<?xml version='1.0' encoding='utf-8'?>
+<audit xmlns="urn:wafl:llmcommander:audit:1" schemaVersion="1.1" partie="28250491" genere="2026-12-12T00:00:00Z">
+  <source log="game_28250491.log" pont="oui" versionPont="0.2.0" />
+  <armees>
+    <armee i="1" nom="Wafls" humain="true" llm="false" allies="3" />
+    <armee i="2" nom="Fernando (AI: Gong Adaptive)" humain="false" llm="true" allies="4" />
+    <armee i="3" nom="Oum-Ullehesh (AI: Gong Adaptive)" humain="false" llm="true" allies="1" />
+    <armee i="4" nom="Spyder (AI: Gong Adaptive)" humain="false" llm="true" allies="2" />
+  </armees>
+  <performance duree="2447" heapFinal="1056" heapMax="1056" fin="inconnue">
+    <echantillon jeu="302" vitesse="0.94" heap="736" />
+    <echantillon jeu="606" vitesse="0.94" heap="768" />
+    <echantillon jeu="909" vitesse="0.93" heap="832" />
+    <echantillon jeu="1211" vitesse="0.93" heap="928" />
+    <echantillon jeu="1517" vitesse="0.91" heap="960" />
+    <echantillon jeu="1829" vitesse="0.91" heap="992" />
+    <echantillon jeu="2136" vitesse="0.88" heap="1024" />
+    <echantillon jeu="2447" vitesse="0.88" heap="1056" />
+  </performance>
+  <pont lots="113" appliques="113" refuses="0" erreursLua="0" latenceMoyenne="0.5" />
+  <llm appels="60" ras="0" promessesRetirees="13" refus429="0" cout="0.0600" premierTexteMedian="748" fournisseur="Claude Platform on AWS / anthropic/claude-haiku-5.5 ×60">
+    <appel type="alerte" n="16" premierTexteMedian="719" premierTexteMax="1242" jetonsPromptMedian="3778" jetonsEntreeMedian="7102" />
+    <appel type="demande" n="5" premierTexteMedian="696" premierTexteMax="776" jetonsPromptMedian="4487" jetonsEntreeMedian="8384" />
+    <appel type="fait" n="10" premierTexteMedian="759" premierTexteMax="813" jetonsPromptMedian="2762" jetonsEntreeMedian="5347" />
+    <appel type="point" n="17" premierTexteMedian="741" premierTexteMax="941" jetonsPromptMedian="5191" jetonsEntreeMedian="9680" />
+    <appel type="point" n="10" reflexion="true" premierTexteMedian="3902" premierTexteMax="4762" jetonsPromptMedian="5442" jetonsEntreeMedian="10135" />
+    <appel type="signal" n="2" premierTexteMedian="734" premierTexteMax="759" jetonsPromptMedian="3798" jetonsEntreeMedian="7180" />
+    <modele nom="" appels="60" reussites="60" erreursHttp="0" reessais="0" fournisseur="Claude Platform on AWS" />
+  </llm>
+  <leviers marqueurs="52">
+    <levier t="1860" ia="3" type="posture" arg="TECH" cible="" ok="true" raison="5 min" />
+    <levier t="1860" ia="3" type="focus" arg="tech" cible="" ok="true" raison="5 min" />
+    <levier t="1860" ia="3" type="eco" arg="on" cible="" ok="true" raison="5 min" />
+    <levier t="1894" ia="3" type="give" arg="energy" cible="1" ok="true" raison="1000" />
+    <levier t="3648" ia="2" type="posture" arg="RUSH" cible="" ok="true" raison="5 min" />
+    <levier t="3653" ia="2" type="focus" arg="land" cible="" ok="true" raison="5 min" />
+    <levier t="3653" ia="2" type="research" arg="pv_acu" cible="" ok="true" raison="acu_hp" />
+    <levier t="4297" ia="3" type="give" arg="energy" cible="1" ok="true" raison="1200" />
+    <levier t="4871" ia="3" type="focus" arg="normal" cible="" ok="true" raison="fin" />
+    <levier t="5353" ia="2" type="order" arg="strike" cible="C" ok="true" raison="" />
+    <levier t="5358" ia="2" type="research" arg="pv_acu" cible="" ok="true" raison="acu_hp" />
+    <levier t="5457" ia="3" type="research" arg="pv_acu" cible="" ok="true" raison="acu_hp" />
+    <levier t="6671" ia="2" type="focus" arg="normal" cible="" ok="true" raison="fin" />
+    <levier t="7066" ia="2" type="order" arg="strike" cible="C" ok="true" raison="" />
+    <levier t="7163" ia="3" type="focus" arg="land" cible="" ok="true" raison="5 min" />
+    <levier t="8758" ia="2" type="order" arg="strike" cible="SE" ok="true" raison="" />
+    <levier t="8760" ia="4" type="posture" arg="TECH" cible="" ok="true" raison="5 min" />
+    <levier t="8760" ia="4" type="focus" arg="tech" cible="" ok="true" raison="5 min" />
+    <levier t="8760" ia="4" type="eco" arg="on" cible="" ok="true" raison="5 min" />
+    <levier t="8852" ia="3" type="research" arg="pv_acu" cible="" ok="true" raison="acu_hp" />
+    <levier t="8911" ia="3" type="give" arg="energy" cible="1" ok="true" raison="1500" />
+    <levier t="10171" ia="3" type="focus" arg="normal" cible="" ok="true" raison="fin" />
+    <levier t="10454" ia="2" type="order" arg="strike" cible="NO" ok="true" raison="" />
+    <levier t="10553" ia="3" type="posture" arg="RUSH" cible="" ok="true" raison="5 min" />
+    <levier t="10559" ia="3" type="focus" arg="land" cible="" ok="true" raison="5 min" />
+    <levier t="11771" ia="4" type="focus" arg="normal" cible="" ok="true" raison="fin" />
+    <levier t="12171" ia="2" type="order" arg="strike" cible="C" ok="true" raison="" />
+    <levier t="12255" ia="3" type="order" arg="strike" cible="NO" ok="true" raison="" />
+    <levier t="13571" ia="3" type="focus" arg="normal" cible="" ok="true" raison="fin" />
+    <levier t="13851" ia="2" type="posture" arg="TECH" cible="" ok="true" raison="5 min" />
+    <levier t="13851" ia="2" type="focus" arg="tech" cible="" ok="true" raison="5 min" />
+    <levier t="13851" ia="2" type="eco" arg="on" cible="" ok="true" raison="5 min" />
+    <levier t="13857" ia="4" type="posture" arg="TECH" cible="" ok="true" raison="5 min" />
+    <levier t="13857" ia="4" type="focus" arg="tech" cible="" ok="true" raison="5 min" />
+    <levier t="13857" ia="4" type="eco" arg="on" cible="" ok="true" raison="5 min" />
+    <levier t="14144" ia="3" type="order" arg="strike" cible="" ok="true" raison="" />
+    <levier t="15651" ia="3" type="focus" arg="land" cible="" ok="true" raison="5 min" />
+    <levier t="16871" ia="2" type="focus" arg="normal" cible="" ok="true" raison="fin" />
+    <levier t="16871" ia="4" type="focus" arg="normal" cible="" ok="true" raison="fin" />
+    <levier t="17256" ia="2" type="posture" arg="TECH" cible="" ok="true" raison="5 min" />
+    <levier t="17256" ia="2" type="focus" arg="tech" cible="" ok="true" raison="5 min" />
+    <levier t="17256" ia="2" type="eco" arg="on" cible="" ok="true" raison="5 min" />
+    <levier t="17367" ia="3" type="posture" arg="RUSH" cible="" ok="true" raison="5 min" />
+    <levier t="18671" ia="3" type="focus" arg="normal" cible="" ok="true" raison="fin" />
+    <levier t="19150" ia="3" type="order" arg="strike" cible="NE" ok="false" raison="aucun ennemi mobile vu dans la zone NE : cite un blob ou une zone avec des ennemis" />
+    <levier t="19242" ia="4" type="order" arg="defend" cible="NE" ok="false" raison="aucun ennemi vu près de la cible : ton pilote DLAI défend seul" />
+    <levier t="19641" ia="3" type="order" arg="defend" cible="C" ok="false" raison="aucun ennemi vu près de la cible : ton pilote DLAI défend seul" />
+    <levier t="20271" ia="2" type="focus" arg="normal" cible="" ok="true" raison="fin" />
+    <levier t="20463" ia="4" type="acu" arg="normal" cible="" ok="true" raison="normal" />
+    <levier t="20467" ia="4" type="order" arg="defend" cible="b2" ok="true" raison="" />
+    <levier t="20841" ia="3" type="order" arg="strike" cible="N" ok="true" raison="" />
+    <levier t="20948" ia="2" type="posture" arg="TECH" cible="" ok="true" raison="6 min" />
+    <levier t="20948" ia="2" type="focus" arg="tech" cible="" ok="true" raison="6 min" />
+    <levier t="20948" ia="2" type="eco" arg="on" cible="" ok="true" raison="6 min" />
+    <levier t="20954" ia="4" type="focus" arg="tech" cible="" ok="true" raison="5 min" />
+    <levier t="21046" ia="3" type="focus" arg="land" cible="" ok="true" raison="5 min" />
+    <levier t="22560" ia="4" type="focus" arg="defence" cible="" ok="true" raison="3 min" />
+    <levier t="22653" ia="3" type="posture" arg="RUSH" cible="" ok="true" raison="10 min" />
+    <levier t="22656" ia="3" type="order" arg="strike" cible="NE" ok="true" raison="" />
+    <levier t="24071" ia="2" type="focus" arg="normal" cible="" ok="true" raison="fin" />
+    <levier t="24071" ia="3" type="focus" arg="normal" cible="" ok="true" raison="fin" />
+    <levier t="24350" ia="3" type="focus" arg="land" cible="" ok="true" raison="5 min" />
+    <levier t="24355" ia="3" type="research" arg="pv_terre" cible="" ok="true" raison="land_hp" />
+    <levier t="24371" ia="4" type="focus" arg="normal" cible="" ok="true" raison="fin" />
+    <levier t="24471" ia="3" type="focus" arg="normal" cible="" ok="true" raison="fin" />
+  </leviers>
+  <dialogue messagesIA="17">
+    <demande t="1870" joueur="Wafls" repondu="true" delai="2.5">ia nrj<reponse>(1000 d'énergie envoyés à Wafls)</reponse>
+    </demande>
+    <demande t="4274" joueur="Wafls" repondu="true" delai="2.4">ia nrj<reponse>(1200 d'énergie envoyés à Wafls)</reponse>
+    </demande>
+    <demande t="8889" joueur="Wafls" repondu="true" delai="2.3">ia nrj bcp<reponse>(1500 d'énergie envoyés à Wafls)</reponse>
+    </demande>
+    <signal t="5003" joueur="Wafls" type="move" zone="N" commente="true" />
+    <signal t="14217" joueur="Wafls" type="alert" zone="C" commente="false" />
+  </dialogue>
+  <tactique>
+    <ordre t="5353" ia="2" type="strike" zone="C" ennemisAvant="7" ennemis60s="13" ennemis120s="8" faible="false" pertesNous="5910" pertesAdversaire="3416" pertesNousAvant="3286" pertesAdversaireAvant="3252" />
+    <ordre t="7066" ia="2" type="strike" zone="C" ennemisAvant="10" ennemis60s="4" ennemis120s="1" faible="false" pertesNous="2671" pertesAdversaire="5311" pertesNousAvant="5622" pertesAdversaireAvant="3400" />
+    <ordre t="8758" ia="2" type="strike" zone="SE" ennemisAvant="4" ennemis60s="3" ennemis120s="2" faible="false" pertesNous="4687" pertesAdversaire="1913" pertesNousAvant="3211" pertesAdversaireAvant="5420" />
+    <ordre t="10454" ia="2" type="strike" zone="NO" ennemisAvant="4" ennemis60s="7" ennemis120s="8" faible="false" pertesNous="9255" pertesAdversaire="9724" pertesNousAvant="4651" pertesAdversaireAvant="2633" />
+    <ordre t="12171" ia="2" type="strike" zone="C" ennemisAvant="21" ennemis60s="4" ennemis120s="1" faible="false" pertesNous="10897" pertesAdversaire="9681" pertesNousAvant="9133" pertesAdversaireAvant="9160" />
+    <ordre t="12255" ia="3" type="strike" zone="NO" ennemisAvant="16" ennemis60s="17" ennemis120s="17" faible="false" pertesNous="9231" pertesAdversaire="11051" pertesNousAvant="9724" pertesAdversaireAvant="9255" />
+    <ordre t="20841" ia="3" type="strike" zone="N" ennemisAvant="2" ennemis60s="0" ennemis120s="0" faible="false" pertesNous="11491" pertesAdversaire="57573" pertesNousAvant="8822" pertesAdversaireAvant="13459" />
+    <ordre t="22656" ia="3" type="strike" zone="NE" ennemisAvant="96" ennemis60s="38" ennemis120s="7" faible="false" pertesNous="0" pertesAdversaire="77661" pertesNousAvant="11491" pertesAdversaireAvant="57573" />
+    <creux ia="2" debut="0" fin="5353" duree="535" pertesNous="3834" pertesAdversaire="3570" />
+    <creux ia="2" debut="12171" fin="24471" duree="1230" pertesNous="220945" pertesAdversaire="0" />
+    <creux ia="3" debut="0" fin="12255" duree="1225" pertesNous="23827" pertesAdversaire="25925" />
+    <creux ia="3" debut="14144" fin="20841" duree="669" pertesNous="68137" pertesAdversaire="74076" />
+    <creux ia="4" debut="0" fin="20467" duree="2046" pertesNous="106236" pertesAdversaire="98664" />
+    <menace debut="24121" fin="24321" ia="4" base="4" zone="NE" pic="11" reaction="alerte" />
+  </tactique>
+  <strategie>
+    <decision t="1860" ia="3" type="posture" valeur="TECH">
+      <force categorie="land" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="21" ennemisReelsApres3min="25" />
+      <force categorie="air" nous="2" ennemisVus="0" ennemisReels="2" nousApres3min="15" ennemisReelsApres3min="6" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="21" ennemisVus="8" ennemisReels="32" nousApres3min="37" ennemisReelsApres3min="82" />
+      <force categorie="struct" nous="32" ennemisVus="12" ennemisReels="41" nousApres3min="85" ennemisReelsApres3min="112" />
+    </decision>
+    <decision t="1860" ia="3" type="focus" valeur="tech">
+      <force categorie="land" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="21" ennemisReelsApres3min="25" />
+      <force categorie="air" nous="2" ennemisVus="0" ennemisReels="2" nousApres3min="15" ennemisReelsApres3min="6" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="21" ennemisVus="8" ennemisReels="32" nousApres3min="37" ennemisReelsApres3min="82" />
+      <force categorie="struct" nous="32" ennemisVus="12" ennemisReels="41" nousApres3min="85" ennemisReelsApres3min="112" />
+    </decision>
+    <decision t="3648" ia="2" type="posture" valeur="RUSH">
+      <force categorie="land" nous="25" ennemisVus="7" ennemisReels="21" nousApres3min="104" ennemisReelsApres3min="61" />
+      <force categorie="air" nous="6" ennemisVus="11" ennemisReels="15" nousApres3min="16" ennemisReelsApres3min="25" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="82" ennemisVus="15" ennemisReels="37" nousApres3min="112" ennemisReelsApres3min="72" />
+      <force categorie="struct" nous="112" ennemisVus="20" ennemisReels="85" nousApres3min="156" ennemisReelsApres3min="144" />
+    </decision>
+    <decision t="3653" ia="2" type="focus" valeur="land">
+      <force categorie="land" nous="25" ennemisVus="7" ennemisReels="21" nousApres3min="104" ennemisReelsApres3min="61" />
+      <force categorie="air" nous="6" ennemisVus="11" ennemisReels="15" nousApres3min="16" ennemisReelsApres3min="25" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="82" ennemisVus="15" ennemisReels="37" nousApres3min="112" ennemisReelsApres3min="72" />
+      <force categorie="struct" nous="112" ennemisVus="20" ennemisReels="85" nousApres3min="156" ennemisReelsApres3min="144" />
+    </decision>
+    <decision t="4871" ia="3" type="focus" valeur="normal">
+      <force categorie="land" nous="56" ennemisVus="26" ennemisReels="77" nousApres3min="50" ennemisReelsApres3min="119" />
+      <force categorie="air" nous="26" ennemisVus="1" ennemisReels="10" nousApres3min="33" ennemisReelsApres3min="18" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="53" ennemisVus="14" ennemisReels="110" nousApres3min="95" ennemisReelsApres3min="118" />
+      <force categorie="struct" nous="139" ennemisVus="29" ennemisReels="141" nousApres3min="162" ennemisReelsApres3min="172" />
+    </decision>
+    <decision t="6671" ia="2" type="focus" valeur="normal">
+      <force categorie="land" nous="119" ennemisVus="23" ennemisReels="50" nousApres3min="161" ennemisReelsApres3min="32" />
+      <force categorie="air" nous="18" ennemisVus="15" ennemisReels="33" nousApres3min="17" ennemisReelsApres3min="19" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="118" ennemisVus="7" ennemisReels="95" nousApres3min="99" ennemisReelsApres3min="78" />
+      <force categorie="struct" nous="172" ennemisVus="28" ennemisReels="162" nousApres3min="192" ennemisReelsApres3min="178" />
+    </decision>
+    <decision t="7163" ia="3" type="focus" valeur="land">
+      <force categorie="land" nous="47" ennemisVus="55" ennemisReels="139" nousApres3min="31" ennemisReelsApres3min="164" />
+      <force categorie="air" nous="39" ennemisVus="3" ennemisReels="14" nousApres3min="15" ennemisReelsApres3min="21" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="93" ennemisVus="23" ennemisReels="119" nousApres3min="75" ennemisReelsApres3min="98" />
+      <force categorie="struct" nous="170" ennemisVus="32" ennemisReels="182" nousApres3min="189" ennemisReelsApres3min="206" />
+    </decision>
+    <decision t="8760" ia="4" type="posture" valeur="TECH">
+      <force categorie="land" nous="161" ennemisVus="12" ennemisReels="31" nousApres3min="177" ennemisReelsApres3min="173" />
+      <force categorie="air" nous="20" ennemisVus="4" ennemisReels="15" nousApres3min="18" ennemisReelsApres3min="21" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="99" ennemisVus="12" ennemisReels="78" nousApres3min="96" ennemisReelsApres3min="82" />
+      <force categorie="struct" nous="202" ennemisVus="27" ennemisReels="186" nousApres3min="252" ennemisReelsApres3min="248" />
+    </decision>
+    <decision t="8760" ia="4" type="focus" valeur="tech">
+      <force categorie="land" nous="161" ennemisVus="12" ennemisReels="31" nousApres3min="177" ennemisReelsApres3min="173" />
+      <force categorie="air" nous="20" ennemisVus="4" ennemisReels="15" nousApres3min="18" ennemisReelsApres3min="21" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="99" ennemisVus="12" ennemisReels="78" nousApres3min="96" ennemisReelsApres3min="82" />
+      <force categorie="struct" nous="202" ennemisVus="27" ennemisReels="186" nousApres3min="252" ennemisReelsApres3min="248" />
+    </decision>
+    <decision t="10171" ia="3" type="focus" valeur="normal">
+      <force categorie="land" nous="144" ennemisVus="66" ennemisReels="172" nousApres3min="201" ennemisReelsApres3min="181" />
+      <force categorie="air" nous="18" ennemisVus="0" ennemisReels="14" nousApres3min="17" ennemisReelsApres3min="16" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="86" ennemisVus="16" ennemisReels="96" nousApres3min="72" ennemisReelsApres3min="93" />
+      <force categorie="struct" nous="236" ennemisVus="52" ennemisReels="248" nousApres3min="268" ennemisReelsApres3min="255" />
+    </decision>
+    <decision t="10553" ia="3" type="posture" valeur="RUSH">
+      <force categorie="land" nous="173" ennemisVus="62" ennemisReels="177" nousApres3min="194" ennemisReelsApres3min="187" />
+      <force categorie="air" nous="21" ennemisVus="1" ennemisReels="18" nousApres3min="22" ennemisReelsApres3min="16" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="82" ennemisVus="12" ennemisReels="96" nousApres3min="71" ennemisReelsApres3min="90" />
+      <force categorie="struct" nous="248" ennemisVus="52" ennemisReels="252" nousApres3min="270" ennemisReelsApres3min="254" />
+    </decision>
+    <decision t="10559" ia="3" type="focus" valeur="land">
+      <force categorie="land" nous="173" ennemisVus="62" ennemisReels="177" nousApres3min="194" ennemisReelsApres3min="187" />
+      <force categorie="air" nous="21" ennemisVus="1" ennemisReels="18" nousApres3min="22" ennemisReelsApres3min="16" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="82" ennemisVus="12" ennemisReels="96" nousApres3min="71" ennemisReelsApres3min="90" />
+      <force categorie="struct" nous="248" ennemisVus="52" ennemisReels="252" nousApres3min="270" ennemisReelsApres3min="254" />
+    </decision>
+    <decision t="11771" ia="4" type="focus" valeur="normal">
+      <force categorie="land" nous="177" ennemisVus="40" ennemisReels="205" nousApres3min="200" ennemisReelsApres3min="239" />
+      <force categorie="air" nous="17" ennemisVus="3" ennemisReels="16" nousApres3min="15" ennemisReelsApres3min="25" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="94" ennemisVus="15" ennemisReels="81" nousApres3min="80" ennemisReelsApres3min="119" />
+      <force categorie="struct" nous="255" ennemisVus="31" ennemisReels="263" nousApres3min="254" ennemisReelsApres3min="291" />
+    </decision>
+    <decision t="13571" ia="3" type="focus" valeur="normal">
+      <force categorie="land" nous="239" ennemisVus="112" ennemisReels="200" nousApres3min="232" ennemisReelsApres3min="120" />
+      <force categorie="air" nous="25" ennemisVus="1" ennemisReels="15" nousApres3min="48" ennemisReelsApres3min="20" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="119" ennemisVus="44" ennemisReels="80" nousApres3min="111" ennemisReelsApres3min="56" />
+      <force categorie="struct" nous="291" ennemisVus="48" ennemisReels="254" nousApres3min="306" ennemisReelsApres3min="238" />
+    </decision>
+    <decision t="13851" ia="2" type="posture" valeur="TECH">
+      <force categorie="land" nous="211" ennemisVus="33" ennemisReels="259" nousApres3min="118" ennemisReelsApres3min="221" />
+      <force categorie="air" nous="17" ennemisVus="0" ennemisReels="22" nousApres3min="22" ennemisReelsApres3min="39" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="79" ennemisVus="3" ennemisReels="118" nousApres3min="53" ennemisReelsApres3min="112" />
+      <force categorie="struct" nous="252" ennemisVus="32" ennemisReels="296" nousApres3min="236" ennemisReelsApres3min="313" />
+    </decision>
+    <decision t="13851" ia="2" type="focus" valeur="tech">
+      <force categorie="land" nous="211" ennemisVus="33" ennemisReels="259" nousApres3min="118" ennemisReelsApres3min="221" />
+      <force categorie="air" nous="17" ennemisVus="0" ennemisReels="22" nousApres3min="22" ennemisReelsApres3min="39" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="79" ennemisVus="3" ennemisReels="118" nousApres3min="53" ennemisReelsApres3min="112" />
+      <force categorie="struct" nous="252" ennemisVus="32" ennemisReels="296" nousApres3min="236" ennemisReelsApres3min="313" />
+    </decision>
+    <decision t="13857" ia="4" type="posture" valeur="TECH">
+      <force categorie="land" nous="211" ennemisVus="35" ennemisReels="259" nousApres3min="118" ennemisReelsApres3min="221" />
+      <force categorie="air" nous="17" ennemisVus="0" ennemisReels="22" nousApres3min="22" ennemisReelsApres3min="39" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="79" ennemisVus="3" ennemisReels="118" nousApres3min="53" ennemisReelsApres3min="112" />
+      <force categorie="struct" nous="252" ennemisVus="31" ennemisReels="296" nousApres3min="236" ennemisReelsApres3min="313" />
+    </decision>
+    <decision t="13857" ia="4" type="focus" valeur="tech">
+      <force categorie="land" nous="211" ennemisVus="35" ennemisReels="259" nousApres3min="118" ennemisReelsApres3min="221" />
+      <force categorie="air" nous="17" ennemisVus="0" ennemisReels="22" nousApres3min="22" ennemisReelsApres3min="39" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="79" ennemisVus="3" ennemisReels="118" nousApres3min="53" ennemisReelsApres3min="112" />
+      <force categorie="struct" nous="252" ennemisVus="31" ennemisReels="296" nousApres3min="236" ennemisReelsApres3min="313" />
+    </decision>
+    <decision t="15651" ia="3" type="focus" valeur="land">
+      <force categorie="land" nous="221" ennemisVus="86" ennemisReels="118" nousApres3min="257" ennemisReelsApres3min="133" />
+      <force categorie="air" nous="39" ennemisVus="8" ennemisReels="22" nousApres3min="63" ennemisReelsApres3min="21" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="112" ennemisVus="43" ennemisReels="53" nousApres3min="117" ennemisReelsApres3min="48" />
+      <force categorie="struct" nous="313" ennemisVus="96" ennemisReels="236" nousApres3min="334" ennemisReelsApres3min="225" />
+    </decision>
+    <decision t="16871" ia="2" type="focus" valeur="normal">
+      <force categorie="land" nous="131" ennemisVus="58" ennemisReels="240" nousApres3min="107" ennemisReelsApres3min="287" />
+      <force categorie="air" nous="23" ennemisVus="0" ennemisReels="49" nousApres3min="21" ennemisReelsApres3min="65" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="55" ennemisVus="16" ennemisReels="113" nousApres3min="33" ennemisReelsApres3min="125" />
+      <force categorie="struct" nous="230" ennemisVus="35" ennemisReels="330" nousApres3min="216" ennemisReelsApres3min="379" />
+    </decision>
+    <decision t="16871" ia="4" type="focus" valeur="normal">
+      <force categorie="land" nous="131" ennemisVus="57" ennemisReels="240" nousApres3min="107" ennemisReelsApres3min="287" />
+      <force categorie="air" nous="23" ennemisVus="0" ennemisReels="49" nousApres3min="21" ennemisReelsApres3min="65" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="55" ennemisVus="16" ennemisReels="113" nousApres3min="33" ennemisReelsApres3min="125" />
+      <force categorie="struct" nous="230" ennemisVus="34" ennemisReels="330" nousApres3min="216" ennemisReelsApres3min="379" />
+    </decision>
+    <decision t="17256" ia="2" type="posture" valeur="TECH">
+      <force categorie="land" nous="134" ennemisVus="74" ennemisReels="247" nousApres3min="109" ennemisReelsApres3min="298" />
+      <force categorie="air" nous="21" ennemisVus="0" ennemisReels="58" nousApres3min="6" ennemisReelsApres3min="30" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="50" ennemisVus="17" ennemisReels="119" nousApres3min="35" ennemisReelsApres3min="123" />
+      <force categorie="struct" nous="225" ennemisVus="39" ennemisReels="330" nousApres3min="214" ennemisReelsApres3min="402" />
+    </decision>
+    <decision t="17256" ia="2" type="focus" valeur="tech">
+      <force categorie="land" nous="134" ennemisVus="74" ennemisReels="247" nousApres3min="109" ennemisReelsApres3min="298" />
+      <force categorie="air" nous="21" ennemisVus="0" ennemisReels="58" nousApres3min="6" ennemisReelsApres3min="30" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="50" ennemisVus="17" ennemisReels="119" nousApres3min="35" ennemisReelsApres3min="123" />
+      <force categorie="struct" nous="225" ennemisVus="39" ennemisReels="330" nousApres3min="214" ennemisReelsApres3min="402" />
+    </decision>
+    <decision t="17367" ia="3" type="posture" valeur="RUSH">
+      <force categorie="land" nous="248" ennemisVus="52" ennemisReels="131" nousApres3min="297" ennemisReelsApres3min="110" />
+      <force categorie="air" nous="62" ennemisVus="4" ennemisReels="21" nousApres3min="33" ennemisReelsApres3min="8" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="120" ennemisVus="15" ennemisReels="49" nousApres3min="125" ennemisReelsApres3min="35" />
+      <force categorie="struct" nous="332" ennemisVus="87" ennemisReels="225" nousApres3min="404" ennemisReelsApres3min="213" />
+    </decision>
+    <decision t="18671" ia="3" type="focus" valeur="normal">
+      <force categorie="land" nous="287" ennemisVus="59" ennemisReels="107" nousApres3min="316" ennemisReelsApres3min="89" />
+      <force categorie="air" nous="65" ennemisVus="18" ennemisReels="21" nousApres3min="49" ennemisReelsApres3min="6" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="125" ennemisVus="18" ennemisReels="33" nousApres3min="127" ennemisReelsApres3min="33" />
+      <force categorie="struct" nous="379" ennemisVus="118" ennemisReels="216" nousApres3min="434" ennemisReelsApres3min="202" />
+    </decision>
+    <decision t="20271" ia="2" type="focus" valeur="normal">
+      <force categorie="land" nous="96" ennemisVus="91" ennemisReels="313" nousApres3min="80" ennemisReelsApres3min="328" />
+      <force categorie="air" nous="6" ennemisVus="0" ennemisReels="50" nousApres3min="3" ennemisReelsApres3min="36" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="36" ennemisVus="27" ennemisReels="127" nousApres3min="27" ennemisReelsApres3min="148" />
+      <force categorie="struct" nous="205" ennemisVus="42" ennemisReels="434" nousApres3min="157" ennemisReelsApres3min="482" />
+    </decision>
+    <decision t="20948" ia="2" type="posture" valeur="TECH">
+      <force categorie="land" nous="59" ennemisVus="80" ennemisReels="311" nousApres3min="87" ennemisReelsApres3min="338" />
+      <force categorie="air" nous="5" ennemisVus="0" ennemisReels="26" nousApres3min="4" ennemisReelsApres3min="47" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="31" ennemisVus="31" ennemisReels="126" nousApres3min="27" ennemisReelsApres3min="161" />
+      <force categorie="struct" nous="196" ennemisVus="43" ennemisReels="444" nousApres3min="151" ennemisReelsApres3min="482" />
+    </decision>
+    <decision t="20948" ia="2" type="focus" valeur="tech">
+      <force categorie="land" nous="59" ennemisVus="80" ennemisReels="311" nousApres3min="87" ennemisReelsApres3min="338" />
+      <force categorie="air" nous="5" ennemisVus="0" ennemisReels="26" nousApres3min="4" ennemisReelsApres3min="47" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="31" ennemisVus="31" ennemisReels="126" nousApres3min="27" ennemisReelsApres3min="161" />
+      <force categorie="struct" nous="196" ennemisVus="43" ennemisReels="444" nousApres3min="151" ennemisReelsApres3min="482" />
+    </decision>
+    <decision t="20954" ia="4" type="focus" valeur="tech">
+      <force categorie="land" nous="59" ennemisVus="78" ennemisReels="311" nousApres3min="87" ennemisReelsApres3min="338" />
+      <force categorie="air" nous="5" ennemisVus="0" ennemisReels="26" nousApres3min="4" ennemisReelsApres3min="47" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="31" ennemisVus="32" ennemisReels="126" nousApres3min="27" ennemisReelsApres3min="161" />
+      <force categorie="struct" nous="196" ennemisVus="41" ennemisReels="444" nousApres3min="151" ennemisReelsApres3min="482" />
+    </decision>
+    <decision t="21046" ia="3" type="focus" valeur="land">
+      <force categorie="land" nous="311" ennemisVus="50" ennemisReels="59" nousApres3min="338" ennemisReelsApres3min="89" />
+      <force categorie="air" nous="27" ennemisVus="5" ennemisReels="5" nousApres3min="47" ennemisReelsApres3min="5" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="127" ennemisVus="26" ennemisReels="30" nousApres3min="161" ennemisReelsApres3min="24" />
+      <force categorie="struct" nous="445" ennemisVus="160" ennemisReels="194" nousApres3min="483" ennemisReelsApres3min="150" />
+    </decision>
+    <decision t="22560" ia="4" type="focus" valeur="defence">
+      <force categorie="land" nous="83" ennemisVus="37" ennemisReels="335" nousApres3min="2" ennemisReelsApres3min="381" />
+      <force categorie="air" nous="4" ennemisVus="0" ennemisReels="45" nousApres3min="0" ennemisReelsApres3min="39" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="28" ennemisVus="16" ennemisReels="161" nousApres3min="0" ennemisReelsApres3min="159" />
+      <force categorie="struct" nous="153" ennemisVus="46" ennemisReels="487" nousApres3min="19" ennemisReelsApres3min="531" />
+    </decision>
+    <decision t="22653" ia="3" type="posture" valeur="RUSH">
+      <force categorie="land" nous="337" ennemisVus="82" ennemisReels="84" nousApres3min="383" ennemisReelsApres3min="0" />
+      <force categorie="air" nous="45" ennemisVus="3" ennemisReels="4" nousApres3min="40" ennemisReelsApres3min="0" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="161" ennemisVus="26" ennemisReels="27" nousApres3min="159" ennemisReelsApres3min="0" />
+      <force categorie="struct" nous="486" ennemisVus="134" ennemisReels="153" nousApres3min="531" ennemisReelsApres3min="0" />
+    </decision>
+    <decision t="24071" ia="2" type="focus" valeur="normal">
+      <force categorie="land" nous="3" ennemisVus="33" ennemisReels="370" nousApres3min="0" ennemisReelsApres3min="383" />
+      <force categorie="air" nous="0" ennemisVus="2" ennemisReels="35" nousApres3min="0" ennemisReelsApres3min="40" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="2" ennemisVus="7" ennemisReels="159" nousApres3min="0" ennemisReelsApres3min="159" />
+      <force categorie="struct" nous="36" ennemisVus="50" ennemisReels="502" nousApres3min="0" ennemisReelsApres3min="531" />
+    </decision>
+    <decision t="24071" ia="3" type="focus" valeur="normal">
+      <force categorie="land" nous="370" ennemisVus="3" ennemisReels="3" nousApres3min="383" ennemisReelsApres3min="0" />
+      <force categorie="air" nous="35" ennemisVus="0" ennemisReels="0" nousApres3min="40" ennemisReelsApres3min="0" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="159" ennemisVus="2" ennemisReels="2" nousApres3min="159" ennemisReelsApres3min="0" />
+      <force categorie="struct" nous="502" ennemisVus="18" ennemisReels="36" nousApres3min="531" ennemisReelsApres3min="0" />
+    </decision>
+    <decision t="24350" ia="3" type="focus" valeur="land">
+      <force categorie="land" nous="381" ennemisVus="2" ennemisReels="2" nousApres3min="383" ennemisReelsApres3min="0" />
+      <force categorie="air" nous="39" ennemisVus="0" ennemisReels="0" nousApres3min="40" ennemisReelsApres3min="0" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="159" ennemisVus="0" ennemisReels="0" nousApres3min="159" ennemisReelsApres3min="0" />
+      <force categorie="struct" nous="531" ennemisVus="2" ennemisReels="19" nousApres3min="531" ennemisReelsApres3min="0" />
+    </decision>
+    <decision t="24371" ia="4" type="focus" valeur="normal">
+      <force categorie="land" nous="2" ennemisVus="43" ennemisReels="381" nousApres3min="0" ennemisReelsApres3min="383" />
+      <force categorie="air" nous="0" ennemisVus="7" ennemisReels="39" nousApres3min="0" ennemisReelsApres3min="40" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="0" ennemisVus="10" ennemisReels="159" nousApres3min="0" ennemisReelsApres3min="159" />
+      <force categorie="struct" nous="19" ennemisVus="48" ennemisReels="531" nousApres3min="0" ennemisReelsApres3min="531" />
+    </decision>
+    <decision t="24471" ia="3" type="focus" valeur="normal">
+      <force categorie="land" nous="383" ennemisVus="0" ennemisReels="0" nousApres3min="383" ennemisReelsApres3min="0" />
+      <force categorie="air" nous="40" ennemisVus="0" ennemisReels="0" nousApres3min="40" ennemisReelsApres3min="0" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="159" ennemisVus="0" ennemisReels="0" nousApres3min="159" ennemisReelsApres3min="0" />
+      <force categorie="struct" nous="531" ennemisVus="0" ennemisReels="0" nousApres3min="531" ennemisReelsApres3min="0" />
+    </decision>
+  </strategie>
+  <renseignement>
+    <ia i="2">
+      <vu categorie="land" part="0.25" />
+      <vu categorie="air" part="0.22" />
+      <vu categorie="eng" part="0.13" />
+      <vu categorie="struct" part="0.12" />
+    </ia>
+    <ia i="3">
+      <vu categorie="land" part="0.54" />
+      <vu categorie="air" part="0.16" />
+      <vu categorie="eng" part="0.43" />
+      <vu categorie="struct" part="0.40" />
+    </ia>
+    <ia i="4">
+      <vu categorie="land" part="0.25" />
+      <vu categorie="air" part="0.21" />
+      <vu categorie="eng" part="0.13" />
+      <vu categorie="struct" part="0.11" />
+    </ia>
+  </renseignement>
+  <acus>
+    <acu e="0" ia="1" nom="Wafls" blueprint="gal0001" legacy="true" coutAmeliorations="9050" valeurTactique="6860" pv="11000" pvMax="11000" dps="5475" s="7760" valeurPerte="13050" victoire="domination" t="24171">
+      <amelioration nom="EnhancedSensors" masse="550" classe="intel" />
+      <amelioration nom="SNBattery1" masse="1500" classe="inconnue" />
+      <amelioration nom="SNRelay1" masse="2000" classe="inconnue" />
+      <amelioration nom="Shield" masse="5000" classe="survie" />
+    </acu>
+    <acu e="1048576" ia="2" nom="Fernando (AI: Gong Adaptive)" blueprint="grl0001" legacy="true" coutAmeliorations="0" valeurTactique="0" pv="12000" pvMax="12000" dps="30706" s="19195" valeurPerte="4000" victoire="domination" t="22321" />
+    <acu e="2097152" ia="3" nom="Oum-Ullehesh (AI: Gong Adaptive)" blueprint="gsl0001" legacy="true" coutAmeliorations="10050" valeurTactique="7360" pv="41739" pvMax="42000" dps="7510" s="17760" valeurPerte="14050" victoire="domination" t="14221">
+      <amelioration nom="DamageStabilizationAdvanced" masse="4500" classe="inconnue" />
+      <amelioration nom="EnhancedSensors" masse="550" classe="intel" />
+      <amelioration nom="Shield" masse="5000" classe="survie" />
+    </acu>
+    <acu e="3145728" ia="4" nom="Spyder (AI: Gong Adaptive)" blueprint="grl0001" legacy="true" coutAmeliorations="10550" valeurTactique="4510" pv="3870" pvMax="60000" dps="30706" s="42922" valeurPerte="14550" victoire="domination" t="20821">
+      <amelioration nom="BigArmor" masse="8000" classe="inconnue" />
+      <amelioration nom="EnhancedSensors" masse="550" classe="intel" />
+      <amelioration nom="StealthGenerator" masse="2000" classe="intel" />
+    </acu>
+    <mort t="14704" ia="3" nom="Oum-Ullehesh (AI: Gong Adaptive)" blueprint="gsl0001" legacy="true" ameliorations="3" coutAmeliorations="10050" s="17760" pvPourcent="0" zone="N" valeurPerte="14050" critique="false" detruiteFenetre="13218" rythmeNormal="1149" explosion="12069" bilan="-1981" ennemisProches="48" masseEnnemisProches="12418" poussee="false" detection="callback" />
+    <mort t="20977" ia="4" nom="Spyder (AI: Gong Adaptive)" blueprint="grl0001" legacy="true" ameliorations="3" coutAmeliorations="10550" s="42922" pvPourcent="0" zone="N" valeurPerte="14550" critique="false" detruiteFenetre="2662" rythmeNormal="729" explosion="1933" bilan="-12617" ennemisProches="11" masseEnnemisProches="2662" poussee="false" detection="callback" />
+    <mort t="23021" ia="2" nom="Fernando (AI: Gong Adaptive)" blueprint="grl0001" legacy="true" ameliorations="0" coutAmeliorations="0" s="19195" pvPourcent="0" zone="NE" valeurPerte="4000" critique="false" detruiteFenetre="6527" rythmeNormal="140" explosion="6387" bilan="2387" ennemisProches="8" masseEnnemisProches="2612" poussee="false" detection="callback" />
+  </acus>
+  <constats>
+    <constat gravite="moyenne" code="creux_ordres" t="0">Fernando (AI: Gong Adaptive) : 8 min sans ordre (0:00:00 → 0:08:55) ; pertes masse nous 3834, adversaire 3570</constat>
+    <constat gravite="moyenne" code="creux_ordres" t="0">Oum-Ullehesh (AI: Gong Adaptive) : 20 min sans ordre (0:00:00 → 0:20:25) ; pertes masse nous 23827, adversaire 25925</constat>
+    <constat gravite="moyenne" code="creux_ordres" t="0">Spyder (AI: Gong Adaptive) : 34 min sans ordre (0:00:00 → 0:34:06) ; pertes masse nous 106236, adversaire 98664 ; 1 ordre(s) refusé(s) par le jeu</constat>
+    <constat gravite="moyenne" code="ingenieurs_perdus" t="0">Fernando (AI: Gong Adaptive) : 75 ingénieurs perdus sur 86 construits</constat>
+    <constat gravite="moyenne" code="ingenieurs_perdus" t="0">Spyder (AI: Gong Adaptive) : 138 ingénieurs perdus sur 142 construits</constat>
+    <constat gravite="moyenne" code="acu_perte_deficitaire" t="14704">ACU de Oum-Ullehesh (AI: Gong Adaptive) mort (gsl0001, 3 amélioration(s), PV 0 % au dernier relevé) : explosion estimée 12069 de masse contre une valeur de perte de 14050, bilan -1981</constat>
+    <constat gravite="moyenne" code="acu_perte_deficitaire" t="20977">ACU de Spyder (AI: Gong Adaptive) mort (grl0001, 3 amélioration(s), PV 0 % au dernier relevé) : explosion estimée 1933 de masse contre une valeur de perte de 14550, bilan -12617</constat>
+    <constat gravite="info" code="renseignement_faible" t="0">Fernando (AI: Gong Adaptive) voyait moins d'un quart des forces ennemies en : air</constat>
+    <constat gravite="info" code="renseignement_faible" t="0">Oum-Ullehesh (AI: Gong Adaptive) voyait moins d'un quart des forces ennemies en : air</constat>
+    <constat gravite="info" code="renseignement_faible" t="0">Spyder (AI: Gong Adaptive) voyait moins d'un quart des forces ennemies en : air</constat>
+    <constat gravite="info" code="acu_amelioration_inconnue" t="0">améliorations d'ACU sans classe dans ACU_CLASSES (coefficient par défaut) : BigArmor, DamageStabilizationAdvanced, SNBattery1, SNRelay1</constat>
+    <constat gravite="info" code="repli_non_vu" t="0">repli terre : aucun groupe en déficit pendant la partie (rien à juger)</constat>
+    <constat gravite="info" code="repli_non_vu" t="0">repli air : aucun groupe en déficit pendant la partie (rien à juger)</constat>
+    <constat gravite="info" code="promesse_retiree" t="0">13 promesse(s) de don retirée(s) par le pont</constat>
+    <constat gravite="info" code="creux_ordres" t="12171">Fernando (AI: Gong Adaptive) : 20 min sans ordre (0:20:17 → 0:40:47) ; pertes masse nous 220945, adversaire 0 ; ACU mort à 0:38:22 (creux subi, pas une panne du pilote)</constat>
+    <constat gravite="info" code="creux_ordres" t="14144">Oum-Ullehesh (AI: Gong Adaptive) : 11 min sans ordre (0:23:34 → 0:34:44) ; pertes masse nous 68137, adversaire 74076 ; ACU mort à 0:24:30 (creux subi, pas une panne du pilote) ; 2 ordre(s) refusé(s) par le jeu</constat>
+    <constat gravite="info" code="levier_refuse" t="19150">order strike : aucun ennemi mobile vu dans la zone NE : cite un blob ou une zone avec des ennemis</constat>
+    <constat gravite="info" code="levier_refuse" t="19242">order defend : aucun ennemi vu près de la cible : ton pilote DLAI défend seul</constat>
+    <constat gravite="info" code="levier_refuse" t="19641">order defend : aucun ennemi vu près de la cible : ton pilote DLAI défend seul</constat>
+  </constats>
+</audit>

@@ -1,0 +1,12 @@
+{
+  "1001": {
+    "id": "bad_input",
+    "summary": "The input of run is not valid JSON, or game_id is missing or empty.",
+    "hint": "Use a wafl-reporting host that follows plugin ABI 1.0."
+  },
+  "1002": {
+    "id": "missing_now",
+    "summary": "The input has no `now` field (RFC 3339 UTC), which the audit needs for its generation date.",
+    "hint": "Use a wafl-reporting host that follows plugin ABI 1.0."
+  }
+}

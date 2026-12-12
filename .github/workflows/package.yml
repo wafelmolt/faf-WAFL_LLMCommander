@@ -69,13 +69,15 @@ jobs:
           done
           x86_64-w64-mingw32-gcc --version | head -1
           rustup toolchain install stable --profile minimal
-          rustup target add x86_64-pc-windows-gnu
+          rustup target add x86_64-pc-windows-gnu wasm32-unknown-unknown
           python3 -m pip install --quiet lupa
 
       - name: Cache Rust (crates et compilation)
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: bridge
+          workspaces: |
+            bridge
+            audit
 
       - name: Traductions à jour (XLIFF du mod WAFL_DarkSideI18n)
         # avec le secret I18N_TOKEN (lecture seule sur le dépôt de traduction) : les XLIFF de sa
@@ -88,6 +90,21 @@ jobs:
       - name: Tests unitaires du pont
         working-directory: bridge
         run: cargo test --release
+
+      - name: Audit de partie en Rust (plugin WASM), parité avec audit.py, XSD, module sans import
+        working-directory: audit
+        run: |
+          sudo apt-get install -y libxml2-utils >/dev/null
+          cargo test --release
+          cargo build --release --target wasm32-unknown-unknown
+          cargo build --release --example audit
+          for g in 28250491 28254878 28258445; do
+            gzip -dc tests/fixtures/$g/game_$g.log.gz > /tmp/game_$g.log
+            target/release/examples/audit /tmp/game_$g.log tests/fixtures/$g/bridge.log > /tmp/audit-$g.xml
+            xmllint --noout --schema ../tools/audit-1.1.xsd /tmp/audit-$g.xml
+          done
+          # ABI 1.0 : aucun import (pas d'horloge, de fichier ni de réseau)
+          if strings -a target/wasm32-unknown-unknown/release/wafl_llmc_audit.wasm | grep -q wasi_snapshot; then echo "le module importe WASI"; exit 1; fi
 
       - name: Compilation Linux et Windows
         working-directory: bridge
@@ -171,6 +188,10 @@ jobs:
           B="wafl-llm-bridge_$N$S"
           mkdir -p "rel/$B" && cp "dist/${{ steps.name.outputs.pkg }}"/bin/* "rel/$B/"
           (cd rel && zip -qr "$B.zip" "$B" && rm -rf "$B")
+          # Plugin d'audit de wafl-reporting : à déposer par l'intégrateur dans le dossier plugins (wafl_llmc_audit.wasm + wafl_llmc_audit.errors.json)
+          A="wafl-llmc-audit-plugin_$N$S"
+          mkdir -p "rel/$A" && cp audit/target/wasm32-unknown-unknown/release/wafl_llmc_audit.wasm "rel/$A/wafl_llmc_audit.wasm" && cp audit/wafl_llmc_audit.errors.json "rel/$A/"
+          (cd rel && zip -qr "$A.zip" "$A" && rm -rf "$A")
           (cd rel && sha256sum *.zip > SHA256SUMS.txt)
 
       # Artefact = le dossier lui-même (un seul zip, fait par GitHub). GitHub y perd les droits
