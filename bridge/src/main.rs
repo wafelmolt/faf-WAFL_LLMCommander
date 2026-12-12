@@ -202,7 +202,8 @@ const USAGE: &str = "wafl-llm-bridge [options]
   --model ID             modèle (obligatoire avec openai ; défaut anthropic : claude-haiku-5-5) ;
                          répétable : pool de modèles, un par IA choisi dans le lobby (colonne LLM)
   --models FICHIER       pool en TOML (défaut ~/.config/wafl-llm/models.toml), une section [id] par
-                         modèle : model, provider, base_url, key_env, effort, label ; --model l'emporte
+                         modèle : model, provider, base_url, key_env, effort, reasoning, label ;
+                         reasoning = auto|off|required|minimal|low|medium|high ; --model l'emporte
   --api-key-env VAR      variable d'environnement qui contient la clé
                          (défaut : OPENAI_API_KEY ou ANTHROPIC_API_KEY ; facultative en local)
   --effort NIVEAU        effort de raisonnement, envoyé seulement s'il est donné
@@ -579,6 +580,8 @@ struct Bridge {
     /// idem pour les groupes aériens (issue #111)
     retreat_air: HashMap<i64, retreat::Tracker>,
     llm_fail: HashMap<i64, Instant>,
+    /// modèles dont la proposition `reasoning` a déjà été écrite pendant cette session
+    reasoning_hinted: std::collections::HashSet<String>,
 }
 
 impl Bridge {
@@ -3847,6 +3850,32 @@ suis le tableau d'arbitrage."
                 self.llm_fail.insert(army, Instant::now());
                 eprintln!("[llm] erreur : {e}")
             }
+            llm::Chunk::ReasoningRequired { model } => {
+                println!(
+                    "[raisonnement] {model} refuse qu'on coupe la réflexion (HTTP 400) : nouvel essai en effort minimal, \
+                     retenu pour la suite de la partie"
+                );
+                if self.reasoning_hinted.insert(model.clone()) {
+                    println!(
+                        "[raisonnement] proposition pour models.toml : modèle « {model} » → reasoning = \"required\""
+                    );
+                    let path = home()
+                        .join(".config")
+                        .join("wafl-llm")
+                        .join("reasoning-suggestions.toml");
+                    let line = format!(
+                        "# constaté en partie : HTTP 400, raisonnement obligatoire\n# à copier dans la section de ce modèle de models.toml, et dans docs/model-registry.toml du dépôt\nmodel = \"{model}\"\nreasoning = \"required\"\n\n"
+                    );
+                    let wrote = std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(&path)
+                        .and_then(|mut f| std::io::Write::write_all(&mut f, line.as_bytes()));
+                    if let Err(e) = wrote {
+                        eprintln!("[raisonnement] {} illisible en écriture : {e}", path.display());
+                    }
+                }
+            }
             llm::Chunk::Retry { code, wait_ms } => {
                 self.llm_fail.insert(army, Instant::now());
                 if code == 429 {
@@ -4642,6 +4671,7 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         retreat: HashMap::new(),
         retreat_air: HashMap::new(),
         llm_fail: HashMap::new(),
+        reasoning_hinted: Default::default(),
         recent_said: VecDeque::new(),
         alert_backlog: HashMap::new(),
         mex_spot: HashMap::new(),
