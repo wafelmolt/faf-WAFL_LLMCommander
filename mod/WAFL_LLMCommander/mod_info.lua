@@ -1,6 +1,6 @@
 name = "[WAFL] LLM Commander"
-uid = "4e8d1c72-a913-wafl-5b06-7f2e9d3cv0-2-0"
-version = 0.2
+uid = "4e8d1c72-a913-wafl-5b06-7f2e9d3cv0-3-0"
+version = 0.3
 copyright = ""
 description = "Pont entre la partie et un programme externe (LLM). Loggue le chat et un resume de l'etat, lit les ordres deposes dans inbox/ et les applique en commande synchronisee (SimCallback). Seul le joueur qui lance le pont a besoin du programme ; les autres n'ont besoin que du mod."
 author = "Wafèlmolt"
