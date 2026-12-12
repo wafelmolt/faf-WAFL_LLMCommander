@@ -232,12 +232,14 @@ def parse_repli(line):
 
 def parse_target(line):
     """Registre de cibles virtuelles (#118, observation seule) : `[cible] équipe N cible ID …`. Le format du
-    reste de la ligne n'est pas figé : on garde le texte et, comme état, son premier mot."""
+    reste de la ligne n'est pas figé : on garde le texte et, comme état, le mot après le dernier « : »
+    (`… Blob (432, 61) valeur 72312 : Confirmed`)."""
     m = re.match(r'\[cible\] équipe (\d+) cible (\S+)\s*(.*)$', line)
     if not m:
         return None
     rest = m[3].strip()
-    return {'equipe': int(m[1]), 'id': m[2], 'detail': rest[:200], 'etat': (re.match(r'[\w-]+', rest) or [''])[0]}
+    etat = rest.rsplit(' : ', 1)[-1].strip() if ' : ' in rest else ''
+    return {'equipe': int(m[1]), 'id': m[2], 'detail': rest[:200], 'etat': etat.split()[0] if etat else ''}
 
 
 def bridge_banner(path):
@@ -254,6 +256,25 @@ def bridge_banner(path):
     return out
 
 
+def _norm(s):
+    return re.sub(r'[^a-z0-9]', '', s.lower())
+
+
+def pop_call(pending, provider, models):
+    """Retire de la file l'appel que ce « fini » termine ; renvoie (modèle, (type, réflexion)).
+    Le fournisseur est « Nom / vendeur/id-du-modèle » : le label du pool (« Haiku 5.5 ») en est une partie une
+    fois normalisé (« haiku55 » dans « claudehaiku55 »). Sans fournisseur ou ambigu : le plus ancien en cours."""
+    if not pending:
+        return '', None
+    if provider and '/' in provider:
+        tail = _norm(provider.rsplit('/', 1)[-1])
+        hit = {lab for lab, _ in pending if lab and tail and (_norm(lab) in tail or tail in _norm(lab))}
+        if len(hit) == 1:
+            i = next(i for i, (lab, _) in enumerate(pending) if lab in hit)
+            return pending.pop(i)
+    return pending.pop(0)
+
+
 def parse_bridge(path, game_path):
     """Section du journal du pont qui concerne cette partie."""
     lines = cut_bridge(path, game_path)[1]
@@ -261,7 +282,11 @@ def parse_bridge(path, game_path):
          'total_ms': [], 'refused_tags': [], 'alerts': 0, 'lines': len(lines),
          'lat': {}, 'providers': {}, 'retreats': [], 'models': {}, 'ia_model': {}, 'targets': [], 'sights': [],
          'banner': bridge_banner(path)}
-    cur, prompt, model = None, None, ''  # appel en cours : (type, réflexion) ; jetons du prompt estimés ; modèle
+    cur, prompt, model = None, None, ''  # dernier appel lancé : (type, réflexion) ; jetons du prompt estimés ; modèle
+    # Les appels des IA se chevauchent (modèles de vitesses différentes) : « fini » n'est PAS celui du dernier
+    # « réfléchit… ». On garde la file des appels en cours et on rattache chaque « fini » au modèle de son
+    # fournisseur (« Fournisseur / vendeur/modèle-id »), sinon au plus ancien appel en cours.
+    pending, pend_err = [], None   # [(modèle, (type, réflexion))] ; erreur vue, attendant son « fini (error) »
     for l in lines:
         m = re.match(r'\[llm\] (.+?)(?: \[([^\]]+)\])? réfléchit…(?: \((.+)\))?$', l)
         if m:
@@ -277,6 +302,7 @@ def parse_bridge(path, game_path):
                     else 'demande')
             b['calls'][kind] = b['calls'].get(kind, 0) + 1
             cur, prompt = (kind, 'réflexion' in label), None
+            pending.append((model, cur))
             b['lat'].setdefault(cur, {'first': [], 'prompt': [], 'billed': []})
             continue
         m = re.match(r'\[jetons\] prompt ≈(\d+)', l)
@@ -290,15 +316,28 @@ def parse_bridge(path, game_path):
             continue
         m = re.match(r'\[llm\] fini \((.*?)\) : premier texte (\S+) ms, total (\d+) ms(?:, fournisseur (.+))?$', l)
         if m:
-            model_stats(b, model)['ok'] += 1
+            fmodel, fcur = pop_call(pending, m[4], b['models'])
+            if fcur:
+                cur = fcur   # « [jetons] facturés » suit tout de suite ce « fini »
+            st = model_stats(b, fmodel)
+            if m[1] == 'error':
+                code, msg = pend_err or ('autre', '')
+                slot = st['http'].setdefault(code, {'n': 0, 'msg': ''})
+                slot['n'] += 1
+                slot['msg'] = slot['msg'] or msg
+                if code == '429':
+                    b['r429'] += 1
+            else:
+                st['ok'] += 1
+            pend_err = None
             if m[4]:
-                model_stats(b, model)['providers'].add(m[4])
+                st['providers'].add(m[4].split(' / ')[0])
             if m[2] != '-':
                 b['first_ms'].append(int(m[2]))
-                if cur:
-                    b['lat'][cur]['first'].append(int(m[2]))
+                if fcur:
+                    b['lat'][fcur]['first'].append(int(m[2]))
                     if prompt:
-                        b['lat'][cur]['prompt'].append(prompt)
+                        b['lat'][fcur]['prompt'].append(prompt)
             if m[4]:
                 b['providers'][m[4]] = b['providers'].get(m[4], 0) + 1
             b['total_ms'].append(int(m[3]))
@@ -313,18 +352,14 @@ def parse_bridge(path, game_path):
             b['removed'] += 1
         elif l.startswith('[llm] erreur :'):
             # erreur finale d'un appel (après les éventuels réessais) : « HTTP 400 : message »
+            # le pont l'écrit juste avant le « fini (error) » du même appel : on l'y rattache
             e = re.match(r'\[llm\] erreur : (?:HTTP (\d+)\s*:?\s*)?(.*)$', l)
-            code = e[1] or 'autre'
-            slot = model_stats(b, model)['http'].setdefault(code, {'n': 0, 'msg': ''})
-            slot['n'] += 1
-            slot['msg'] = slot['msg'] or e[2].strip()[:140]
-            if code == '429':
-                b['r429'] += 1
+            pend_err = (e[1] or 'autre', e[2].strip()[:140])
         elif 'HTTP 429' in l:
             b['r429'] += 1
-            model_stats(b, model)['retries'] += 1
+            model_stats(b, pending[0][0] if pending else model)['retries'] += 1
         elif l.startswith('[llm] serveur occupé (HTTP'):
-            model_stats(b, model)['retries'] += 1
+            model_stats(b, pending[0][0] if pending else model)['retries'] += 1
         elif l.startswith('[alerte]'):
             b['alerts'] += 1
         elif l.startswith('[repli]'):
