@@ -8,7 +8,7 @@ fn golden(id: &str) {
     flate2::read::GzDecoder::new(std::fs::File::open(format!("{dir}/game_{id}.log.gz")).unwrap()).read_to_string(&mut log).unwrap();
     let bridge = std::fs::read_to_string(format!("{dir}/bridge.log")).unwrap();
     let expected = std::fs::read_to_string(format!("{dir}/audit-{id}.expected.xml")).unwrap();
-    let got = wafl_audit::audit(id, &log, Some(&bridge), "2026-12-12T00:00:00Z").unwrap();
+    let got = wafl_llmc_audit::audit(id, &log, Some(&bridge), "2026-12-12T00:00:00Z").unwrap();
     if got != expected {
         let (a, b) = (got.lines().collect::<Vec<_>>(), expected.lines().collect::<Vec<_>>());
         let i = a.iter().zip(&b).position(|(x, y)| x != y).unwrap_or(a.len().min(b.len()));

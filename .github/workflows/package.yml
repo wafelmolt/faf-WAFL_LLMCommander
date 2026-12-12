@@ -104,7 +104,7 @@ jobs:
             xmllint --noout --schema ../tools/audit-1.1.xsd /tmp/audit-$g.xml
           done
           # ABI 1.0 : aucun import (pas d'horloge, de fichier ni de réseau)
-          if strings -a target/wasm32-unknown-unknown/release/wafl_audit.wasm | grep -q wasi_snapshot; then echo "le module importe WASI"; exit 1; fi
+          if strings -a target/wasm32-unknown-unknown/release/wafl_llmc_audit.wasm | grep -q wasi_snapshot; then echo "le module importe WASI"; exit 1; fi
 
       - name: Compilation Linux et Windows
         working-directory: bridge
@@ -188,9 +188,9 @@ jobs:
           B="wafl-llm-bridge_$N$S"
           mkdir -p "rel/$B" && cp "dist/${{ steps.name.outputs.pkg }}"/bin/* "rel/$B/"
           (cd rel && zip -qr "$B.zip" "$B" && rm -rf "$B")
-          # Plugin d'audit de wafl-reporting : à déposer par l'intégrateur dans le dossier plugins (audit.wasm + audit.errors.json)
-          A="wafl-audit-plugin_$N$S"
-          mkdir -p "rel/$A" && cp audit/target/wasm32-unknown-unknown/release/wafl_audit.wasm "rel/$A/audit.wasm" && cp audit/audit.errors.json "rel/$A/"
+          # Plugin d'audit de wafl-reporting : à déposer par l'intégrateur dans le dossier plugins (wafl_llmc_audit.wasm + wafl_llmc_audit.errors.json)
+          A="wafl-llmc-audit-plugin_$N$S"
+          mkdir -p "rel/$A" && cp audit/target/wasm32-unknown-unknown/release/wafl_llmc_audit.wasm "rel/$A/wafl_llmc_audit.wasm" && cp audit/wafl_llmc_audit.errors.json "rel/$A/"
           (cd rel && zip -qr "$A.zip" "$A" && rm -rf "$A")
           (cd rel && sha256sum *.zip > SHA256SUMS.txt)
 

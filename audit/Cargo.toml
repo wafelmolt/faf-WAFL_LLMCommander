@@ -1,12 +1,12 @@
 [package]
-name = "wafl-audit"
+name = "wafl-llmc-audit"
 version = "0.3.0"
 edition = "2021"
 authors = ["Wafèlmolt"]
 description = "Audit d'une partie LLM Commander : plugin WASM (middleware) de wafl-reporting"
 license = "MIT"
 
-# cdylib : wafl_audit.wasm (wasm32-unknown-unknown) ; rlib : tests natifs.
+# cdylib : wafl_llmc_audit.wasm (wasm32-unknown-unknown) ; rlib : tests natifs.
 [lib]
 crate-type = ["cdylib", "rlib"]
 

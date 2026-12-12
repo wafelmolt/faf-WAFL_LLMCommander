@@ -3,8 +3,8 @@
 //! Plugin « middleware » de `wafl-reporting`, ABI 1.0 (contract/plugin-abi/CONTRACT.md du dépôt faf-WAFL_Reporting) :
 //! module sans import, exports `memory`, `alloc`, `meta` et `run`. Entrée de `run` : `{"game_id", "now", "files"}` ;
 //! sortie : `{"files": {"audit-<id>.xml": texte}}` (rien si la partie n'a aucun relevé WAFLLLM) ou `{"error": {"code": n}}`
-//! (codes documentés dans `audit.errors.json`).
-//! Build : `cargo build --release --target wasm32-unknown-unknown` → `wafl_audit.wasm`, à livrer sous le nom `audit.wasm`.
+//! (codes documentés dans `wafl_llmc_audit.errors.json`).
+//! Build : `cargo build --release --target wasm32-unknown-unknown` → `wafl_llmc_audit.wasm`.
 use serde_json::{json, Value};
 
 mod analyze;
@@ -16,7 +16,7 @@ mod packet; // décodage base 52 / LZ / deltas : le même code que le pont
 mod py;
 mod xml;
 
-/// Codes d'erreur propres au plugin (`audit.errors.json`).
+/// Codes d'erreur propres au plugin (`wafl_llmc_audit.errors.json`).
 const ERR_BAD_INPUT: u32 = 1001;
 const ERR_NO_NOW: u32 = 1002;
 
@@ -66,7 +66,7 @@ pub extern "C" fn alloc(len: u32) -> *mut u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn meta() -> u64 {
     leak(json!({
-        "abi": "1.0", "vendor": "wafl", "name": "audit", "version": env!("CARGO_PKG_VERSION"),
+        "abi": "1.0", "vendor": "wafl", "name": "wafl_llmc_audit", "version": env!("CARGO_PKG_VERSION"),
         "needs": ["game_{id}.log", "bridge.log"], "provides": ["audit-{id}.xml"]
     }))
 }
