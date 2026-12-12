@@ -729,7 +729,7 @@ pas un conseil ou une alerte que tu as déjà donnés dans le chat récent : ils
 pub fn help_tools(scope: Scope) -> &'static str {
     match scope {
         Scope::Request => "Leviers : tu agis seulement en appelant les outils fournis (ordre, don, production, posture, recherche), \
-jamais en écrivant une balise. Pour voir une zone mal connue (renseignement faible), l'outil eclaireur y envoie une unité d'éclairage. Un appel est exécuté tout de suite : ne le fais que pour une action que tu fais maintenant, \
+jamais en écrivant une balise. Pour voir une zone mal connue (renseignement faible), l'outil eclaireur y envoie une unité d'éclairage. Le pont éclaire déjà seul les zones où la part vue de l'air est faible quand un éclaireur est libre : n'ajoute le tien que pour un autre besoin. Un appel est exécuté tout de suite : ne le fais que pour une action que tu fais maintenant, \
 jamais pour une proposition ni une condition. Un ordre ou un accord du joueur \
 (« vas-y », « défends ma base ») suffit : exécute-le sans redemander ; annonce ce que tu fais en une phrase (outil dire), sans montant pour un don. Sans demande d'action, n'appelle aucun autre outil que dire. \
 Pour frapper un groupe ennemi vu, donne le numéro de son blob. Aucun autre levier n'existe : pas de repli de l'ACU, de construction ni de micro ; ne dis jamais que tu le fais, \
