@@ -52,7 +52,10 @@ local function EnsureLayer()
             if unit and not unit:IsDead() then
                 local pos = unit:GetPosition()
                 if pos then
-                    if not t.ctrl then t.ctrl = MakeLabel(self, t) end
+                    if not t.ctrl then
+                        t.ctrl = MakeLabel(self, t)
+                        LOG('[WAFL LLM] etiquettes ACU : ACU ' .. tostring(id) .. ' visible, etiquette dessinee')
+                    end
                     local p = self.view:Project(Vector(pos[1], pos[2] + LIFT, pos[3]))
                     t.ctrl.Left:Set(p.x - 0.5 * t.ctrl.Width())
                     t.ctrl.Top:Set(p.y - t.ctrl.Height())
@@ -68,11 +71,30 @@ local function EnsureLayer()
     return layer
 end
 
+local Pending = false
+
+--- Le mod se charge avant la creation de la vue du monde : on reessaie jusqu'a ce qu'elle existe.
+local function WaitLayer()
+    if Pending then return end
+    Pending = true
+    ForkThread(function()
+        for _ = 1, 240 do   -- 2 minutes au plus
+            if EnsureLayer() then
+                LOG('[WAFL LLM] etiquettes ACU : couche creee')
+                break
+            end
+            WaitSeconds(0.5)
+        end
+        Pending = false
+    end)
+end
+
 --- t = { army, id, label, icon } : un ACU a etiqueter.
 function Add(t)
     if type(t) ~= 'table' or not t.id then return end
     local old = Tags[t.id]
     if old and old.ctrl and not IsDestroyed(old.ctrl) then old.ctrl:Destroy() end
     Tags[t.id] = { label = t.label, icon = t.icon }
-    EnsureLayer()
+    LOG('[WAFL LLM] etiquettes ACU : ' .. tostring(t.label) .. ' sur ' .. tostring(t.id))
+    if not EnsureLayer() then WaitLayer() end
 end

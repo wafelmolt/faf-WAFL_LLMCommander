@@ -1,7 +1,7 @@
 //! Pool de modèles : un fournisseur par identifiant, choisi par IA depuis le lobby (option de
 //! joueur `WAFL_LLM`). Sources : `--model` répété, sinon `models.toml`, sinon le modèle par défaut.
 //! Le pont publie la liste (`inbox/models.lua`) pour que le lobby la lise sans saisie.
-use crate::llm::{Kind, Provider};
+use crate::llm::{Kind, Provider, Reasoning};
 use std::fmt::Write;
 
 #[derive(Debug)]
@@ -36,6 +36,33 @@ pub struct Spec {
     pub base_url: Option<String>,
     pub key_env: Option<String>,
     pub effort: Option<String>,
+    /// Mode de raisonnement (`auto`, `off`, `required`, `minimal|low|medium|high`).
+    pub reasoning: Option<Reasoning>,
+}
+
+/// Registre public des réglages conseillés par modèle (`docs/model-registry.toml`).
+const REGISTRY: &str = include_str!("../../docs/model-registry.toml");
+
+fn model_key(m: &str) -> String {
+    m.rsplit('/').next().unwrap_or(m).to_lowercase().replace('.', "-")
+}
+
+/// Mode de raisonnement conseillé par le registre pour ce modèle (comparaison sans préfixe
+/// fournisseur, sans casse, « 5.5 » = « 5-5 »).
+pub fn registry_reasoning(model: &str) -> Option<Reasoning> {
+    let want = model_key(model);
+    let mut current: Option<String> = None;
+    for line in REGISTRY.lines() {
+        let line = line.split(" #").next().unwrap_or("").trim();
+        if let Some(s) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+            current = Some(model_key(s.trim().trim_matches('"')));
+        } else if let (Some(c), Some((k, v))) = (&current, line.split_once('=')) {
+            if c == &want && k.trim() == "reasoning" {
+                return Reasoning::parse(v.trim().trim_matches('"'));
+            }
+        }
+    }
+    None
 }
 
 /// Icône du fournisseur d'après le nom du modèle, sinon l'adresse de l'API.
@@ -135,6 +162,11 @@ pub fn entry(d: &Defaults, s: Spec) -> Result<Entry, String> {
             "mode llm : la variable {key_env} est vide (clé API)"
         ));
     }
+    let reasoning = s
+        .reasoning
+        .clone()
+        .or_else(|| registry_reasoning(&model))
+        .unwrap_or_default();
     let id = if s.id.is_empty() { model.clone() } else { s.id };
     Ok(Entry {
         icon: s
@@ -151,6 +183,9 @@ pub fn entry(d: &Defaults, s: Spec) -> Result<Entry, String> {
             effort,
             extra_body: d.extra_body.clone(),
             max_tokens: d.max_tokens,
+            // non réglé dans models.toml : le registre conseille, sinon le pont apprend en jeu
+            reasoning,
+            learned: Default::default(),
         },
     })
 }
@@ -162,6 +197,7 @@ pub fn entry(d: &Defaults, s: Spec) -> Result<Entry, String> {
 /// provider = "anthropic"
 /// key_env = "ANTHROPIC_API_KEY"   # variable d'environnement de la clé, jamais la clé
 /// label = "Haiku 5.5"
+/// reasoning = "required"          # facultatif : auto (défaut), off, required, minimal|low|medium|high
 /// icon = "anthropic"             # facultatif : sinon déduit du modèle / de l'adresse (textures/llm/)
 /// ```
 pub fn from_toml(d: &Defaults, text: &str) -> Result<Vec<Entry>, String> {
@@ -182,6 +218,11 @@ pub fn from_toml(d: &Defaults, text: &str) -> Result<Vec<Entry>, String> {
                 "base_url" => sp.base_url = Some(v),
                 "key_env" => sp.key_env = Some(v),
                 "effort" => sp.effort = Some(v),
+                "reasoning" => {
+                    sp.reasoning = Some(Reasoning::parse(&v).ok_or(format!(
+                        "models.toml : reasoning inconnu « {v} » (auto, off, required, minimal, low, medium, high)"
+                    ))?)
+                }
                 "provider" => {
                     sp.kind = Some(Kind::parse(&v).ok_or(format!("fournisseur inconnu : {v}"))?)
                 }
@@ -250,6 +291,22 @@ mod tests {
         assert_eq!(
             render_lua(&p),
             "Models = {\n  { id = 'a', label = 'Qwen 8B', icon = 'qwen' },\n  { id = 'b/x', label = 'M2', icon = 'generic' },\n}\n"
+        );
+    }
+
+    #[test]
+    fn reasoning_key_and_registry() {
+        let t = "[a]\nmodel = \"m\"\nreasoning = \"required\"\n[b]\nmodel = \"google/gemini-3.5-flash-lite\"\n[c]\nmodel = \"m3\"\n";
+        let p = from_toml(&defaults(), t).unwrap();
+        assert_eq!(p[0].provider.reasoning, Reasoning::Required);
+        // non réglé : le registre conseille
+        assert_eq!(p[1].provider.reasoning, Reasoning::Required);
+        // inconnu du registre : auto
+        assert_eq!(p[2].provider.reasoning, Reasoning::Auto);
+        assert!(from_toml(&defaults(), "[a]\nmodel = \"m\"\nreasoning = \"zz\"\n").is_err());
+        assert_eq!(
+            registry_reasoning("anthropic/claude-haiku-5.5"),
+            registry_reasoning("claude-haiku-5-5")
         );
     }
 

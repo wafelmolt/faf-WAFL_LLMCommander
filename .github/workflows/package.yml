@@ -91,6 +91,9 @@ jobs:
 
       - name: Compilation Linux et Windows
         working-directory: bridge
+        env:
+          WAFL_GIT_SHA: ${{ github.sha }}
+          WAFL_GIT_BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
           cargo build --release
           cargo build --release --target x86_64-pc-windows-gnu
@@ -111,6 +114,11 @@ jobs:
         run: |
           python3 tools/test_power.py
           python3 tools/power_calibrate.py --selftest
+
+      - name: Audit de partie (log synthétique 0.3, schéma XSD)
+        run: |
+          sudo apt-get install -y libxml2-utils >/dev/null 2>&1 || true
+          python3 tools/test_audit.py
 
       - name: Test de bout en bout hors jeu
         run: tools/e2e.sh bridge/target/release/wafl-llm-bridge
