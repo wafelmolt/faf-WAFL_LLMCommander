@@ -882,6 +882,7 @@ function Forces(i)
     end)
     local units = brain:GetListOfUnits(cat, false) or {}
     local zones, order = {}, {}
+    local nowS = GetGameTimeSeconds()
     for n, u in ipairs(units) do
         if n > MAX_FORCES then break end
         if not u.Dead then
@@ -889,7 +890,7 @@ function Forces(i)
             local zn = ZoneOf(pos[1], pos[3])
             local g = zones[zn]
             if not g then
-                g = { zone = zn, n = 0, m = 0, x = 0, z = 0, air = 0, rn = 0, rs = 0, dry = 0, land = 0, lx = 0, lz = 0, l2 = 0, ac = 0, acx = 0, acz = 0, af = 0, afx = 0, afz = 0 }
+                g = { zone = zn, n = 0, m = 0, x = 0, z = 0, air = 0, rn = 0, rs = 0, dry = 0, land = 0, lfree = 0, lx = 0, lz = 0, l2 = 0, ac = 0, acx = 0, acz = 0, af = 0, afx = 0, afz = 0 }
                 zones[zn] = g
                 table.insert(order, zn)
             end
@@ -913,6 +914,10 @@ function Forces(i)
                 g.lx = g.lx + pos[1]
                 g.lz = g.lz + pos[3]
                 g.l2 = g.l2 + pos[1] * pos[1] + pos[3] * pos[3]
+                -- prenables par un repli : meme categorie que l'ordre, terminees, hors mission longue (compte seulement)
+                if LLMRetreat.LandCat() and EntityCategoryContains(LLMRetreat.LandCat(), u) and u:GetFractionComplete() >= 1 and not LLMRetreat.Busy(u, nowS) then
+                    g.lfree = g.lfree + 1
+                end
             end
             local res = Reserve(u)
             if res then
@@ -930,6 +935,7 @@ function Forces(i)
         if g.land > 0 then
             local cx, cz = g.lx / g.land, g.lz / g.land
             e.land = g.land
+            e.lfree = g.lfree
             e.lx = Round(cx)
             e.lz = Round(cz)
             e.gr = Round(math.sqrt(math.max(0, g.l2 / g.land - cx * cx - cz * cz)))  -- rayon quadratique moyen
@@ -2235,7 +2241,7 @@ end
 
 local function Lever(a, ok, why, quiet)
     Json.Emit('lever', { army = a.army, type = a.type, arg = a.kind or a.focus or a.phase or a.res or a.mode,
-        target = a.zone or a.to or (a.base and ('b' .. a.base)), ok = ok and true or false, why = why or '',
+        target = a.zone or a.to or (a.base and ('b' .. a.base)), group = a.group, ok = ok and true or false, why = why or '',
         quiet = quiet or nil, tick = GetGameTick() })
     if ok then return nil end
     return why
@@ -2914,7 +2920,23 @@ LLMRetreat = {
     KEY = 'M28UnitSpecialMicroActive', RESET = 'M28UnitTimeToResetMicro',
     MIN_UNITS = 6,                 -- DLAIPlatoons.MarchAsPlatoon refuse moins de 6 unites vivantes
     SPEED = 1.5,                   -- u/s : borne basse de la vitesse, pour le delai de marche
+    -- Mission longue = drapeau de micro encore actif pour plus de LONG_S secondes. Le poing et les marches de DLAI
+    -- (MarchWatch) le reposent toutes les 5 s sur 15 s (reste 10 a 15 s) ; la micro de combat de M28 (esquive) le
+    -- pose pour 1 a 5 s. Seule une mission longue exclut une unite du repli (partie 28254878 : un groupe qui perd est
+    -- au combat, donc souvent en micro courte ; l'exclure vidait le repli).
+    LONG_S = 8,
 }
+
+function LLMRetreat.Busy(u, now)
+    return u[LLMRetreat.KEY] and (u[LLMRetreat.RESET] or 0) - now > LLMRetreat.LONG_S
+end
+
+-- Unites terrestres de combat que le repli peut prendre (meme categorie pour le compte du releve et pour l'ordre).
+function LLMRetreat.LandCat()
+    return Memo('retreat_land', function()
+        return categories.LAND * categories.MOBILE * (categories.DIRECTFIRE + categories.INDIRECTFIRE) - categories.COMMAND - categories.ENGINEER
+    end)
+end
 
 function LLMRetreat.Unflag(units)
     local now = GetGameTimeSeconds()
@@ -2954,14 +2976,12 @@ Actions.retreat = function(a)
     local r = math.max(30, math.min(air and 200 or 100, tonumber(a.r) or 60))
     local cap = math.max(60, math.min(900, tonumber(a.cap) or 900))
     local now = GetGameTimeSeconds()
-    local cat = Memo('retreat_land', function()
-        return categories.LAND * categories.MOBILE * (categories.DIRECTFIRE + categories.INDIRECTFIRE) - categories.COMMAND - categories.ENGINEER
-    end)
+    local cat = LLMRetreat.LandCat()
     if air then cat = AirCat(a.role == 'chasse' and 'chasse' or 'frappe') end
     local units = {}
     local ok, near = pcall(brain.GetUnitsAroundPoint, brain, cat, { x, GetSurfaceHeight(x, z), z }, r, 'Ally')
     for _, u in ipairs(ok and near or {}) do
-        local busy = u[LLMRetreat.KEY] and (u[LLMRetreat.RESET] or 0) > now
+        local busy = LLMRetreat.Busy(u, now)
         if not u.Dead and u:GetAIBrain() == brain and u:GetFractionComplete() >= 1 and not busy then
             table.insert(units, u)
         end
@@ -2978,7 +2998,7 @@ Actions.retreat = function(a)
         return Lever(a, true, n .. ' unités aériennes vers la base, plafond ' .. cap .. ' s')
     end
     if n < LLMRetreat.MIN_UNITS then
-        return Lever(a, false, 'moins de ' .. LLMRetreat.MIN_UNITS .. ' unités libres dans le groupe (' .. n .. ', les autres sont en mission)')
+        return Lever(a, false, 'moins de ' .. LLMRetreat.MIN_UNITS .. ' unités libres dans le groupe (' .. n .. ', les autres sont en mission longue)')
     end
     local dist = math.sqrt((bx - x) * (bx - x) + (bz - z) * (bz - z))
     local timeout = math.max(60, math.min(300, math.ceil(dist / LLMRetreat.SPEED)))

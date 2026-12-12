@@ -56,7 +56,7 @@ function doscript(path, env)
 end
 categories = setmetatable({}, {__index = function(t, k) return {k} end,})
 local cm = {__mul = function(a, b) return a end, __sub = function(a, b) return a end, __add = function(a, b) return a end}
-for _, k in ipairs({"LAND","MOBILE","ENGINEER","AIR","NAVAL","STRUCTURE","EXPERIMENTAL","ALLUNITS","WALL","MASSPRODUCTION","ENERGYPRODUCTION","COMMAND","SUBCOMMANDER","ANTIMISSILE","SILO","NUKE","FACTORY","ARTILLERY","STRATEGIC"}) do
+for _, k in ipairs({"LAND","MOBILE","ENGINEER","AIR","NAVAL","STRUCTURE","EXPERIMENTAL","ALLUNITS","WALL","MASSPRODUCTION","ENERGYPRODUCTION","COMMAND","SUBCOMMANDER","ANTIMISSILE","SILO","NUKE","FACTORY","ARTILLERY","STRATEGIC","DIRECTFIRE","INDIRECTFIRE"}) do
   categories[k] = setmetatable({k}, cm)
 end
 local Brain = {}

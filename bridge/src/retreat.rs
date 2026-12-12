@@ -144,6 +144,8 @@ pub struct AirForce {
 pub struct ZoneForce {
     pub zone: String,
     pub land: i64,
+    /// unités terrestres prenables par un repli (le sim exclut celles en mission longue)
+    pub free: i64,
     pub chasse: AirForce,
     pub frappe: AirForce,
     pub x: f64,
@@ -187,6 +189,8 @@ pub fn parse_forces(intel: &Value) -> Vec<ZoneForce> {
             Some(ZoneForce {
                 zone: f["zone"].as_str()?.to_string(),
                 land: f["land"].as_i64().unwrap_or(0),
+                // vieux sim sans `lfree` : on suppose tout prenable
+                free: f["lfree"].as_i64().or_else(|| f["land"].as_i64()).unwrap_or(0),
                 chasse: air("ac", "acx", "acz"),
                 frappe: air("af", "afx", "afz"),
                 // centre des unités terrestres (lx, lz) ; à défaut, celui de toutes les unités de la zone
@@ -244,8 +248,13 @@ pub struct Group {
     pub z: f64,
     pub r: f64,
     pub land: i64,
+    /// unités que le sim peut réellement prendre pour un repli (hors mission longue) ; l'air : égal à `land`
+    pub free: i64,
     /// "" pour le sol, "chasse" ou "frappe" pour l'air
     pub role: &'static str,
+    /// notre force dans le groupe, et zones autour (où l'ennemi est cherché)
+    pub own: Side,
+    pub near: Vec<String>,
     /// ennemis vus autour du groupe (zones et voisines) et leur estimation floue
     pub seen: Side,
     pub est: Side,
@@ -275,41 +284,59 @@ fn components(pts: &[(f64, f64)], d: f64) -> Vec<usize> {
     comp
 }
 
+/// Fusionne chaque amas de moins de `min` unités à l'amas le plus proche, quelle que soit la distance
+/// (règle de Thibaud : les petits groupes se joignent au groupe de rôle similaire le plus proche).
+fn merge_small(cl: &mut Vec<Vec<usize>>, min: i64, n_of: &dyn Fn(&[usize]) -> i64, cen: &dyn Fn(&[usize]) -> (f64, f64)) {
+    while cl.len() > 1 {
+        let Some(k) = (0..cl.len()).filter(|&k| n_of(&cl[k]) < min).min_by_key(|&k| n_of(&cl[k])) else { break };
+        let (kx, kz) = cen(&cl[k]);
+        let d = |j: usize| {
+            let (x, z) = cen(&cl[j]);
+            dist(kx, kz, x, z)
+        };
+        let j = (0..cl.len()).filter(|&j| j != k).min_by(|&a, &b| d(a).partial_cmp(&d(b)).unwrap_or(std::cmp::Ordering::Equal)).unwrap_or(0);
+        let small = cl.remove(k);
+        let j = if j > k { j - 1 } else { j };
+        cl[j].extend(small);
+    }
+}
+
 pub fn groups(forces: &[ZoneForce], power: &Power) -> Vec<Group> {
     let zs: Vec<&ZoneForce> = forces.iter().filter(|f| f.land > 0).collect();
     let comp = components(&zs.iter().map(|z| (z.x, z.z)).collect::<Vec<_>>(), MERGE_DIST);
     let conf = power.conf.clamp(CONF_FLOOR, 1.0);
+    let mut cl: Vec<Vec<usize>> = Vec::new();
+    for (i, c) in comp.iter().enumerate() {
+        match cl.iter_mut().find(|m| comp[m[0]] == *c) {
+            Some(m) => m.push(i),
+            None => cl.push(vec![i]),
+        }
+    }
+    let n_of = |m: &[usize]| m.iter().map(|&i| zs[i].land).sum::<i64>();
+    let cen = |m: &[usize]| {
+        let n = n_of(m) as f64;
+        (m.iter().map(|&i| zs[i].x * zs[i].land as f64).sum::<f64>() / n, m.iter().map(|&i| zs[i].z * zs[i].land as f64).sum::<f64>() / n)
+    };
+    merge_small(&mut cl, MIN_UNITS, &n_of, &cen);
     let mut out = Vec::new();
-    let mut seen_comp = Vec::new();
-    for &k in &comp {
-        if seen_comp.contains(&k) {
-            continue;
-        }
-        seen_comp.push(k);
-        let members: Vec<&&ZoneForce> = zs.iter().zip(&comp).filter(|(_, c)| **c == k).map(|(z, _)| z).collect();
-        let land: i64 = members.iter().map(|m| m.land).sum();
-        let (mut sx, mut sz) = (0.0, 0.0);
-        for m in &members {
-            sx += m.x * m.land as f64;
-            sz += m.z * m.land as f64;
-        }
-        let (x, z) = (sx / land as f64, sz / land as f64);
-        let r = members.iter().map(|m| dist(m.x, m.z, x, z) + m.r).fold(0.0, f64::max).clamp(R_MIN, R_MAX);
-        let heavy = members.iter().max_by_key(|m| m.land).map(|m| m.zone.clone()).unwrap_or_default();
+    for m in &cl {
+        let (x, z) = cen(m);
+        let r = m.iter().map(|&i| dist(zs[i].x, zs[i].z, x, z) + zs[i].r).fold(0.0, f64::max).clamp(R_MIN, R_MAX);
+        let heavy = m.iter().max_by_key(|&&i| zs[i].land).map(|&i| zs[i].zone.clone()).unwrap_or_default();
         let (mut own, mut seen) = (Side::default(), Side::default());
-        let mut near: Vec<&str> = Vec::new();
-        for m in &members {
-            if let Some((o, _)) = power.zones.get(&m.zone) {
+        let mut near: Vec<String> = Vec::new();
+        for &i in m {
+            if let Some((o, _)) = power.zones.get(&zs[i].zone) {
                 own.add(*o);
             }
-            for nz in around(&m.zone) {
-                if !near.contains(&nz) {
-                    near.push(nz);
+            for nz in around(&zs[i].zone) {
+                if !near.iter().any(|n| n == nz) {
+                    near.push(nz.to_string());
                 }
             }
         }
         for nz in &near {
-            if let Some((_, e)) = power.zones.get(*nz) {
+            if let Some((_, e)) = power.zones.get(nz) {
                 seen.add(*e);
             }
         }
@@ -319,8 +346,11 @@ pub fn groups(forces: &[ZoneForce], power: &Power) -> Vec<Group> {
             x,
             z,
             r,
-            land,
+            land: n_of(m),
+            free: m.iter().map(|&i| zs[i].free).sum(),
             role: "",
+            own,
+            near,
             seen,
             est,
             ratio: ratio(own, est),
@@ -356,39 +386,26 @@ pub fn air_groups(forces: &[ZoneForce], power: &Power) -> Vec<Group> {
             let n = n_of(m) as f64;
             (m.iter().map(|&i| zs[i].1.x * zs[i].1.n as f64).sum::<f64>() / n, m.iter().map(|&i| zs[i].1.z * zs[i].1.n as f64).sum::<f64>() / n)
         };
-        while cl.len() > 1 {
-            let Some(k) = (0..cl.len()).filter(|&k| n_of(&cl[k]) < AIR_MIN_UNITS).min_by_key(|&k| n_of(&cl[k])) else { break };
-            let (kx, kz) = cen(&cl[k]);
-            let j = (0..cl.len())
-                .filter(|&j| j != k)
-                .min_by(|&a, &b| {
-                    let (da, db) = (dist(kx, kz, cen(&cl[a]).0, cen(&cl[a]).1), dist(kx, kz, cen(&cl[b]).0, cen(&cl[b]).1));
-                    da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
-                })
-                .unwrap_or(0);
-            let small = cl.remove(k);
-            let j = if j > k { j - 1 } else { j };
-            cl[j].extend(small);
-        }
+        merge_small(&mut cl, AIR_MIN_UNITS, &n_of, &cen);
         for m in &cl {
             let (x, z) = cen(m);
             let r = m.iter().map(|&i| dist(zs[i].1.x, zs[i].1.z, x, z)).fold(0.0, f64::max).clamp(60.0, 200.0);
             let heavy = m.iter().max_by_key(|&&i| zs[i].1.n).map(|&i| zs[i].0.zone.clone()).unwrap_or_default();
             let (mut own, mut seen) = (Side::default(), Side::default());
-            let mut near: Vec<&str> = Vec::new();
+            let mut near: Vec<String> = Vec::new();
             for &i in m {
                 let zone = zs[i].0.zone.as_str();
                 if let Some(a) = power.air.get(zone) {
                     own.add(if role == "chasse" { a.chasse } else { a.frappe });
                 }
                 for nz in around(zone) {
-                    if !near.contains(&nz) {
-                        near.push(nz);
+                    if !near.iter().any(|n| n == nz) {
+                        near.push(nz.to_string());
                     }
                 }
             }
             for nz in &near {
-                if let Some(a) = power.air.get(*nz) {
+                if let Some(a) = power.air.get(nz) {
                     seen.add(a.aa_enemy);
                 }
             }
@@ -399,7 +416,10 @@ pub fn air_groups(forces: &[ZoneForce], power: &Power) -> Vec<Group> {
                 z,
                 r,
                 land: n_of(m),
+                free: n_of(m),
                 role,
+                own,
+                near,
                 seen,
                 est,
                 ratio: ratio(own, est),
@@ -420,7 +440,13 @@ struct Active {
     since: f64,
     cap_s: f64,
     ok: u32,
-    calm: u32,
+    /// menace qui a causé le repli : estimée à l'entrée, mise à jour seulement si de l'ennemi est revu autour de
+    /// la zone d'origine (« pas de nouvelles » n'est pas « menace levée » : l'intel part avec le groupe)
+    threat: Side,
+    near: Vec<String>,
+    /// le sim a accepté l'ordre ; sans accusé, aucune condition de sortie n'est évaluée
+    acked: bool,
+    waited: u32,
 }
 
 /// Ce que le pont montre au LLM et journalise pour un groupe.
@@ -440,6 +466,11 @@ pub struct Eval {
     pub active: bool,
     /// relevés consécutifs en déficit
     pub streak: u32,
+    /// unités que le sim peut prendre (hors mission longue)
+    pub free: i64,
+    /// ennemi estimé et zones où on le cherche : base de la menace figée du repli
+    est: Side,
+    near: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -455,6 +486,8 @@ pub struct Tracker {
     power: Option<Power>,
     active: Vec<Active>,
     streak: HashMap<String, u32>,
+    /// groupe dont le sim a refusé le repli → nombre d'unités libres à ce moment : pas reproposé tant qu'il ne change pas
+    blocked: HashMap<String, i64>,
     starts: Vec<f64>,
     hist: Vec<(f64, f64)>,
     rate: f64,
@@ -516,16 +549,15 @@ impl Tracker {
         self.rate = if now - t0 < 30.0 { 1.0 } else { ((total - low) / ((now - t0) / 60.0)).max(1.0) };
     }
 
-    /// Nouveau relevé. `power` = None entre deux mesures de puissance (la dernière est gardée).
+    /// Nouveau relevé. `power` = None entre deux mesures de puissance : rien n'est évalué, car `forces` change à chaque
+    /// relevé et la puissance par zone date de la dernière mesure (groupe vu dans une zone sans puissance : R = 0 à tort,
+    /// partie 28254878). Groupes, déficits et sorties ne bougent donc qu'aux relevés où les deux sont du même instant.
     /// Retourne les replis à terminer ; `self.last` donne l'évaluation de chaque groupe.
     pub fn update(&mut self, now: f64, forces: &[ZoneForce], power: Option<Power>, killed: i64, lost: i64) -> Update {
-        if let Some(p) = power {
-            self.power = Some(p);
-        }
-        let Some(p) = self.power.clone() else {
-            self.last.clear();
+        let Some(p) = power else {
             return Update::default();
         };
+        self.power = Some(p.clone());
         let gs = if self.air { air_groups(forces, &p) } else { groups(forces, &p) };
         let total: f64 = gs.iter().map(|g| g.land as f64).sum();
         self.measure_rate(now, total);
@@ -540,7 +572,8 @@ impl Tracker {
             if g.land < self.min_units() {
                 continue;
             }
-            let deficit = g.ratio < th.enter && g.seen.n > 0.0;
+            // déficit = mesuré ET réalisable : le pont ne propose jamais un repli que le sim ne peut pas exécuter
+            let deficit = g.ratio < th.enter && g.seen.n > 0.0 && g.free >= self.min_units() && self.blocked.get(&g.id) != Some(&g.free);
             let streak = if deficit { self.streak.get(&g.id).copied().unwrap_or(0) + 1 } else { 0 };
             streaks.insert(g.id.clone(), streak);
             let md = self.merge_dist() * 1.5;
@@ -549,19 +582,36 @@ impl Tracker {
                 let mut a = self.active.remove(k);
                 a.x = g.x;
                 a.z = g.z;
-                a.ok = if g.ratio >= th.exit { a.ok + 1 } else { 0 };
-                a.calm = if g.seen.n <= 0.0 { a.calm + 1 } else { 0 };
-                let reason = if now - a.since >= a.cap_s {
-                    Some("plafond de sécurité")
-                } else if a.ok >= CONFIRM {
-                    Some("force reconstituée")
-                } else if a.calm >= CONFIRM {
-                    Some("menace levée")
-                } else if g.ratio >= th.enter && killed >= lost && lost + killed > 0 {
-                    Some("bilan renversé")
+                let mut reason = None;
+                if !a.acked {
+                    // le sim n'a rien répondu depuis l'ordre : on renonce au bout de 2 mesures
+                    a.waited += 1;
+                    if a.waited >= CONFIRM {
+                        reason = Some("sans accusé du sim");
+                    }
                 } else {
-                    None
-                };
+                    // la menace figée ne change que si de l'ennemi est revu autour de la zone d'origine
+                    let mut e = Side::default();
+                    for nz in &a.near {
+                        if let Some((_, s)) = p.zones.get(nz) {
+                            e.add(*s);
+                        }
+                    }
+                    if e.n > 0.0 {
+                        a.threat = e.scale(1.0 / p.conf.clamp(CONF_FLOOR, 1.0));
+                    }
+                    let r = ratio(g.own, a.threat);
+                    a.ok = if r >= th.exit { a.ok + 1 } else { 0 };
+                    reason = if now - a.since >= a.cap_s {
+                        Some("plafond de sécurité")
+                    } else if a.ok >= CONFIRM {
+                        Some("force reconstituée")
+                    } else if r >= th.enter && killed >= lost && lost + killed > 0 {
+                        Some("bilan renversé")
+                    } else {
+                        None
+                    };
+                }
                 match reason {
                     Some(r) => up.ends.push(End { id: a.id.clone(), reason: r }),
                     None => keep.push(a),
@@ -587,12 +637,18 @@ impl Tracker {
                 deficit,
                 active: keep.iter().any(|a| a.id == g.id),
                 streak,
+                free: g.free,
+                est: g.est,
+                near: g.near.clone(),
             });
         }
         // repli dont le groupe n'existe plus (détruit ou sous le minimum) : on le clôt
         for a in std::mem::take(&mut self.active) {
             up.ends.push(End { id: a.id, reason: "groupe disparu" });
         }
+        // une levée de blocage : le groupe a changé de taille libre, ou n'existe plus
+        let sizes: HashMap<String, i64> = evals.iter().map(|e| (e.id.clone(), e.free)).collect();
+        self.blocked.retain(|id, f| sizes.get(id) == Some(f));
         self.active = keep;
         self.streak = streaks;
         let total: f64 = evals.iter().map(|e| e.land as f64).sum();
@@ -672,12 +728,43 @@ impl Tracker {
         }
         let e = cand.clone();
         let cap_s = safety_cap(e.land as f64, e.ratio, e.th.exit, self.rate);
-        self.active.push(Active { id: e.id.clone(), role: e.role, x: e.x, z: e.z, since: now, cap_s, ok: 0, calm: 0 });
+        self.active.push(Active {
+            id: e.id.clone(),
+            role: e.role,
+            x: e.x,
+            z: e.z,
+            since: now,
+            cap_s,
+            ok: 0,
+            threat: e.est,
+            near: e.near.clone(),
+            acked: false,
+            waited: 0,
+        });
         self.starts.push(now);
         if let Some(l) = self.last.iter_mut().find(|l| l.id == e.id) {
             l.active = true;
         }
         Ok(e)
+    }
+
+    /// Le sim a accepté le repli : les conditions de sortie s'évaluent à partir de maintenant.
+    pub fn ack(&mut self, id: &str) {
+        if let Some(a) = self.active.iter_mut().find(|a| a.id == id) {
+            a.acked = true;
+        }
+    }
+
+    /// Le sim a refusé le repli : il n'a jamais eu lieu. Le groupe n'est reproposé que si son nombre d'unités libres change.
+    pub fn refuse(&mut self, id: &str) {
+        if let Some(k) = self.active.iter().position(|a| a.id == id) {
+            self.active.remove(k);
+            self.starts.pop();
+            if let Some(l) = self.last.iter_mut().find(|l| l.id == id) {
+                l.active = false;
+                self.blocked.insert(id.to_string(), l.free);
+            }
+        }
     }
 
     /// Plafond de sécurité du repli en cours d'un groupe (s), pour le sim.
