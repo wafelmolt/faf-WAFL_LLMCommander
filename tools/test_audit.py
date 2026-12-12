@@ -41,14 +41,17 @@ BRIDGE = """[WAFL] pont LLM v0.3.0 — auteur Wafèlmolt
 [pont] === partie : /x/game_999.log ===
 [llm] IA2 (AI: Gong Adaptive) [Gemini 3.5 Flash-Lite] réfléchit…
 [llm] erreur : HTTP 400 : Reasoning is mandatory for this endpoint and cannot be disabled.
+[llm] fini (error) : premier texte - ms, total 300 ms
 [llm] IA2 (AI: Gong Adaptive) [Gemini 3.5 Flash-Lite] réfléchit… (alerte automatique)
 [llm] erreur : HTTP 400 : Reasoning is mandatory for this endpoint and cannot be disabled.
+[llm] fini (error) : premier texte - ms, total 310 ms
 [llm] IA4 (AI: Gong Adaptive) [Haiku 5.5] réfléchit…
 [llm] serveur occupé (HTTP 429), nouvel essai dans 2000 ms
-[llm] fini (end_turn) : premier texte 900 ms, total 1500 ms, fournisseur Anthropic
-[vue] IA4 (AI: Gong Adaptive) → frapper le blob 7 : refusé (blob 7 absent du dernier relevé d'équipe (disparu ou plus vu) ; à la place : zone SE (3 mobile(s) vus : terre 3, air 0, mer 0))
-[vue] IA4 (AI: Gong Adaptive) éclairage de la zone E : part vue de l'air 20 % < seuil 45 %
-[vue] IA4 (AI: Gong Adaptive) éclairage de la zone E : fin (part vue rétablie)
+[llm] fini (tool_calls) : premier texte 900 ms, total 1500 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[llm] IA4 (AI: Gong Adaptive) [Haiku 5.5] réfléchit… (point stratégique)
+[llm] IA2 (AI: Gong Adaptive) [Gemini 3.5 Flash-Lite] réfléchit… (point stratégique)
+[llm] fini (tool_calls) : premier texte 600 ms, total 700 ms, fournisseur Google / google/gemini-3.5-flash-lite
+[llm] fini (tool_calls) : premier texte 3000 ms, total 3100 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
 [repli] IA4 (AI: Gong Adaptive) groupe Z3 en déficit : R 0.70 < seuil 1.00 (sortie 1.30), 12 unités contre ≈ 25 estimées
 [repli] IA4 (AI: Gong Adaptive) groupe Z3 : repli (LLM), R 0.70 < 1.00, sortie à 1.30, plafond 300 s, centre (10, 20) rayon 30
 [repli] IA4 (AI: Gong Adaptive) groupe Z3 : fin (force reconstituée)
@@ -57,8 +60,11 @@ BRIDGE = """[WAFL] pont LLM v0.3.0 — auteur Wafèlmolt
 [repli] IA4 (AI: Gong Adaptive) groupe aérien CHASSE-Z1 : fin (groupe disparu)
 [repli] IA4 (AI: Gong Adaptive) repli général (sans LLM) : 55 % des unités en déficit, seuil d'entrée 45 %, de sortie 30 %
 [repli] IA4 (AI: Gong Adaptive) repli général : fin (forces reconstituées)
-[cible] équipe 1 cible t7 Visible
-[cible] équipe 1 cible t7 Destroyed
+[vue] IA4 (AI: Gong Adaptive) → frapper le blob 7 : refusé (blob 7 absent du dernier relevé d'équipe (disparu ou plus vu) ; à la place : zone SE (3 mobile(s) vus : terre 3, air 0, mer 0))
+[vue] IA4 (AI: Gong Adaptive) éclairage de la zone E : part vue de l'air 20 % < seuil 45 %
+[vue] IA4 (AI: Gong Adaptive) éclairage de la zone E : fin (part vue rétablie)
+[cible] équipe 1 cible 7 Blob (433, 65) valeur 72312 : Confirmed
+[cible] équipe 1 cible 7 Blob (433, 65) valeur 72312 : Destroyed
 === arrêt du pont ===
 """
 
@@ -81,10 +87,11 @@ def main():
         assert arm['2'].get('modele') == 'Gemini 3.5 Flash-Lite' and arm['4'].get('modele') == 'Haiku 5.5', arm['2'].attrib
         mods = {m.get('nom'): m for m in r.iter(NS + 'modele')}
         g = mods['Gemini 3.5 Flash-Lite']
-        assert (g.get('appels'), g.get('reussites'), g.get('erreursHttp')) == ('2', '0', '2'), g.attrib
+        assert (g.get('appels'), g.get('reussites'), g.get('erreursHttp')) == ('3', '1', '2'), g.attrib
+        assert g.get('fournisseur') == 'Google', g.attrib   # pas de fournisseur d'un autre modèle
         assert g.find(NS + 'erreur').get('code') == '400' and g.find(NS + 'erreur').get('n') == '2'
         h = mods['Haiku 5.5']
-        assert (h.get('reussites'), h.get('erreursHttp'), h.get('reessais'), h.get('fournisseur')) == ('1', '0', '1', 'Anthropic')
+        assert (h.get('appels'), h.get('reussites'), h.get('erreursHttp'), h.get('fournisseur')) == ('2', '2', '0', 'Claude Platform on AWS'), h.attrib   # fini chevauchés : pas de réussite > appels
         bil = {b.get('nature'): b for b in r.iter(NS + 'bilan')}
         assert (bil['terre'].get('entrees'), bil['terre'].get('ordres'), bil['terre'].get('viaLLM'), bil['terre'].get('finForce')) == ('1', '1', '1', '1')
         assert (bil['air'].get('entrees'), bil['air'].get('sansLLM'), bil['air'].get('finDisparu')) == ('1', '1', '1')
