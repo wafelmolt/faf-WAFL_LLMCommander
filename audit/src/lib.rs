@@ -1,9 +1,10 @@
 //! Audit d'une partie [WAFL] LLM Commander (port de `tools/audit.py`), sans appel au LLM.
 //!
-//! Plugin « middleware » de `wafl-reporting` (ABI v1, voir `crates/plugin-example` du dépôt faf-WAFL_Reporting) :
-//! exports `memory`, `alloc`, `meta` et `run`. Entrée de `run` : `{"game_id", "files": {nom: texte}, "now"?}` ;
-//! sortie : `{"files": {"audit-<id>.xml": texte}}` (rien si la partie n'a aucun relevé WAFLLLM) ou `{"error": …}`.
-//! Build : `cargo build --release --target wasm32-unknown-unknown` → `wafl_audit.wasm`.
+//! Plugin « middleware » de `wafl-reporting`, ABI 1.0 (contract/plugin-abi/CONTRACT.md du dépôt faf-WAFL_Reporting) :
+//! module sans import, exports `memory`, `alloc`, `meta` et `run`. Entrée de `run` : `{"game_id", "now", "files"}` ;
+//! sortie : `{"files": {"audit-<id>.xml": texte}}` (rien si la partie n'a aucun relevé WAFLLLM) ou `{"error": {"code": n}}`
+//! (codes documentés dans `audit.errors.json`).
+//! Build : `cargo build --release --target wasm32-unknown-unknown` → `wafl_audit.wasm`, à livrer sous le nom `audit.wasm`.
 use serde_json::{json, Value};
 
 mod analyze;
@@ -15,8 +16,9 @@ mod packet; // décodage base 52 / LZ / deltas : le même code que le pont
 mod py;
 mod xml;
 
-/// L'horloge n'existe pas en `wasm32-unknown-unknown` : l'hôte donne `now` (ISO 8601), sinon l'époque.
-const EPOCH: &str = "1970-01-01T00:00:00+00:00";
+/// Codes d'erreur propres au plugin (`audit.errors.json`).
+const ERR_BAD_INPUT: u32 = 1001;
+const ERR_NO_NOW: u32 = 1002;
 
 /// Audit d'une partie : `None` si le log n'a aucun relevé (partie sans le mod).
 pub fn audit(game_id: &str, game_log: &str, bridge_log: Option<&str>, now: &str) -> Option<String> {
@@ -31,12 +33,17 @@ pub fn audit(game_id: &str, game_log: &str, bridge_log: Option<&str>, now: &str)
     Some(xml::to_xml(&a, game_id, now))
 }
 
-fn run_json(input: &[u8]) -> Value {
-    let Ok(v) = serde_json::from_slice::<Value>(input) else { return json!({ "error": "entrée illisible" }) };
-    let id = v["game_id"].as_str().unwrap_or_default();
+fn error(code: u32) -> Value {
+    json!({ "error": { "code": code } })
+}
+
+pub fn run_json(input: &[u8]) -> Value {
+    let Ok(v) = serde_json::from_slice::<Value>(input) else { return error(ERR_BAD_INPUT) };
+    let Some(id) = v["game_id"].as_str().filter(|s| !s.is_empty()) else { return error(ERR_BAD_INPUT) };
+    // pas d'horloge en wasm32-unknown-unknown : la date de génération vient de l'hôte
+    let Some(now) = v["now"].as_str() else { return error(ERR_NO_NOW) };
     let file = |n: &str| v["files"][n].as_str();
     let Some(game) = file(&format!("game_{id}.log")) else { return json!({ "files": {} }) };
-    let now = v["now"].as_str().unwrap_or(EPOCH);
     match audit(id, game, file("bridge.log"), now) {
         Some(x) => json!({ "files": { format!("audit-{id}.xml"): x } }),
         None => json!({ "files": {} }),
@@ -58,7 +65,10 @@ pub extern "C" fn alloc(len: u32) -> *mut u8 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn meta() -> u64 {
-    leak(json!({ "name": "audit", "version": env!("CARGO_PKG_VERSION"), "needs": ["game_{id}.log", "bridge.log"] }))
+    leak(json!({
+        "abi": "1.0", "vendor": "wafl", "name": "audit", "version": env!("CARGO_PKG_VERSION"),
+        "needs": ["game_{id}.log", "bridge.log"], "provides": ["audit-{id}.xml"]
+    }))
 }
 
 /// # Safety

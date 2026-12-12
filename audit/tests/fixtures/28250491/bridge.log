@@ -1,0 +1,1296 @@
+[WAFL] pont LLM v0.2.0 — auteur Wafèlmolt
+[pont] === partie : /home/t.faurie/.faforever/logs/game_28250491.log ===
+[pont] jeu prêt (UI), prochain lot attendu : Some(1)
+[pont] Wafls accepte la collecte des données
+[base] 1437 fiches d'unités chargées depuis les blueprints de la partie
+[chat] Fernando (AI: Gong Adaptive) (IA) : Analysing map (M28 v29), wait a minute
+[chat] Fernando (AI: Gong Adaptive) (IA) : Detected SIM mods  DarkLegacy Units;  Veterancy Unlimited;  DarkLegacyAI;  Adaptive Shields;  Smart Formations;  Strategic Escalation FAF;  Research Mode;  Area Reclaim;  [WAFL] Supply Network;  [WAFL] DarkLegacy Hotfix;  Area Attack;  [WAFL] LLM Commander;  [WAFL] Lobby Limits Patch (Dark Legacy + ResearchMode + DLAI);  [WAFL] Perf;  [WAFL] Station de recherche;  [WAFL] ResearchMode Pacing Patch;  [WAFL] SupplyNetwork DLAI Compat;  AreaMexBuild;  [WAFL] DarkLegacyAI Coop Patch;  LegacyACU;  DarkLegacy.  (v29) if you come across M28AI issues with these settings/mods let maudlin27 know via Discord
+[pont] jeu prêt (sim), état toutes les 10 s de jeu
+[pont] IA pilotées (option de lobby) : all
+[pont]   armée 1 : Wafls (humain) équipe lobby 2, alliés réels [3]
+[pont]   armée 2 : Fernando (AI: Gong Adaptive) (IA) équipe lobby 1, alliés réels [4]
+[pont]   armée 3 : Oum-Ullehesh (AI: Gong Adaptive) (IA) équipe lobby 2, alliés réels [1]
+[pont]   armée 4 : Spyder (AI: Gong Adaptive) (IA) équipe lobby 1, alliés réels [2]
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : gl hf
+[ravitaillement] (alerte réseau de ravitaillement de Oum-Ullehesh (AI: Gong Adaptive) : énergie insuffisante, surplus -34 E/s, stock 9 %, 0 relais ; les relais coupés laissent les unités sans ravitaillement : produire de l'énergie avant d'étendre le réseau)
+[stratégie] point d'équipe décidé par Fernando (AI: Gong Adaptive) pour 2 IA
+[llm] Fernando (AI: Gong Adaptive) réfléchit… (point d'équipe, avec réflexion)
+[jetons] prompt ≈4988 : état 757, chat 304, base 0, consignes 1383, outils 1447, système 1095
+[llm] Fernando (AI: Gong Adaptive) appelle l'outil role {"role":"attaque"}
+[rôles] Fernando (AI: Gong Adaptive) → ATTAQUE (frappes régulières sur l'ennemi : posture rush ou contre, production militaire)
+[rôles] Spyder (AI: Gong Adaptive) → SOUTIEN (tient les bases et fait l'éco : posture tortue ou tech, production éco/défense)
+[llm] fini (tool_calls) : premier texte 3010 ms, total 3022 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 9200 en entrée, 209 en sortie
+[llm] coût 0.00102 $ (total 0.0010 $ / budget 0.5 $)
+[stratégie] point périodique de Oum-Ullehesh (AI: Gong Adaptive)
+[llm] Oum-Ullehesh (AI: Gong Adaptive) réfléchit… (point stratégique, avec réflexion)
+[jetons] prompt ≈4071 : état 906, chat 291, base 0, consignes 840, outils 937, système 1095
+[llm] Oum-Ullehesh (AI: Gong Adaptive) appelle l'outil eco {"minutes":5,"mode":"prioritaire"}
+[levier] Oum-Ullehesh (AI: Gong Adaptive) → priorité économie (5 min)
+[pont] → lot 1 écrit (1 action(s))
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (promesse de don retirée : aucun don possible ici) : Énergie à sec chez nous deux : je passe en priorité économie pour construire des générateurs.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (point stratégique, en attente) : Wafls, ta masse est pleine, dépense-la en usines et ingénieurs.
+[llm] fini (tool_calls) : premier texte 3397 ms, total 3416 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 7505 en entrée, 541 en sortie
+[llm] coût 0.00102 $ (total 0.0020 $ / budget 0.5 $)
+[pont] ← lot 1 lu par le jeu en 686 ms
+[pont] → lot 2 écrit (1 action(s))
+[pont] pont maître enregistré par le sim (source 1)
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : posture TECH appliqué (5 min)
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : focus tech appliqué (5 min)
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : eco on appliqué (5 min)
+[pont] ← lot 2 lu par le jeu en 600 ms
+[pont] ✓ lot 2 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Wafls, ta masse est pleine, dépense-la en usines et ingénieurs.
+[chat] Wafls : ia nrj
+[llm] Oum-Ullehesh (AI: Gong Adaptive) réfléchit…
+[jetons] prompt ≈3877 : état 931, chat 385, base 0, consignes 375, outils 1089, système 1095
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Wafls demande de l'énergie : son stock est à 0% avec une dépense de 172/s.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Je lui donne de l'énergie maintenant.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) appelle l'outil don {"joueur":"Wafls","montant":1000,"ressource":"energie"}
+[levier] Oum-Ullehesh (AI: Gong Adaptive) → donner energie 1000 à Wafls
+[pont] → lot 3 écrit (1 action(s))
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (promesse de don, en attente de sa balise) : Wafls, je t'envoie de l'énergie.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) : Construis des générateurs vite, et dépense ta masse pleine en usines et ingénieurs.
+[llm] fini (tool_calls) : premier texte 696 ms, total 1440 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 7249 en entrée, 242 en sortie
+[llm] coût 0.00085 $ (total 0.0029 $ / budget 0.5 $)
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (promesse de don retirée : aucune balise de don) : Wafls, je t'envoie de l'énergie.
+[pont] ← lot 3 lu par le jeu en 459 ms
+[pont] → lot 4 écrit (1 action(s))
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : give energy à Wafls appliqué (1000)
+[pont] ← lot 4 lu par le jeu en 400 ms
+[pont] ✓ lot 4 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : (1000 d'énergie envoyés à Wafls)
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Construis des générateurs vite, et dépense ta masse pleine en usines et ingénieurs.
+[veille] poste avancé de Spyder (AI: Gong Adaptive) en zone C (286, 254) passe en danger CRITIQUE : 1 ennemi(s) à portée (≈36000 de masse) : Spyder (AI: Gong Adaptive) est prévenue
+[llm] Spyder (AI: Gong Adaptive) réfléchit… (alerte automatique)
+[jetons] prompt ≈3231 : état 1083, chat 350, base 0, consignes 411, outils 289, système 1095
+[pont] → lot 5 écrit (1 action(s))
+[pont] ← lot 5 lu par le jeu en 499 ms
+[levier] ✓ Spyder (AI: Gong Adaptive) : mark  (Danger CRITIQUE : poste avancé de Spyder (AI: Gong Adaptive))
+[pont] ✓ lot 5 appliqué
+[llm] Spyder (AI: Gong Adaptive) (réflexion, non dite) : Je vois un poste avancé en zone C en danger critique, face à une masse ennemie estimée à 36000 — trop lourde pour une intervention de ma part.
+[llm] Spyder (AI: Gong Adaptive) (réflexion, non dite) : Je n'ai pas de force libre suffisante pour un ordre, et mon rôle est le soutien : je préviens l'équipe et je me replie.
+[llm] Spyder (AI: Gong Adaptive) : Poste avancé en zone C en danger critique, gros blob ennemi sur place ; je ne peux pas le tenir, je le laisse se replier.
+[équipe IA] Spyder (AI: Gong Adaptive) (muet, échange interne) : Poste avancé en zone C en danger critique, gros blob ennemi sur place ; je ne peux pas le tenir, je le laisse se replier.
+[llm] Spyder (AI: Gong Adaptive) : Gardez les bases NE.
+[équipe IA] Spyder (AI: Gong Adaptive) (muet, échange interne) : Gardez les bases NE.
+[pont] → lot 6 écrit (1 action(s))
+[consigne] Spyder (AI: Gong Adaptive) → Fernando (AI: Gong Adaptive) : Poste avancé zone C en danger critique face à un gros blob ennemi, je ne peux pas le défendre. Peux-tu couvrir le repli vers la base NE ?
+[équipe IA] Spyder (AI: Gong Adaptive) (muet, échange interne) : Fernando (AI: Gong Adaptive), Poste avancé zone C en danger critique face à un gros blob ennemi, je ne peux pas le défendre. Peux-tu couvrir le repli vers la base NE ?
+[base] 3 extrait(s) pour Fernando (AI: Gong Adaptive) : ACU et SACU face au ravitaillement, Iya, Le Bercail
+[llm] Fernando (AI: Gong Adaptive) réfléchit…
+[jetons] prompt ≈4610 : état 1516, chat 218, base 130, consignes 465, outils 1184, système 1095
+[llm] fini (tool_calls) : premier texte 803 ms, total 2434 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 6188 en entrée, 351 en sortie
+[llm] coût 0.00079 $ (total 0.0037 $ / budget 0.5 $)
+[pont] ← lot 6 lu par le jeu en 467 ms
+[levier] ✓ Spyder (AI: Gong Adaptive) : mark  C (C : 7 terre 1 air 3 bât (+2))
+[pont] ✓ lot 6 appliqué
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Spyder demande de couvrir le repli depuis la zone C.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Mes ordres de combat sont retirés (0 unité terrestre libre), donc je ne peux pas envoyer de groupe défendre.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je ne peux qu'informer. Je réponds à Spyder et je signale la situation.
+[llm] Fernando (AI: Gong Adaptive) : Spyder, je n'ai aucune force terrestre libre pour couvrir ton repli depuis la zone C ; garde ton poste en repli vers la base NE, je reste en attaque sur la zone S.
+[équipe IA] Fernando (AI: Gong Adaptive) (muet, échange interne) : Spyder, je n'ai aucune force terrestre libre pour couvrir ton repli depuis la zone C ; garde ton poste en repli vers la base NE, je reste en attaque sur la zone S.
+[pont] → lot 7 écrit (2 action(s))
+[llm] fini (tool_calls) : premier texte 677 ms, total 1525 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 8653 en entrée, 215 en sortie
+[llm] coût 0.00097 $ (total 0.0047 $ / budget 0.5 $)
+[pont] ← lot 7 lu par le jeu en 141 ms
+[levier] ✓ Fernando (AI: Gong Adaptive) : mark  C (C : 6 terre 1 air 3 bât (+2))
+[levier] ✓ Fernando (AI: Gong Adaptive) : mark  S (S : 3 air 5 bât (+4))
+[pont] ✓ lot 7 appliqué
+[veille] poste avancé de Spyder (AI: Gong Adaptive) en zone C (286, 254) passe en danger CRITIQUE : 2 ennemi(s) à portée (≈36054 de masse) : Fernando (AI: Gong Adaptive) est prévenue
+[llm] Fernando (AI: Gong Adaptive) réfléchit… (alerte automatique)
+[jetons] prompt ≈3325 : état 1077, chat 270, base 0, consignes 412, outils 469, système 1095
+[pont] → lot 8 écrit (1 action(s))
+[pont] ← lot 8 lu par le jeu en 99 ms
+[levier] ✓ Fernando (AI: Gong Adaptive) : mark  (Danger CRITIQUE : poste avancé de Spyder (AI: Gong Adaptive))
+[pont] ✓ lot 8 appliqué
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je ne vois pas d'ordre à donner sans risque ici : le poste de Spyder en zone C est critique, mais mon groupe est loin et sans force terrestre libre suffisante.
+[llm] Fernando (AI: Gong Adaptive) : Poste avancé de Spyder en zone C critique face à un gros blob ennemi ; je n'ai pas de force terrestre libre à y envoyer à temps, repli vers la base NE conseillé.
+[équipe IA] Fernando (AI: Gong Adaptive) (muet, échange interne) : Poste avancé de Spyder en zone C critique face à un gros blob ennemi ; je n'ai pas de force terrestre libre à y envoyer à temps, repli vers la base NE conseillé.
+[llm] fini (tool_calls) : premier texte 689 ms, total 1520 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 6300 en entrée, 179 en sortie
+[llm] coût 0.00072 $ (total 0.0054 $ / budget 0.5 $)
+[équilibre] Oum-Ullehesh (AI: Gong Adaptive) → Wafls : Wafls, je te donne mon extracteur T1 en zone SO (47, 507), déjà construit.
+[pont] → lot 9 écrit (1 action(s))
+[pont] ← lot 9 lu par le jeu en 500 ms
+[pont] ✓ lot 9 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Wafls, je te donne mon extracteur T1 en zone SO (47, 507), déjà construit.
+[stratégie] point d'équipe décidé par Fernando (AI: Gong Adaptive) pour 2 IA
+[llm] Fernando (AI: Gong Adaptive) réfléchit… (point d'équipe)
+[jetons] prompt ≈5968 : état 1569, chat 284, base 0, consignes 1392, outils 1626, système 1095
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je fais le point : je suis en attaque, mes groupes sont plutôt groupés en N, un blob ennemi (blob 2, 8 unités, ≈36510 de masse) est immobile en zone S.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je ne peux pas le frapper, il est bien plus lourd que ma force.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Spyder est en soutien et tient les bases.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Ma production est en orientation normale et ma phase DLAI est en turtle depuis 2 minutes ; le rapport terre (24 contre ≥7) est favorable, donc je privilégie une posture de pression.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je passe en posture rush pour mettre la pression, sans toucher au rôle de Spyder.
+[llm] Fernando (AI: Gong Adaptive) appelle l'outil posture {"minutes":5,"posture":"rush"}
+[levier] Fernando (AI: Gong Adaptive) → posture rush (5 min)
+[pont] → lot 10 écrit (1 action(s))
+[llm] Fernando (AI: Gong Adaptive) appelle l'outil production {"minutes":5,"orientation":"terre"}
+[levier] Fernando (AI: Gong Adaptive) → production terre (5 min)
+[llm] Fernando (AI: Gong Adaptive) appelle l'outil recherche {"cible":"pv_acu"}
+[levier] Fernando (AI: Gong Adaptive) → recherche pv_acu
+[llm] fini (tool_calls) : premier texte 795 ms, total 2324 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 11119 en entrée, 406 en sortie
+[llm] coût 0.00131 $ (total 0.0067 $ / budget 0.5 $)
+[pont] ← lot 10 lu par le jeu en 476 ms
+[pont] → lot 11 écrit (2 action(s))
+[levier] ✓ Fernando (AI: Gong Adaptive) : posture RUSH appliqué (5 min)
+[pont] ← lot 11 lu par le jeu en 600 ms
+[levier] ✓ Fernando (AI: Gong Adaptive) : focus land appliqué (5 min)
+[levier] ✓ Fernando (AI: Gong Adaptive) : research pv_acu appliqué (acu_hp)
+[pont] ✓ lot 11 appliqué
+[stratégie] point périodique de Oum-Ullehesh (AI: Gong Adaptive)
+[llm] Oum-Ullehesh (AI: Gong Adaptive) réfléchit… (point stratégique)
+[jetons] prompt ≈4681 : état 1336, chat 153, base 0, consignes 840, outils 1255, système 1095
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Je regarde l'état : pas de menace sur les bases, Wafls gaspille de la masse (stock plein) et manque d'énergie.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Ma posture TECH est imposée pour encore 114 s donc je ne la change pas.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Je peux pousser un ordre offensif sur une cible repérée : zone C a des unités ennemies en baisse (terre 2, ing 1), mon groupe C est léger (4 unités).
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Pas de blob ennemi nettement visible à frapper, donc je n'envoie rien.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Je donne un conseil à Wafls sur l'économie.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (point stratégique, en attente) : Wafls, ta masse est pleine (2174) et ton énergie est à zéro : construis des générateurs et lance des usines ou ingénieurs pour dépenser la masse.
+[llm] fini (tool_calls) : premier texte 659 ms, total 2094 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 8672 en entrée, 299 en sortie
+[llm] coût 0.00102 $ (total 0.0077 $ / budget 0.5 $)
+[équilibre] (20, 465) pour Wafls : regroupé avec la prochaine annonce
+[chat] Wafls : ia nrj
+[llm] Oum-Ullehesh (AI: Gong Adaptive) réfléchit…
+[jetons] prompt ≈4244 : état 1224, chat 136, base 0, consignes 375, outils 1412, système 1095
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Wafls demande de l'énergie : il est à sec (0 %, dépense 376/s pour 220/s).
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Je lui envoie de l'énergie maintenant.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) appelle l'outil don {"joueur":"Wafls","montant":1200,"ressource":"energie"}
+[levier] Oum-Ullehesh (AI: Gong Adaptive) → donner energie 1200 à Wafls
+[pont] → lot 12 écrit (1 action(s))
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (promesse de don, en attente de sa balise) : Wafls, je t'envoie de l'énergie tout de suite.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) : Construis des générateurs, ta production tient à peine 220/s contre 376/s dépensés.
+[llm] fini (tool_calls) : premier texte 661 ms, total 1606 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 7911 en entrée, 251 en sortie
+[llm] coût 0.00092 $ (total 0.0086 $ / budget 0.5 $)
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (promesse de don retirée : aucune balise de don) : Wafls, je t'envoie de l'énergie tout de suite.
+[pont] ← lot 12 lu par le jeu en 294 ms
+[pont] → lot 13 écrit (1 action(s))
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : give energy à Wafls appliqué (1200)
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : (1200 d'énergie envoyés à Wafls)
+[pont] ← lot 13 lu par le jeu en 600 ms
+[pont] ✓ lot 13 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Construis des générateurs, ta production tient à peine 220/s contre 376/s dépensés.
+[équilibre] Oum-Ullehesh (AI: Gong Adaptive) → Wafls : Wafls, je te donne mon extracteur T1 en zone SO (10, 465), déjà construit (et 1 autre(s) depuis ma dernière annonce).
+[pont] → lot 14 écrit (1 action(s))
+[pont] ← lot 14 lu par le jeu en 199 ms
+[pont] ✓ lot 14 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Wafls, je te donne mon extracteur T1 en zone SO (10, 465), déjà construit (et 1 autre(s) depuis ma dernière annonce).
+[équilibre] (112, 378) pour Wafls : regroupé avec la prochaine annonce
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : focus normal appliqué (fin)
+[signal] Wafls : Déplacement en zone N
+[llm] Oum-Ullehesh (AI: Gong Adaptive) réfléchit… (signal d'un joueur)
+[jetons] prompt ≈3672 : état 1096, chat 272, base 0, consignes 270, outils 937, système 1095
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Zone N : 9 terre, 6 ingénieurs et 7 bâtiments ennemis repérés, en hausse de 12 unités sur 15 s ; prudence avec ton ravitaillement.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) : Wafls, en zone N on voit 9 terre, 6 ingénieurs et 7 bâtiments ennemis, et ça monte vite (+12) : avance avec ton groupe, sans t'isoler.
+[pont] → lot 15 écrit (2 action(s))
+[llm] fini (tool_calls) : premier texte 759 ms, total 1599 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 6935 en entrée, 187 en sortie
+[llm] coût 0.00079 $ (total 0.0094 $ / budget 0.5 $)
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Moving to your signal and holding.
+[pont] ← lot 15 lu par le jeu en 401 ms
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : mark  N (N : 9 terre 7 bât (+12))
+[pont] ✓ lot 15 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Wafls, en zone N on voit 9 terre, 6 ingénieurs et 7 bâtiments ennemis, et ça monte vite (+12) : avance avec ton groupe, sans t'isoler.
+[stratégie] point d'équipe décidé par Fernando (AI: Gong Adaptive) pour 2 IA
+[llm] Fernando (AI: Gong Adaptive) réfléchit… (point d'équipe)
+[jetons] prompt ≈5953 : état 1724, chat 119, base 0, consignes 1388, outils 1626, système 1095
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Analyse rapide : ton camp a une masse à sec (demande 87/s pour 57/s), et les ingénieurs meurent à répétition.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Tu es en rush avec 42 terre contre au moins 16 terre ennemie vue, et ton rapport terre est favorable (98 contre ≥16).
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Spyder tient en tortue, ce qui est cohérent avec son rôle.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : L'ennemi vu en zone C (7 terre) et S (2 terre) : un groupe en zone C est en hausse, ce qui pourrait être une cible.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je frappe le groupe ennemi en zone C avec ton groupe d'attaque N, sans ordre défensif, et je laisse Spyder continuer son éco.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Pas de changement de posture (rush encore 133 s, verrouillé).
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je n'ai pas de blob numéroté : je frappe par zone.
+[llm] Fernando (AI: Gong Adaptive) appelle l'outil ordre {"action":"frapper","zone":"C"}
+[levier] Fernando (AI: Gong Adaptive) → frapper zone C
+[pont] → lot 16 écrit (1 action(s))
+[llm] Fernando (AI: Gong Adaptive) appelle l'outil recherche {"cible":"pv_acu"}
+[levier] Fernando (AI: Gong Adaptive) → recherche pv_acu
+[llm] Fernando (AI: Gong Adaptive) appelle l'outil eco {"ia":"Fernando (AI: Gong Adaptive)","minutes":3,"mode":"prioritaire"}
+[levier] Fernando (AI: Gong Adaptive) → priorité économie (3 min) : refusé (posture RUSH gardée encore 418 s, aucun changement avant)
+[llm] fini (length) : premier texte 706 ms, total 3111 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 11083 en entrée, 600 en sortie
+[llm] coût 0.00141 $ (total 0.0108 $ / budget 0.5 $)
+[pont] ← lot 16 lu par le jeu en 390 ms
+[pont] → lot 17 écrit (1 action(s))
+[levier] ✓ Fernando (AI: Gong Adaptive) : order strike C appliqué
+[pont] ← lot 17 lu par le jeu en 600 ms
+[levier] ✓ Fernando (AI: Gong Adaptive) : research pv_acu appliqué (acu_hp)
+[pont] ✓ lot 17 appliqué
+[stratégie] point périodique de Oum-Ullehesh (AI: Gong Adaptive)
+[llm] Oum-Ullehesh (AI: Gong Adaptive) réfléchit… (point stratégique)
+[jetons] prompt ≈4987 : état 1638, chat 334, base 0, consignes 840, outils 1078, système 1095
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Analyse rapide : nos totaux terre 59 contre au moins 43 vus (estimation ennemie ~29 terre vue, donc notre supériorité terrestre est nette), air 23 contre 5 vus, ingénieurs 69 contre 24.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Problème principal : nos ingénieurs meurent à répétition (8 perdus récemment), et l'échange est à 1:1.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Notre économie est forte (énergie 1160/s, masse 56/s).
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Une posture rush est recommandée pour la pression, mais la phase DLAI est en TURTLE depuis 20 s (venant du pilote, sa raison peut encore persister) et posture est bloquée avant 223 s.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Je ne peux donc pas changer la posture.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Je peux en revanche utiliser la recherche (2 points) pour les PV d'ACU, utile en milieu de partie, et un ordre de frappe sur la zone C où l'ennemi est en hausse (terre 18), mais le bloc terre n'est pas assez grand pour frapper (2 unités libres seulement), donc pas d'ordre.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Je ne change pas la production : la masse est correcte et l'orientation actuelle convient.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Je lance la recherche de PV d'ACU, utile pour tenir le front.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) appelle l'outil recherche {"cible":"pv_acu"}
+[levier] Oum-Ullehesh (AI: Gong Adaptive) → recherche pv_acu
+[pont] → lot 18 écrit (1 action(s))
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (point stratégique, en attente) : Wafls, nos ingénieurs tombent en construisant hors base : garde-les sous défenses près de la base SO.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (point stratégique, en attente) : Je lance la recherche de PV pour mon ACU.
+[llm] fini (tool_calls) : premier texte 691 ms, total 3510 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 9317 en entrée, 576 en sortie
+[llm] coût 0.00122 $ (total 0.0120 $ / budget 0.5 $)
+[pont] ← lot 18 lu par le jeu en 291 ms
+[pont] → lot 19 écrit (2 action(s))
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : research pv_acu appliqué (acu_hp)
+[pont] ← lot 19 lu par le jeu en 600 ms
+[pont] ✓ lot 19 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Wafls, nos ingénieurs tombent en construisant hors base : garde-les sous défenses près de la base SO.
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Je lance la recherche de PV pour mon ACU.
+[équilibre] Oum-Ullehesh (AI: Gong Adaptive) → Wafls : Wafls, je te donne mon extracteur T1 en zone SO (52, 382), déjà construit (et 1 autre(s) depuis ma dernière annonce).
+[pont] → lot 20 écrit (1 action(s))
+[pont] ← lot 20 lu par le jeu en 99 ms
+[pont] ✓ lot 20 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Wafls, je te donne mon extracteur T1 en zone SO (52, 382), déjà construit (et 1 autre(s) depuis ma dernière annonce).
+[équilibre] (122, 378) pour Wafls : regroupé avec la prochaine annonce
+[équilibre] (187, 488) pour Wafls : regroupé avec la prochaine annonce
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : If only the unit cap was higher...
+[levier] ✓ Fernando (AI: Gong Adaptive) : focus normal appliqué (fin)
+[stratégie] point d'équipe décidé par Fernando (AI: Gong Adaptive) pour 2 IA
+[llm] Fernando (AI: Gong Adaptive) réfléchit… (point d'équipe, avec réflexion)
+[jetons] prompt ≈5787 : état 1516, chat 152, base 0, consignes 1397, outils 1626, système 1095
+[llm] Fernando (AI: Gong Adaptive) appelle l'outil ordre {"action":"frapper","zone":"C"}
+[levier] Fernando (AI: Gong Adaptive) → frapper zone C
+[pont] → lot 21 écrit (1 action(s))
+[llm] Fernando (AI: Gong Adaptive) appelle l'outil eco {"minutes":5,"mode":"prioritaire"}
+[levier] Fernando (AI: Gong Adaptive) → priorité économie (5 min) : refusé (posture RUSH gardée encore 235 s, aucun changement avant)
+[llm] Fernando (AI: Gong Adaptive) (promesse de don retirée : aucun don possible ici) : Je frappe la zone C où un groupe ennemi léger est repéré, et je passe mon économie en priorité pendant 5 minutes pour relever mon revenu de masse.
+[llm] fini (tool_calls) : premier texte 4427 ms, total 4438 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 10745 en entrée, 739 en sortie
+[llm] coût 0.00144 $ (total 0.0135 $ / budget 0.5 $)
+[pont] ← lot 21 lu par le jeu en 564 ms
+[levier] ✓ Fernando (AI: Gong Adaptive) : order strike C appliqué
+[pont] ✓ lot 21 appliqué
+[stratégie] point périodique de Oum-Ullehesh (AI: Gong Adaptive)
+[llm] Oum-Ullehesh (AI: Gong Adaptive) réfléchit… (point stratégique, avec réflexion)
+[jetons] prompt ≈5155 : état 1619, chat 343, base 0, consignes 840, outils 1255, système 1095
+[llm] Oum-Ullehesh (AI: Gong Adaptive) appelle l'outil production {"minutes":5,"orientation":"terre"}
+[levier] Oum-Ullehesh (AI: Gong Adaptive) → production terre (5 min)
+[pont] → lot 22 écrit (1 action(s))
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (point stratégique, en attente) : Wafls, ta masse est pleine à 94% et ton énergie tombe à 9% : construis des générateurs et dépense la masse en usines ou ingénieurs.
+[llm] fini (tool_calls) : premier texte 4414 ms, total 4427 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 9582 en entrée, 703 en sortie
+[llm] coût 0.00131 $ (total 0.0148 $ / budget 0.5 $)
+[pont] ← lot 22 lu par le jeu en 175 ms
+[pont] → lot 23 écrit (1 action(s))
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : focus land appliqué (5 min)
+[pont] ← lot 23 lu par le jeu en 500 ms
+[pont] ✓ lot 23 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Wafls, ta masse est pleine à 94% et ton énergie tombe à 9% : construis des générateurs et dépense la masse en usines ou ingénieurs.
+[équilibre] Oum-Ullehesh (AI: Gong Adaptive) → Wafls : Wafls, je te donne mon extracteur T1 en zone O (6, 339), déjà construit (et 2 autre(s) depuis ma dernière annonce).
+[pont] → lot 24 écrit (1 action(s))
+[pont] ← lot 24 lu par le jeu en 600 ms
+[pont] ✓ lot 24 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Wafls, je te donne mon extracteur T1 en zone O (6, 339), déjà construit (et 2 autre(s) depuis ma dernière annonce).
+[équilibre] Oum-Ullehesh (AI: Gong Adaptive) → Wafls : Wafls, je te donne mon extracteur T1 en zone C (187, 333), déjà construit.
+[pont] → lot 25 écrit (1 action(s))
+[pont] ← lot 25 lu par le jeu en 199 ms
+[pont] ✓ lot 25 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Wafls, je te donne mon extracteur T1 en zone C (187, 333), déjà construit.
+[stratégie] point d'équipe décidé par Fernando (AI: Gong Adaptive) pour 2 IA
+[llm] Fernando (AI: Gong Adaptive) réfléchit… (point d'équipe)
+[jetons] prompt ≈6092 : état 1855, chat 136, base 0, consignes 1378, outils 1626, système 1095
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Analyse rapide : pas de menace près de nos bases, notre armée terre (165) dépasse nettement ce qu'on voit de l'ennemi (≥13, estimé ~6), et nous avons l'avantage en terre et bâtiments.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Mon groupe est en posture rush (je ne peux pas la changer avant 56 s).
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Ingénieurs perdus à répétition : Spyder et moi devrions construire sous défense.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Spyder est en soutien, il dépense peu de masse (18/s sur 75) : je lui suggère de passer en éco prioritaire pour dépenser son stock.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Pour la pression, zone SE a 3 unités terre ennemies repérées et en hausse : je frappe ce secteur avec mon groupe C.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Ordres : frapper zone SE avec mon groupe (attaque).
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Pour Spyder : eco prioritaire 5 min.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Pour l'équipe, un seul message.
+[llm] Fernando (AI: Gong Adaptive) appelle l'outil ordre {"action":"frapper","zone":"SE"}
+[levier] Fernando (AI: Gong Adaptive) → frapper zone SE
+[pont] → lot 26 écrit (1 action(s))
+[llm] Fernando (AI: Gong Adaptive) appelle l'outil eco {"ia":"Spyder (AI: Gong Adaptive)","minutes":5,"mode":"prioritaire"}
+[équipe] Fernando (AI: Gong Adaptive) ordonne à Spyder (AI: Gong Adaptive) : eco prioritaire 5
+[levier] Spyder (AI: Gong Adaptive) → priorité économie (5 min)
+[llm] fini (length) : premier texte 801 ms, total 3231 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 11373 en entrée, 600 en sortie
+[llm] coût 0.00144 $ (total 0.0162 $ / budget 0.5 $)
+[pont] ← lot 26 lu par le jeu en 670 ms
+[pont] → lot 27 écrit (1 action(s))
+[levier] ✓ Fernando (AI: Gong Adaptive) : order strike SE appliqué
+[pont] ← lot 27 lu par le jeu en 300 ms
+[levier] ✓ Spyder (AI: Gong Adaptive) : posture TECH appliqué (5 min)
+[levier] ✓ Spyder (AI: Gong Adaptive) : focus tech appliqué (5 min)
+[levier] ✓ Spyder (AI: Gong Adaptive) : eco on appliqué (5 min)
+[pont] ✓ lot 27 appliqué
+[stratégie] point périodique de Oum-Ullehesh (AI: Gong Adaptive)
+[llm] Oum-Ullehesh (AI: Gong Adaptive) réfléchit… (point stratégique)
+[jetons] prompt ≈4823 : état 1488, chat 319, base 0, consignes 840, outils 1078, système 1095
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Analyse rapide : mon économie est forte (masse 57/s, stock 99 %, énergie 97 %), mais je gaspille de la masse et je perds beaucoup d'ingénieurs et de masse dans des combats défavorables.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Ma posture est en DLAI TURTLE depuis 360 s.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Face à l'ennemi vu (terre ≥117 contre mes 31, mais la zone C et la zone N grossissent), je ne peux pas frapper.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : La bonne action : dépenser la masse en production terrestre (ma production land tourne déjà) et prendre la recherche de PV pour l'ACU, plus utile en milieu de partie.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Je ne change pas la posture (tortue justifiée face à la hausse en zone N et C).
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Je lance une recherche de points de vie pour l'ACU, puis j'annonce la consigne.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) appelle l'outil recherche {"cible":"pv_acu"}
+[levier] Oum-Ullehesh (AI: Gong Adaptive) → recherche pv_acu
+[pont] → lot 28 écrit (1 action(s))
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (point stratégique, en attente) : Wafls, construis des générateurs vite, ton énergie est à sec.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (point stratégique, en attente) : Moi je dépense ma masse en unités terrestres et je renforce mon ACU.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (point stratégique, en attente) : Pas d'attaque tant que l'ennemi grossit en zone N et C.
+[llm] fini (tool_calls) : premier texte 743 ms, total 2919 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 8916 en entrée, 461 en sortie
+[llm] coût 0.00112 $ (total 0.0174 $ / budget 0.5 $)
+[pont] ← lot 28 lu par le jeu en 382 ms
+[pont] → lot 29 écrit (3 action(s))
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : research pv_acu appliqué (acu_hp)
+[pont] ← lot 29 lu par le jeu en 600 ms
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : mark  N (N : 15 terre 12 bât (+16))
+[pont] ✓ lot 29 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Moi je dépense ma masse en unités terrestres et je renforce mon ACU.
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Pas d'attaque tant que l'ennemi grossit en zone N et C.
+[chat] Wafls : ia nrj bcp
+[llm] Oum-Ullehesh (AI: Gong Adaptive) réfléchit…
+[jetons] prompt ≈4487 : état 1488, chat 296, base 0, consignes 376, outils 1230, système 1095
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Wafls manque d'énergie : je lui donne de l'énergie maintenant.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) appelle l'outil don {"joueur":"Wafls","montant":1500,"ressource":"energie"}
+[levier] Oum-Ullehesh (AI: Gong Adaptive) → donner energie 1500 à Wafls
+[pont] → lot 30 écrit (1 action(s))
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (promesse de don, en attente de sa balise) : Wafls, je t'envoie de l'énergie tout de suite.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) : Construis aussi des générateurs, ta réserve est à sec alors que ta masse est pleine.
+[llm] fini (tool_calls) : premier texte 776 ms, total 1545 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 8384 en entrée, 225 en sortie
+[llm] coût 0.00095 $ (total 0.0183 $ / budget 0.5 $)
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (promesse de don retirée : aucune balise de don) : Wafls, je t'envoie de l'énergie tout de suite.
+[pont] ← lot 30 lu par le jeu en 255 ms
+[pont] → lot 31 écrit (1 action(s))
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : give energy à Wafls appliqué (1500)
+[pont] ← lot 31 lu par le jeu en 600 ms
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : (1500 d'énergie envoyés à Wafls)
+[pont] ✓ lot 31 appliqué
+[veille] poste avancé de Spyder (AI: Gong Adaptive) en zone C (326, 248) passe en danger CRITIQUE : 1 ennemi(s) à portée (≈36000 de masse) : Fernando (AI: Gong Adaptive) est prévenue
+[llm] Fernando (AI: Gong Adaptive) réfléchit… (alerte automatique)
+[jetons] prompt ≈3526 : état 1409, chat 139, base 0, consignes 412, outils 469, système 1095
+[pont] → lot 32 écrit (1 action(s))
+[pont] ← lot 32 lu par le jeu en 199 ms
+[levier] ✓ Fernando (AI: Gong Adaptive) : mark  (Danger CRITIQUE : poste avancé de Spyder (AI: Gong Adaptive))
+[pont] ✓ lot 32 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Construis aussi des générateurs, ta réserve est à sec alors que ta masse est pleine.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je note l'alerte : le poste avancé de Spyder en zone C est en danger critique, mais aucun ennemi n'est repéré dans cette zone à cet instant, et notre groupe principal y est déjà (39 unités).
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Pas d'ordre défensif nécessaire : mon groupe est en place pour frapper.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je préviens l'équipe.
+[llm] Fernando (AI: Gong Adaptive) : Poste avancé de Spyder en zone C en danger critique, mais notre groupe principal (39 unités) est déjà en zone C : je le garde en frappe, pas de défense immobilisante.
+[équipe IA] Fernando (AI: Gong Adaptive) (muet, échange interne) : Poste avancé de Spyder en zone C en danger critique, mais notre groupe principal (39 unités) est déjà en zone C : je le garde en frappe, pas de défense immobilisante.
+[llm] Fernando (AI: Gong Adaptive) : Ingénieurs : construisez à l'abri sous défenses.
+[équipe IA] Fernando (AI: Gong Adaptive) (muet, échange interne) : Ingénieurs : construisez à l'abri sous défenses.
+[pont] → lot 33 écrit (1 action(s))
+[llm] fini (tool_calls) : premier texte 670 ms, total 1811 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 6699 en entrée, 253 en sortie
+[llm] coût 0.00080 $ (total 0.0191 $ / budget 0.5 $)
+[pont] ← lot 33 lu par le jeu en 589 ms
+[levier] ✓ Fernando (AI: Gong Adaptive) : mark  C (C : 2 bât (+2))
+[pont] ✓ lot 33 appliqué
+[veille] ACU de Oum-Ullehesh (AI: Gong Adaptive) en zone C (204, 295) passe en danger moyen : 6 ennemi(s) à portée (≈1203 de masse) : Oum-Ullehesh (AI: Gong Adaptive) est prévenue
+[llm] Oum-Ullehesh (AI: Gong Adaptive) réfléchit… (alerte automatique)
+[jetons] prompt ≈3291 : état 1450, chat 224, base 0, consignes 411, outils 109, système 1095
+[pont] → lot 34 écrit (1 action(s))
+[pont] ← lot 34 lu par le jeu en 199 ms
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : mark  (Danger moyen : ACU de Oum-Ullehesh (AI: Gong Adaptive))
+[pont] ✓ lot 34 appliqué
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Je ne donne aucun ordre : le groupe est trop faible et les leviers d'ordre sont retirés.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Le danger sur mon ACU reste moyen, je surveille.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) : Mon ACU en zone C a 6 ennemis à portée, danger moyen ; je ne peux pas envoyer de renfort maintenant, je surveille.
+[pont] → lot 35 écrit (2 action(s))
+[llm] Oum-Ullehesh (AI: Gong Adaptive) : Wafls, ta masse est pleine et ton énergie à sec : construis des générateurs et dépense la masse en usines.
+[llm] fini (tool_calls) : premier texte 711 ms, total 1704 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 6328 en entrée, 245 en sortie
+[llm] coût 0.00076 $ (total 0.0199 $ / budget 0.5 $)
+[pont] ← lot 35 lu par le jeu en 196 ms
+[pont] → lot 36 écrit (1 action(s))
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : mark  C (C : 24 terre 3 air 7 bât (-14))
+[pont] ← lot 36 lu par le jeu en 400 ms
+[pont] ✓ lot 36 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Mon ACU en zone C a 6 ennemis à portée, danger moyen ; je ne peux pas envoyer de renfort maintenant, je surveille.
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Wafls, ta masse est pleine et ton énergie à sec : construis des générateurs et dépense la masse en usines.
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : I cant hear myself think with all those pings
+[haut fait] Oum-Ullehesh (AI: Gong Adaptive) : ≈2469 de masse détruite en 30 s (d'habitude ≈474) : Oum-Ullehesh (AI: Gong Adaptive) réagit
+[llm] Oum-Ullehesh (AI: Gong Adaptive) réfléchit… (haut fait)
+[jetons] prompt ≈2713 : état 955, chat 285, base 0, consignes 267, outils 109, système 1095
+[llm] Oum-Ullehesh (AI: Gong Adaptive) : Belle frappe, on vient de détruire près de 2469 de masse ennemie en 30 secondes.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) : Profitons-en pour pousser pendant que leurs rangs sont clairsemés.
+[pont] → lot 37 écrit (2 action(s))
+[llm] fini (tool_calls) : premier texte 736 ms, total 1191 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 5196 en entrée, 110 en sortie
+[llm] coût 0.00057 $ (total 0.0204 $ / budget 0.5 $)
+[pont] ← lot 37 lu par le jeu en 109 ms
+[pont] ✓ lot 37 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Belle frappe, on vient de détruire près de 2469 de masse ennemie en 30 secondes.
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Profitons-en pour pousser pendant que leurs rangs sont clairsemés.
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : focus normal appliqué (fin)
+[stratégie] point d'équipe décidé par Fernando (AI: Gong Adaptive) pour 2 IA
+[llm] Fernando (AI: Gong Adaptive) réfléchit… (point d'équipe)
+[jetons] prompt ≈5778 : état 1514, chat 145, base 0, consignes 1396, outils 1626, système 1095
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Analyse rapide : nos totaux terre 176 contre ≥16 vus, air 16 contre ≥5 : nous sommes nettement supérieurs en ce qu'on voit.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Mais les pertes sont défavorables (1.7 perdue pour 1 détruite) et les ingénieurs meurent à répétition hors base.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Ma posture TECH vient du pilote, Spyder est déjà en TECH : je ne la change pas.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Le groupe principal est en zone C, sous-approvisionné (29 %, 8 à sec).
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Il faut replier ce groupe sur une base pour éviter de continuer à perdre, puis relancer une frappe ciblée.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je ne veux pas bloquer ma force 40 s sans menace sur un ACU, donc je choisis une frappe ciblée sur le blob ennemi le plus proche de nos forces : la zone NO (terre 4, en hausse) est la cible la plus lisible, avec un groupe plus léger que nos 19 unités en N.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je frappe la zone NO avec le groupe de la zone N, en gardant la zone C en réserve.
+[llm] Fernando (AI: Gong Adaptive) appelle l'outil ordre {"action":"frapper","zone":"NO"}
+[levier] Fernando (AI: Gong Adaptive) → frapper zone NO
+[pont] → lot 38 écrit (1 action(s))
+[llm] Fernando (AI: Gong Adaptive) (point stratégique, en attente) : Ingénieurs : construisez uniquement sous défenses de la base, on perd trop d'ingénieurs hors abri.
+[llm] Fernando (AI: Gong Adaptive) (point stratégique, en attente) : Je frappe la zone NO, où l'ennemi grossit (terre 4).
+[llm] fini (tool_calls) : premier texte 789 ms, total 3257 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 10706 en entrée, 557 en sortie
+[llm] coût 0.00135 $ (total 0.0218 $ / budget 0.5 $)
+[équipe IA] Fernando (AI: Gong Adaptive) (muet, échange interne) : Ingénieurs : construisez uniquement sous défenses de la base, on perd trop d'ingénieurs hors abri.
+[équipe IA] Fernando (AI: Gong Adaptive) (muet, échange interne) : Je frappe la zone NO, où l'ennemi grossit (terre 4).
+[pont] ← lot 38 lu par le jeu en 244 ms
+[pont] → lot 39 écrit (1 action(s))
+[levier] ✓ Fernando (AI: Gong Adaptive) : order strike NO appliqué
+[pont] ← lot 39 lu par le jeu en 600 ms
+[levier] ✓ Fernando (AI: Gong Adaptive) : mark  NO (NO : 4 terre (+3))
+[pont] ✓ lot 39 appliqué
+[stratégie] point périodique de Oum-Ullehesh (AI: Gong Adaptive)
+[llm] Oum-Ullehesh (AI: Gong Adaptive) réfléchit… (point stratégique)
+[jetons] prompt ≈5138 : état 1701, chat 245, base 0, consignes 840, outils 1255, système 1095
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Analyse rapide : ma masse est à sec (demande 219/s pour 70/s) alors que Wafls a sa masse pleine et son énergie à sec.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Mes forces terrestres dominent (164 contre au moins 62 vus), mon ACU est sans danger, et la phase tech tourne.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Le plus utile : rester en posture rush pour pousser, et corriger l'économie.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Je pousse sur la posture rush, et je donne de l'énergie à Wafls n'est pas possible (don limité à l'énergie 10050, mais le message précédent indique un don déjà fait ; je ne le répète pas).
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Je lance la posture rush et je demande à Wafls de construire des générateurs.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) appelle l'outil posture {"minutes":5,"posture":"rush"}
+[levier] Oum-Ullehesh (AI: Gong Adaptive) → posture rush (5 min)
+[pont] → lot 40 écrit (1 action(s))
+[llm] Oum-Ullehesh (AI: Gong Adaptive) appelle l'outil production {"minutes":5,"orientation":"terre"}
+[levier] Oum-Ullehesh (AI: Gong Adaptive) → production terre (5 min)
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (point stratégique, en attente) : Ma terre domine (164 contre au moins 62 vus) : je passe en rush et j'oriente mes usines vers la terre pour pousser.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (point stratégique, en attente) : Wafls, ta masse est pleine et ton énergie à zéro : construis des générateurs.
+[llm] fini (tool_calls) : premier texte 941 ms, total 2963 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 9565 en entrée, 498 en sortie
+[llm] coût 0.00121 $ (total 0.0230 $ / budget 0.5 $)
+[pont] ← lot 40 lu par le jeu en 638 ms
+[pont] → lot 41 écrit (3 action(s))
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : posture RUSH appliqué (5 min)
+[pont] ← lot 41 lu par le jeu en 600 ms
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : focus land appliqué (5 min)
+[pont] ✓ lot 41 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Ma terre domine (164 contre au moins 62 vus) : je passe en rush et j'oriente mes usines vers la terre pour pousser.
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Wafls, ta masse est pleine et ton énergie à zéro : construis des générateurs.
+[équilibre] Oum-Ullehesh (AI: Gong Adaptive) → Wafls : Wafls, je te donne mon extracteur T1 en zone S (212, 355), déjà construit.
+[pont] → lot 42 écrit (1 action(s))
+[pont] ← lot 42 lu par le jeu en 400 ms
+[pont] ✓ lot 42 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Wafls, je te donne mon extracteur T1 en zone S (212, 355), déjà construit.
+[haut fait] Oum-Ullehesh (AI: Gong Adaptive) : ≈2921 de masse détruite en 30 s (d'habitude ≈564) : Oum-Ullehesh (AI: Gong Adaptive) réagit
+[llm] Oum-Ullehesh (AI: Gong Adaptive) réfléchit… (haut fait)
+[jetons] prompt ≈2773 : état 1015, chat 285, base 0, consignes 267, outils 109, système 1095
+[llm] Oum-Ullehesh (AI: Gong Adaptive) : Belle frappe, près de 2921 de masse ennemie détruite en 30 secondes !
+[llm] Oum-Ullehesh (AI: Gong Adaptive) : Profitons-en pour pousser pendant que leurs rangs sont clairsemés.
+[pont] → lot 43 écrit (2 action(s))
+[llm] fini (tool_calls) : premier texte 813 ms, total 1156 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 5324 en entrée, 107 en sortie
+[llm] coût 0.00059 $ (total 0.0236 $ / budget 0.5 $)
+[pont] ← lot 43 lu par le jeu en 443 ms
+[pont] ✓ lot 43 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Belle frappe, près de 2921 de masse ennemie détruite en 30 secondes !
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Profitons-en pour pousser pendant que leurs rangs sont clairsemés.
+[levier] ✓ Spyder (AI: Gong Adaptive) : focus normal appliqué (fin)
+[stratégie] point d'équipe décidé par Fernando (AI: Gong Adaptive) pour 2 IA
+[llm] Fernando (AI: Gong Adaptive) réfléchit… (point d'équipe, avec réflexion)
+[jetons] prompt ≈5818 : état 1563, chat 156, base 0, consignes 1376, outils 1626, système 1095
+[llm] Fernando (AI: Gong Adaptive) appelle l'outil ordre {"action":"frapper","zone":"C"}
+[levier] Fernando (AI: Gong Adaptive) → frapper zone C
+[pont] → lot 44 écrit (1 action(s))
+[llm] Fernando (AI: Gong Adaptive) (point stratégique, en attente) : Je frappe la zone C où l'ennemi a une vingtaine d'unités terrestres : nos forces y sont supérieures en masse, je pousse l'avantage.
+[llm] fini (tool_calls) : premier texte 4762 ms, total 4781 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 10837 en entrée, 654 en sortie
+[llm] coût 0.00141 $ (total 0.0250 $ / budget 0.5 $)
+[équipe IA] Fernando (AI: Gong Adaptive) (muet, échange interne) : Je frappe la zone C où l'ennemi a une vingtaine d'unités terrestres : nos forces y sont supérieures en masse, je pousse l'avantage.
+[pont] ← lot 44 lu par le jeu en 621 ms
+[pont] → lot 45 écrit (1 action(s))
+[levier] ✓ Fernando (AI: Gong Adaptive) : order strike C appliqué
+[pont] ← lot 45 lu par le jeu en 300 ms
+[levier] ✓ Fernando (AI: Gong Adaptive) : mark  C (C : 17 terre 1 air 4 bât (-3))
+[pont] ✓ lot 45 appliqué
+[stratégie] point périodique de Oum-Ullehesh (AI: Gong Adaptive)
+[llm] Oum-Ullehesh (AI: Gong Adaptive) réfléchit… (point stratégique, avec réflexion)
+[jetons] prompt ≈4845 : état 1396, chat 257, base 0, consignes 840, outils 1255, système 1095
+[llm] Oum-Ullehesh (AI: Gong Adaptive) appelle l'outil ordre {"action":"frapper","zone":"NO"}
+[levier] Oum-Ullehesh (AI: Gong Adaptive) → frapper zone NO
+[pont] → lot 46 écrit (1 action(s))
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (point stratégique, en attente) : Wafls, ta masse est pleine : lance usines et ingénieurs maintenant.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (point stratégique, en attente) : Je frappe la zone NO, où l'ennemi a 13 ingénieurs repérés.
+[llm] fini (tool_calls) : premier texte 3520 ms, total 3534 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 8983 en entrée, 549 en sortie
+[llm] coût 0.00117 $ (total 0.0262 $ / budget 0.5 $)
+[pont] ← lot 46 lu par le jeu en 67 ms
+[pont] → lot 47 écrit (3 action(s))
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : order strike NO appliqué
+[pont] ← lot 47 lu par le jeu en 600 ms
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : mark  NO (NO : 3 terre 11 bât (+1))
+[pont] ✓ lot 47 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Wafls, ta masse est pleine : lance usines et ingénieurs maintenant.
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Je frappe la zone NO, où l'ennemi a 13 ingénieurs repérés.
+[équilibre] Oum-Ullehesh (AI: Gong Adaptive) → Wafls : Wafls, je te donne mon extracteur T1 en zone O (105, 295), déjà construit.
+[pont] → lot 48 écrit (1 action(s))
+[pont] ← lot 48 lu par le jeu en 600 ms
+[pont] ✓ lot 48 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Wafls, je te donne mon extracteur T1 en zone O (105, 295), déjà construit.
+[équilibre] (132, 297) pour Wafls : regroupé avec la prochaine annonce
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : focus normal appliqué (fin)
+[veille] poste avancé de Fernando (AI: Gong Adaptive) en zone N (287, 139) passe en danger CRITIQUE : 1 ennemi(s) à portée (≈36000 de masse) : Fernando (AI: Gong Adaptive) est prévenue
+[llm] Fernando (AI: Gong Adaptive) réfléchit… (alerte automatique)
+[jetons] prompt ≈3774 : état 1655, chat 140, base 0, consignes 412, outils 469, système 1095
+[pont] → lot 49 écrit (1 action(s))
+[pont] ← lot 49 lu par le jeu en 599 ms
+[levier] ✓ Fernando (AI: Gong Adaptive) : mark  (Danger CRITIQUE : poste avancé de Fernando (AI: Gong Adaptive))
+[pont] ✓ lot 49 appliqué
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : I'll take a quick look at the situation: the outpost in zone N is critical, but no ACU or logistics center is threatened, and the enemy blob isn't identified.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : I'll warn allies briefly rather than redirect the group, since my pilot defends on its own.
+[llm] Fernando (AI: Gong Adaptive) : Poste avancé en zone N en danger critique : un ennemi à portée, mon groupe de 18 unités y est déjà et tient la zone.
+[équipe IA] Fernando (AI: Gong Adaptive) (muet, échange interne) : Poste avancé en zone N en danger critique : un ennemi à portée, mon groupe de 18 unités y est déjà et tient la zone.
+[llm] Fernando (AI: Gong Adaptive) : Mon ACU et mon centre logistique sont sains.
+[équipe IA] Fernando (AI: Gong Adaptive) (muet, échange interne) : Mon ACU et mon centre logistique sont sains.
+[pont] → lot 50 écrit (1 action(s))
+[llm] fini (tool_calls) : premier texte 807 ms, total 1758 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 7143 en entrée, 197 en sortie
+[llm] coût 0.00081 $ (total 0.0270 $ / budget 0.5 $)
+[pont] ← lot 50 lu par le jeu en 141 ms
+[levier] ✓ Fernando (AI: Gong Adaptive) : mark  N (N : rien de vu)
+[pont] ✓ lot 50 appliqué
+[stratégie] point d'équipe décidé par Fernando (AI: Gong Adaptive) pour 2 IA
+[llm] Fernando (AI: Gong Adaptive) réfléchit… (point d'équipe)
+[jetons] prompt ≈5874 : état 1629, chat 185, base 0, consignes 1337, outils 1626, système 1095
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Analyse rapide : notre économie est faible (ma masse à sec, Spyder aussi), ingénieurs perdus à répétition.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Priorité : eco prioritaire pour moi, et protéger mes ingénieurs.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Rôles : je prends attaque, Spyder soutien.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Spyder a une masse de 74/s mais demande 162 : eco pour lui aussi.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Pas de frappe immédiate sans blob clair ; le poste avancé N est en risque, mais il n'y a pas de menace visible.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je fais : role attaque (moi), eco prioritaire pour moi et Spyder.
+[llm] Fernando (AI: Gong Adaptive) appelle l'outil role {"role":"attaque"}
+[rôles] Fernando (AI: Gong Adaptive) → ATTAQUE (frappes régulières sur l'ennemi : posture rush ou contre, production militaire)
+[rôles] Spyder (AI: Gong Adaptive) → SOUTIEN (tient les bases et fait l'éco : posture tortue ou tech, production éco/défense)
+[llm] Fernando (AI: Gong Adaptive) appelle l'outil eco {"minutes":5,"mode":"prioritaire"}
+[levier] Fernando (AI: Gong Adaptive) → priorité économie (5 min)
+[pont] → lot 51 écrit (1 action(s))
+[llm] Fernando (AI: Gong Adaptive) appelle l'outil eco {"ia":"Spyder (AI: Gong Adaptive)","minutes":5,"mode":"prioritaire"}
+[équipe] Fernando (AI: Gong Adaptive) ordonne à Spyder (AI: Gong Adaptive) : eco prioritaire 5
+[levier] Spyder (AI: Gong Adaptive) → priorité économie (5 min)
+[llm] Fernando (AI: Gong Adaptive) (point stratégique, en attente) : Économie prioritaire pour nous deux : nos chantiers dépassent notre masse, il faut des extracteurs et protéger nos ingénieurs près de la base.
+[llm] Fernando (AI: Gong Adaptive) (point stratégique, en attente) : Je reste en attaque, Spyder en soutien.
+[llm] fini (tool_calls) : premier texte 741 ms, total 2829 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 10947 en entrée, 549 en sortie
+[llm] coût 0.00137 $ (total 0.0283 $ / budget 0.5 $)
+[équipe IA] Fernando (AI: Gong Adaptive) (muet, échange interne) : Économie prioritaire pour nous deux : nos chantiers dépassent notre masse, il faut des extracteurs et protéger nos ingénieurs près de la base.
+[équipe IA] Fernando (AI: Gong Adaptive) (muet, échange interne) : Je reste en attaque, Spyder en soutien.
+[pont] ← lot 51 lu par le jeu en 171 ms
+[pont] → lot 52 écrit (1 action(s))
+[levier] ✓ Fernando (AI: Gong Adaptive) : posture TECH appliqué (5 min)
+[levier] ✓ Fernando (AI: Gong Adaptive) : focus tech appliqué (5 min)
+[levier] ✓ Fernando (AI: Gong Adaptive) : eco on appliqué (5 min)
+[pont] ← lot 52 lu par le jeu en 600 ms
+[levier] ✓ Spyder (AI: Gong Adaptive) : posture TECH appliqué (5 min)
+[levier] ✓ Spyder (AI: Gong Adaptive) : focus tech appliqué (5 min)
+[levier] ✓ Spyder (AI: Gong Adaptive) : eco on appliqué (5 min)
+[pont] ✓ lot 52 appliqué
+[stratégie] point périodique de Oum-Ullehesh (AI: Gong Adaptive)
+[llm] Oum-Ullehesh (AI: Gong Adaptive) réfléchit… (point stratégique)
+[jetons] prompt ≈5143 : état 1796, chat 155, base 0, consignes 840, outils 1255, système 1095
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Analyse rapide : ma masse est à sec (0 stock, demande 286/s pour 70/s), donc mes chantiers sont freinés ; Wafls a au contraire 7125 de masse en réserve gaspillée.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Rapport de force : terre 259 contre ≥109 vus, air 9 contre ≥2, nous sommes nettement devant sur le terrain.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Pas de menace sur les bases.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Je ne change pas la posture (RUSH en cours, verrouillée jusqu'à 235 s).
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Je propose surtout de corriger l'économie : je donne de l'énergie à Wafls ne sert à rien tant que ma masse manque, donc je n'utilise que l'outil eco pour prioriser mon économie et réduire les gaspillages de mes usines militaires.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Je passe en économie prioritaire pour stabiliser ma masse, et je demande un ordre de frappe sur le groupe ennemi le plus proche de nos forces.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) appelle l'outil eco {"minutes":6,"mode":"prioritaire"}
+[levier] Oum-Ullehesh (AI: Gong Adaptive) → priorité économie (6 min) : refusé (posture RUSH gardée encore 232 s, aucun changement avant)
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (promesse de don retirée : aucun don possible ici) : Ma masse est à sec, je passe en économie prioritaire pour relancer extracteurs et ingénieurs.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (point stratégique, en attente) : Wafls, ton stock de masse est plein : dépense-le en usines ou ingénieurs.
+[llm] fini (tool_calls) : premier texte 768 ms, total 2935 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 9588 en entrée, 512 en sortie
+[llm] coût 0.00121 $ (total 0.0296 $ / budget 0.5 $)
+[veille] poste avancé de Spyder (AI: Gong Adaptive) en zone N (282, 144) passe en danger CRITIQUE : 1 ennemi(s) à portée (≈36000 de masse) : Fernando (AI: Gong Adaptive) est prévenue
+[veille] alerte de Fernando (AI: Gong Adaptive) regroupée avec la suivante
+[pont] → lot 53 écrit (1 action(s))
+[pont] ← lot 53 lu par le jeu en 199 ms
+[pont] ✓ lot 53 appliqué
+[veille] ACU de Oum-Ullehesh (AI: Gong Adaptive) en zone C (301, 188) passe en danger moyen : 12 ennemi(s) à portée (≈1869 de masse) : Oum-Ullehesh (AI: Gong Adaptive) est prévenue
+[llm] Oum-Ullehesh (AI: Gong Adaptive) réfléchit… (alerte automatique)
+[jetons] prompt ≈3333 : état 1378, chat 158, base 0, consignes 411, outils 289, système 1095
+[pont] → lot 54 écrit (1 action(s))
+[pont] ← lot 54 lu par le jeu en 599 ms
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : mark  (Danger moyen : ACU de Oum-Ullehesh (AI: Gong Adaptive))
+[pont] ✓ lot 54 appliqué
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Je dois réagir à la menace sur mon ACU en zone C, danger moyen, avec un blob ennemi de 50 unités immobile en C.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Le blob 7 est en zone C, près de mon ACU (ennemi visible).
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Mon groupe en C compte 102 unités, avantage net.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Je frappe le blob 7 plutôt que défendre, pour l'engager avec ma masse.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) appelle l'outil ordre {"action":"frapper","blob":7}
+[levier] Oum-Ullehesh (AI: Gong Adaptive) → frapper le blob 7
+[pont] → lot 55 écrit (1 action(s))
+[llm] Oum-Ullehesh (AI: Gong Adaptive) : Ton ACU en zone C est à portée de 12 ennemis ; mon groupe attaque le gros blob ennemi en C pour le dégager.
+[llm] fini (tool_calls) : premier texte 642 ms, total 1993 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 6412 en entrée, 298 en sortie
+[llm] coût 0.00079 $ (total 0.0303 $ / budget 0.5 $)
+[pont] ← lot 55 lu par le jeu en 407 ms
+[pont] → lot 56 écrit (2 action(s))
+[pont] diagnostic : le jeu attend le lot 56, voit 17 fichier(s) .lua dans l'inbox
+[pont]   liste vue par le jeu : /mods/wafl_llmcommander/inbox/b000001.lua /mods/wafl_llmcommander/inbox/b000003.lua /mods/wafl_llmcommander/inbox/b000010.lua /mods/wafl_llmcommander/inbox/b000012.lua /mods/wafl_llmcommander/inbox/b000016.lua ; trouvé : ""
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : order strike appliqué
+[pont] ← lot 56 lu par le jeu en 400 ms
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : mark  C (C : 13 terre 1 bât (-9))
+[pont] ✓ lot 56 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Ton ACU en zone C est à portée de 12 ennemis ; mon groupe attaque le gros blob ennemi en C pour le dégager.
+[signal] Wafls : Alerte en zone C
+[llm] Oum-Ullehesh (AI: Gong Adaptive) réfléchit… (signal d'un joueur)
+[jetons] prompt ≈3925 : état 1410, chat 212, base 0, consignes 268, outils 937, système 1095
+[veille] poste avancé de Spyder (AI: Gong Adaptive) en zone NE (439, 93) passe en danger CRITIQUE : 1 ennemi(s) à portée (≈36000 de masse) : Fernando (AI: Gong Adaptive) est prévenue
+[veille] alerte de Fernando (AI: Gong Adaptive) regroupée avec la suivante
+[pont] → lot 57 écrit (1 action(s))
+[pont] ← lot 57 lu par le jeu en 299 ms
+[levier] ✓ Fernando (AI: Gong Adaptive) : mark  (Danger CRITIQUE : poste avancé de Spyder (AI: Gong Adaptive))
+[pont] ✓ lot 57 appliqué
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (coupé, déjà dit récemment) : Bien reçu pour la zone C : mon groupe y attaque déjà le gros blob ennemi (environ 50 unités, surtout terre).
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (coupé, déjà dit récemment) : Ton ACU y est à portée de 12 ennemis, je surveille.
+[llm] fini (tool_calls) : premier texte 709 ms, total 1185 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 7426 en entrée, 120 en sortie
+[llm] coût 0.00080 $ (total 0.0311 $ / budget 0.5 $)
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Coming to defend your signal.
+[veille] ACU de Oum-Ullehesh (AI: Gong Adaptive) en zone N (328, 167) passe en danger ÉLEVÉ : 29 ennemi(s) à portée (≈7641 de masse) : Oum-Ullehesh (AI: Gong Adaptive) est prévenue
+[veille] alerte de Oum-Ullehesh (AI: Gong Adaptive) regroupée avec la suivante
+[pont] → lot 58 écrit (1 action(s))
+[pont] ← lot 58 lu par le jeu en 399 ms
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : mark  (Danger ÉLEVÉ : ACU de Oum-Ullehesh (AI: Gong Adaptive))
+[pont] ✓ lot 58 appliqué
+[veille] ACU de Fernando (AI: Gong Adaptive) en zone NE (416, 38) passe en danger CRITIQUE : 1 ennemi(s) à portée (≈36000 de masse) : Fernando (AI: Gong Adaptive) est prévenue
+[llm] Fernando (AI: Gong Adaptive) réfléchit… (alerte automatique)
+[jetons] prompt ≈4227 : état 2098, chat 194, base 0, consignes 548, outils 289, système 1095
+[pont] → lot 59 écrit (1 action(s))
+[pont] ← lot 59 lu par le jeu en 299 ms
+[pont] ✓ lot 59 appliqué
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Analyse rapide : danger critique sur mon ACU et le Centre logistique en zone NE, mais la menace vue est un seul ing ennemi à portée (1 unité).
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Mon groupe NE (17 unités, 91% ravitaillé) est déjà sur place.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Il vaut mieux frapper le blob ennemi plutôt que défendre (défendre immobilise 40 s).
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je n'ai pas de blob numéroté ici, donc je frappe la zone NE pour engager l'ing ennemi, et je préviens les joueurs.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je dois respecter le cadre : ordre frapper sur zone NE, mais les leviers disponibles sont limités (3 ordres, 6 unités libres requises pour frapper ou tenir ; j'ai 2 unités terrestres libres, donc aucun ordre).
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je ne peux donc pas envoyer d'ordre.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je préviens simplement les joueurs.
+[llm] Fernando (AI: Gong Adaptive) : Un ingénieur ennemi est à portée de notre ACU et du centre logistique en zone NE ; mon groupe NE (17 unités, bien ravitaillé) est déjà sur place et défend seul.
+[équipe IA] Fernando (AI: Gong Adaptive) (muet, échange interne) : Un ingénieur ennemi est à portée de notre ACU et du centre logistique en zone NE ; mon groupe NE (17 unités, bien ravitaillé) est déjà sur place et défend seul.
+[pont] → lot 60 écrit (1 action(s))
+[llm] fini (tool_calls) : premier texte 728 ms, total 2616 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 8080 en entrée, 427 en sortie
+[llm] coût 0.00102 $ (total 0.0322 $ / budget 0.5 $)
+[pont] ← lot 60 lu par le jeu en 184 ms
+[levier] ✓ Fernando (AI: Gong Adaptive) : mark  NE (NE : rien de vu)
+[pont] ✓ lot 60 appliqué
+[haut fait] notre équipe a détruit l'ACU de Oum-Ullehesh (AI: Gong Adaptive) : Fernando (AI: Gong Adaptive) réagit
+[llm] Fernando (AI: Gong Adaptive) réfléchit… (haut fait)
+[jetons] prompt ≈2828 : état 1127, chat 226, base 0, consignes 269, outils 109, système 1095
+[llm] Fernando (AI: Gong Adaptive) : L'ACU de Oum-Ullehesh est détruit en zone N, belle opération.
+[équipe IA] Fernando (AI: Gong Adaptive) (muet, échange interne) : L'ACU de Oum-Ullehesh est détruit en zone N, belle opération.
+[llm] Fernando (AI: Gong Adaptive) : Profitons-en pour pousser sur ses bâtiments avant qu'il ne se reprenne.
+[équipe IA] Fernando (AI: Gong Adaptive) (muet, échange interne) : Profitons-en pour pousser sur ses bâtiments avant qu'il ne se reprenne.
+[pont] → lot 61 écrit (1 action(s))
+[llm] fini (tool_calls) : premier texte 810 ms, total 1223 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 5371 en entrée, 110 en sortie
+[llm] coût 0.00059 $ (total 0.0328 $ / budget 0.5 $)
+[pont] ← lot 61 lu par le jeu en 577 ms
+[levier] ✓ Fernando (AI: Gong Adaptive) : mark  N (N : 7 terre (+3))
+[pont] ✓ lot 61 appliqué
+[haut fait] notre équipe a détruit l'ACU de Oum-Ullehesh (AI: Gong Adaptive) : Spyder (AI: Gong Adaptive) réagit
+[llm] Spyder (AI: Gong Adaptive) réfléchit… (haut fait)
+[jetons] prompt ≈2751 : état 1026, chat 251, base 0, consignes 268, outils 109, système 1095
+[llm] Spyder (AI: Gong Adaptive) : Bel coup, l'ACU de Oum-Ullehesh est tombé en zone N.
+[équipe IA] Spyder (AI: Gong Adaptive) (muet, échange interne) : Bel coup, l'ACU de Oum-Ullehesh est tombé en zone N.
+[llm] Spyder (AI: Gong Adaptive) : Profitons-en pour pousser sur ses bâtiments avant qu'il ne se reprenne.
+[équipe IA] Spyder (AI: Gong Adaptive) (muet, échange interne) : Profitons-en pour pousser sur ses bâtiments avant qu'il ne se reprenne.
+[pont] → lot 62 écrit (1 action(s))
+[llm] fini (tool_calls) : premier texte 789 ms, total 1165 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 5231 en entrée, 111 en sortie
+[llm] coût 0.00058 $ (total 0.0333 $ / budget 0.5 $)
+[pont] ← lot 62 lu par le jeu en 334 ms
+[levier] ✓ Spyder (AI: Gong Adaptive) : mark  N (N : 9 terre (+4))
+[pont] ✓ lot 62 appliqué
+[stratégie] point d'équipe décidé par Fernando (AI: Gong Adaptive) pour 2 IA
+[llm] Fernando (AI: Gong Adaptive) réfléchit… (point d'équipe)
+[jetons] prompt ≈6096 : état 1653, chat 267, base 0, consignes 1453, outils 1626, système 1095
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je fais le point : mon économie est faible (masse à sec, ingénieurs perdus), ma posture et ma production TECH sont imposées pour encore 133 s, donc je ne change rien à mes leviers.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Mes groupes sont en zone NE, N et E ; l'ennemi visible est peu nombreux à vue.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Les blobs ennemis ne sont pas repérés nettement, donc pas de frappe cette fois.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Spyder est en tech et éco, cohérent avec son rôle.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Aucun changement justifié : je n'appelle aucun outil.
+[llm] fini (stop) : premier texte 820 ms, total 1927 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 11321 en entrée, 191 en sortie
+[llm] coût 0.00123 $ (total 0.0346 $ / budget 0.5 $)
+[équilibre] Oum-Ullehesh (AI: Gong Adaptive) → Wafls : Wafls, je te donne mon extracteur T1 en zone O (165, 307), déjà construit (et 1 autre(s) depuis ma dernière annonce).
+[pont] → lot 63 écrit (1 action(s))
+[pont] ← lot 63 lu par le jeu en 400 ms
+[pont] ✓ lot 63 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Wafls, je te donne mon extracteur T1 en zone O (165, 307), déjà construit (et 1 autre(s) depuis ma dernière annonce).
+[stratégie] point périodique de Oum-Ullehesh (AI: Gong Adaptive)
+[llm] Oum-Ullehesh (AI: Gong Adaptive) réfléchit… (point stratégique)
+[jetons] prompt ≈5191 : état 1795, chat 204, base 0, consignes 840, outils 1255, système 1095
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Analyse rapide : mon ACU est détruit, donc aucune unité commandant à protéger ; ma masse est à 249/s avec 365 en stock et l'énergie est large (82%).
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Mon ratio d'échange est mauvais (1.5 perdu pour 1 détruit) et mes ingénieurs meurent à répétition, mais l'ennemi est vu en nombre inférieur sur la terre (219 contre ≥86, estimé 64).
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Le combat rapporte des points de recherche : je pousse la pression plutôt que de tortuer, et je mise sur la production terre pour renforcer le front.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : L'ordre de frappe du blob C est déjà en cours, donc je ne touche pas à la posture (rush déjà actif, changement impossible avant 47 s).
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Je change la production vers terre pour garder le flux de combat, et je signale le point sur les ingénieurs.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) appelle l'outil production {"minutes":5,"orientation":"terre"}
+[levier] Oum-Ullehesh (AI: Gong Adaptive) → production terre (5 min)
+[pont] → lot 64 écrit (1 action(s))
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (point stratégique, en attente) : Mon ACU est tombé, mais j'ai 219 unités terre contre une estimation ennemie d'environ 64 : je pousse en production terre.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (point stratégique, en attente) : Wafls, garde tes ingénieurs à l'abri sous défenses, ils meurent trop en construisant dehors.
+[llm] fini (tool_calls) : premier texte 720 ms, total 3062 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 9680 en entrée, 504 en sortie
+[llm] coût 0.00122 $ (total 0.0358 $ / budget 0.5 $)
+[pont] ← lot 64 lu par le jeu en 339 ms
+[pont] → lot 65 écrit (2 action(s))
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : focus land appliqué (5 min)
+[pont] ← lot 65 lu par le jeu en 300 ms
+[pont] ✓ lot 65 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Mon ACU est tombé, mais j'ai 219 unités terre contre une estimation ennemie d'environ 64 : je pousse en production terre.
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Wafls, garde tes ingénieurs à l'abri sous défenses, ils meurent trop en construisant dehors.
+[équilibre] (265, 492) pour Wafls : regroupé avec la prochaine annonce
+[levier] ✓ Fernando (AI: Gong Adaptive) : focus normal appliqué (fin)
+[levier] ✓ Spyder (AI: Gong Adaptive) : focus normal appliqué (fin)
+[stratégie] point d'équipe décidé par Fernando (AI: Gong Adaptive) pour 2 IA
+[llm] Fernando (AI: Gong Adaptive) réfléchit… (point d'équipe, avec réflexion)
+[jetons] prompt ≈6240 : état 1884, chat 221, base 0, consignes 1413, outils 1626, système 1095
+[llm] Fernando (AI: Gong Adaptive) appelle l'outil eco {"minutes":5,"mode":"prioritaire"}
+[levier] Fernando (AI: Gong Adaptive) → priorité économie (5 min)
+[pont] → lot 66 écrit (1 action(s))
+[llm] Fernando (AI: Gong Adaptive) (promesse de don retirée : aucun don possible ici) : Ma masse est à sec et mes ingénieurs meurent hors base : je passe en priorité économie pour 5 min, extracteurs proches de la base d'abord.
+[llm] fini (tool_calls) : premier texte 3511 ms, total 3518 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 11613 en entrée, 463 en sortie
+[llm] coût 0.00139 $ (total 0.0372 $ / budget 0.5 $)
+[pont] ← lot 66 lu par le jeu en 283 ms
+[levier] ✓ Fernando (AI: Gong Adaptive) : posture TECH appliqué (5 min)
+[levier] ✓ Fernando (AI: Gong Adaptive) : focus tech appliqué (5 min)
+[levier] ✓ Fernando (AI: Gong Adaptive) : eco on appliqué (5 min)
+[pont] ✓ lot 66 appliqué
+[stratégie] point périodique de Oum-Ullehesh (AI: Gong Adaptive)
+[llm] Oum-Ullehesh (AI: Gong Adaptive) réfléchit… (point stratégique, avec réflexion)
+[jetons] prompt ≈5167 : état 1746, chat 229, base 0, consignes 840, outils 1255, système 1095
+[llm] Oum-Ullehesh (AI: Gong Adaptive) appelle l'outil posture {"minutes":5,"posture":"rush"}
+[levier] Oum-Ullehesh (AI: Gong Adaptive) → posture rush (5 min)
+[pont] → lot 67 écrit (1 action(s))
+[llm] Oum-Ullehesh (AI: Gong Adaptive) appelle l'outil eco {"minutes":5,"mode":"prioritaire"}
+[levier] Oum-Ullehesh (AI: Gong Adaptive) → priorité économie (5 min) : refusé (posture RUSH gardée encore 599 s, aucun changement avant)
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (promesse de don retirée : aucun don possible ici) : Ma terre (247) dépasse nettement ce qu'on voit de l'ennemi (au moins 52) : je passe en rush pour pousser, et je mets l'économie en priorité pour sortir la masse du sec.
+[llm] fini (tool_calls) : premier texte 4642 ms, total 4656 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 9621 en entrée, 830 en sortie
+[llm] coût 0.00138 $ (total 0.0386 $ / budget 0.5 $)
+[pont] ← lot 67 lu par le jeu en 346 ms
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : posture RUSH appliqué (5 min)
+[pont] ✓ lot 67 appliqué
+[équilibre] Oum-Ullehesh (AI: Gong Adaptive) → Wafls : Wafls, je te donne mon extracteur T1 en zone SE (353, 496), déjà construit (et 1 autre(s) depuis ma dernière annonce).
+[pont] → lot 68 écrit (1 action(s))
+[pont] ← lot 68 lu par le jeu en 199 ms
+[pont] ✓ lot 68 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Wafls, je te donne mon extracteur T1 en zone SE (353, 496), déjà construit (et 1 autre(s) depuis ma dernière annonce).
+[équilibre] (318, 252) pour Wafls : regroupé avec la prochaine annonce
+[équilibre] (409, 438) pour Wafls : regroupé avec la prochaine annonce
+[haut fait] Spyder (AI: Gong Adaptive) : ≈3124 de masse détruite en 30 s (d'habitude ≈611) : Spyder (AI: Gong Adaptive) réagit
+[llm] Spyder (AI: Gong Adaptive) réfléchit… (haut fait)
+[jetons] prompt ≈2994 : état 1361, chat 162, base 0, consignes 266, outils 109, système 1095
+[llm] Spyder (AI: Gong Adaptive) : Bon coup, j'ai détruit environ 3100 de masse ennemie en 30 secondes.
+[équipe IA] Spyder (AI: Gong Adaptive) (muet, échange interne) : Bon coup, j'ai détruit environ 3100 de masse ennemie en 30 secondes.
+[llm] Spyder (AI: Gong Adaptive) : Profitons-en pour pousser l'économie, pas pour relancer une frappe hasardeuse.
+[équipe IA] Spyder (AI: Gong Adaptive) (muet, échange interne) : Profitons-en pour pousser l'économie, pas pour relancer une frappe hasardeuse.
+[llm] fini (tool_calls) : premier texte 796 ms, total 1228 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 5710 en entrée, 114 en sortie
+[llm] coût 0.00063 $ (total 0.0392 $ / budget 0.5 $)
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : focus normal appliqué (fin)
+[veille] ACU de Spyder (AI: Gong Adaptive) en zone N (289, 81) passe en danger moyen : 4 ennemi(s) à portée (≈628 de masse) : Fernando (AI: Gong Adaptive) est prévenue
+[llm] Fernando (AI: Gong Adaptive) réfléchit… (alerte automatique)
+[jetons] prompt ≈3590 : état 1554, chat 242, base 0, consignes 408, outils 289, système 1095
+[pont] → lot 69 écrit (1 action(s))
+[pont] ← lot 69 lu par le jeu en 299 ms
+[levier] ✓ Fernando (AI: Gong Adaptive) : mark  (Danger moyen : ACU de Spyder (AI: Gong Adaptive))
+[pont] ✓ lot 69 appliqué
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je ne donne aucun ordre : l'ACU de Spyder est en danger moyen, et mes troupes sont trop loin et sans force libre suffisante pour un ordre défendre.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je laisse le pilote DLAI défendre seul.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Le plus utile maintenant : un message pour les joueurs sur l'économie, qui est le vrai problème.
+[llm] Fernando (AI: Gong Adaptive) : ACU de Spyder en zone N menacé par 4 unités terrestres, danger moyen ; je ne peux pas l'envoyer défendre sans m'exposer.
+[équipe IA] Fernando (AI: Gong Adaptive) (muet, échange interne) : ACU de Spyder en zone N menacé par 4 unités terrestres, danger moyen ; je ne peux pas l'envoyer défendre sans m'exposer.
+[llm] Fernando (AI: Gong Adaptive) : Mon économie est à sec : je pousse extracteurs et ingénieurs.
+[équipe IA] Fernando (AI: Gong Adaptive) (muet, échange interne) : Mon économie est à sec : je pousse extracteurs et ingénieurs.
+[pont] → lot 70 écrit (1 action(s))
+[llm] fini (tool_calls) : premier texte 1242 ms, total 2508 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 6796 en entrée, 251 en sortie
+[llm] coût 0.00081 $ (total 0.0400 $ / budget 0.5 $)
+[pont] ← lot 70 lu par le jeu en 492 ms
+[levier] ✓ Fernando (AI: Gong Adaptive) : mark  N (N : 40 terre 1 bât (+4))
+[pont] ✓ lot 70 appliqué
+[équilibre] Oum-Ullehesh (AI: Gong Adaptive) → Wafls : Wafls, je te donne mon extracteur T1 en zone NO (168, 103), déjà construit (et 2 autre(s) depuis ma dernière annonce).
+[pont] → lot 71 écrit (1 action(s))
+[pont] ← lot 71 lu par le jeu en 300 ms
+[pont] ✓ lot 71 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Wafls, je te donne mon extracteur T1 en zone NO (168, 103), déjà construit (et 2 autre(s) depuis ma dernière annonce).
+[veille] ACU de Fernando (AI: Gong Adaptive) en zone NE (432, 88) passe en danger moyen : 4 ennemi(s) à portée (≈644 de masse) : Fernando (AI: Gong Adaptive) est prévenue
+[veille] alerte de Fernando (AI: Gong Adaptive) regroupée avec la suivante
+[pont] → lot 72 écrit (1 action(s))
+[pont] ← lot 72 lu par le jeu en 399 ms
+[levier] ✓ Fernando (AI: Gong Adaptive) : mark  (Danger moyen : ACU de Fernando (AI: Gong Adaptive))
+[pont] ✓ lot 72 appliqué
+[stratégie] point d'équipe décidé par Fernando (AI: Gong Adaptive) pour 2 IA
+[llm] Fernando (AI: Gong Adaptive) réfléchit… (point d'équipe)
+[jetons] prompt ≈6690 : état 2258, chat 256, base 0, consignes 1453, outils 1626, système 1095
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je fais le point : mon économie est à sec (53/s de masse, stock 10%), l'ACU de Spyder en zone N est menacé, et mes ingénieurs meurent en masse.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Mon levier eco est déjà actif (124 s restantes), donc je ne change pas la production.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je ne frappe pas non plus : mon groupe NE a 65% de ravitaillement, mais les pertes sont défavorables et je n'ai pas de force libre pour défendre.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Spyder est en soutien et tient ses bases ; je ne lui donne pas d'ordre supplémentaire, son pilote gère la défense et l'économie.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Aucun outil n'est justifié ici.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je ne dis rien au chat : aucun changement de ma part n'est nécessaire pour l'instant.
+[llm] fini (stop) : premier texte 693 ms, total 1985 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 12459 en entrée, 267 en sortie
+[llm] coût 0.00138 $ (total 0.0414 $ / budget 0.5 $)
+[stratégie] point périodique de Oum-Ullehesh (AI: Gong Adaptive)
+[llm] Oum-Ullehesh (AI: Gong Adaptive) réfléchit… (point stratégique)
+[jetons] prompt ≈4793 : état 1392, chat 209, base 0, consignes 840, outils 1255, système 1095
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Analyse rapide : mon ACU est détruit, donc le levier acu n'est plus utile.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Wafls a une énergie à sec (0%) : je ne peux pas construire de générateurs pour lui, je peux seulement lui donner de l'énergie ou de la masse (don possible 22992 d'énergie, max 2501 de masse).
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Ma posture RUSH reste imposée 125 s encore, donc pas de changement de posture.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Mes forces terre (298) dépassent nettement ce qu'on voit de l'ennemi (≥68), et Spyder/Fernando ont leurs bases en NE sans ACU connu hors de leur base.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Le bon coup : pousser sur le blob visible ou la base ennemie tout en pressant Wafls pour l'énergie.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Je fais un don d'énergie à Wafls, qui est à sec, et je frappe la zone NE où sont les bases ennemies.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (promesse de don retirée : aucun don possible ici) : Wafls, ton énergie est à 0 %, je t'envoie de l'énergie pour relancer tes usines.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (point stratégique, en attente) : Je pousse aussi vers la zone NE où sont les bases ennemies.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) appelle l'outil ordre {"action":"frapper","zone":"NE"}
+[levier] Oum-Ullehesh (AI: Gong Adaptive) → frapper zone NE
+[pont] → lot 73 écrit (1 action(s))
+[llm] fini (tool_calls) : premier texte 664 ms, total 2859 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 8873 en entrée, 487 en sortie
+[llm] coût 0.00113 $ (total 0.0425 $ / budget 0.5 $)
+[pont] ← lot 73 lu par le jeu en 441 ms
+[pont] → lot 74 écrit (2 action(s))
+[levier] ✗ Oum-Ullehesh (AI: Gong Adaptive) : order strike NE refusé par le jeu : aucun ennemi mobile vu dans la zone NE : cite un blob ou une zone avec des ennemis
+[pont] ← lot 74 lu par le jeu en 500 ms
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : mark  NE (NE : 128 bât (-40))
+[pont] ✓ lot 74 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Je pousse aussi vers la zone NE où sont les bases ennemies.
+[équilibre] (432, 314) pour Wafls : regroupé avec la prochaine annonce
+[veille] ACU de Fernando (AI: Gong Adaptive) en zone NE (432, 88) passe en danger moyen : 4 ennemi(s) à portée (≈644 de masse) : Spyder (AI: Gong Adaptive) est prévenue
+[llm] Spyder (AI: Gong Adaptive) réfléchit… (alerte automatique)
+[jetons] prompt ≈4108 : état 1870, chat 263, base 0, consignes 408, outils 469, système 1095
+[pont] → lot 75 écrit (1 action(s))
+[pont] ← lot 75 lu par le jeu en 599 ms
+[levier] ✓ Spyder (AI: Gong Adaptive) : mark  (Danger moyen : ACU de Fernando (AI: Gong Adaptive))
+[pont] ✓ lot 75 appliqué
+[llm] Spyder (AI: Gong Adaptive) (réflexion, non dite) : Je dois réagir vite à la menace sur l'ACU de Fernando : mon groupe NE, bien ravitaillé, est le plus proche.
+[llm] Spyder (AI: Gong Adaptive) appelle l'outil ordre {"action":"defendre","zone":"NE"}
+[levier] Spyder (AI: Gong Adaptive) → defendre zone NE
+[pont] → lot 76 écrit (1 action(s))
+[llm] Spyder (AI: Gong Adaptive) : ACU de Fernando menacé en zone NE par 4 unités terrestres : mon groupe NE (17 unités, bien ravitaillé) part le défendre.
+[équipe IA] Spyder (AI: Gong Adaptive) (muet, échange interne) : ACU de Fernando menacé en zone NE par 4 unités terrestres : mon groupe NE (17 unités, bien ravitaillé) part le défendre.
+[llm] Spyder (AI: Gong Adaptive) : Mon ACU en zone N est seul, je ne peux pas le couvrir.
+[équipe IA] Spyder (AI: Gong Adaptive) (muet, échange interne) : Mon ACU en zone N est seul, je ne peux pas le couvrir.
+[llm] fini (tool_calls) : premier texte 682 ms, total 1652 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 7783 en entrée, 248 en sortie
+[llm] coût 0.00090 $ (total 0.0434 $ / budget 0.5 $)
+[pont] ← lot 76 lu par le jeu en 648 ms
+[pont] → lot 77 écrit (2 action(s))
+[levier] ✗ Spyder (AI: Gong Adaptive) : order defend NE refusé par le jeu : aucun ennemi vu près de la cible : ton pilote DLAI défend seul
+[pont] ← lot 77 lu par le jeu en 600 ms
+[levier] ✓ Spyder (AI: Gong Adaptive) : mark  NE (NE : rien de vu)
+[levier] ✓ Spyder (AI: Gong Adaptive) : mark  N (N : 37 terre 2 bât (-3))
+[pont] ✓ lot 77 appliqué
+[veille] ACU de Spyder (AI: Gong Adaptive) en zone N (289, 81) passe en danger moyen : 4 ennemi(s) à portée (≈644 de masse) : Spyder (AI: Gong Adaptive) est prévenue
+[veille] alerte de Spyder (AI: Gong Adaptive) regroupée avec la suivante
+[pont] → lot 78 écrit (1 action(s))
+[pont] ← lot 78 lu par le jeu en 99 ms
+[levier] ✓ Spyder (AI: Gong Adaptive) : mark  (Danger moyen : ACU de Spyder (AI: Gong Adaptive))
+[pont] ✓ lot 78 appliqué
+[veille] ACU de Wafls en zone C (220, 246) passe en danger moyen : 1 ennemi(s) à portée (≈1732 de masse) : Oum-Ullehesh (AI: Gong Adaptive) est prévenue
+[llm] Oum-Ullehesh (AI: Gong Adaptive) réfléchit… (alerte automatique)
+[jetons] prompt ≈3688 : état 1687, chat 211, base 0, consignes 404, outils 289, système 1095
+[pont] → lot 79 écrit (1 action(s))
+[pont] ← lot 79 lu par le jeu en 199 ms
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : mark  (Danger moyen : ACU de Wafls)
+[pont] ✓ lot 79 appliqué
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Analyse rapide : mon ACU est détruit, l'ACU de Wafls est en danger moyen en zone C avec un groupe de 109 unités à ~43 de distance, donc je peux agir.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Le blob 11 en NE est immobile (il se masse), non reconnu comme cap sur un ACU.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : L'ACU de Wafls est vital : j'envoie le groupe de zone C défendre la zone C, en gardant en tête la protection de l'ACU.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Le groupe est à portée, on défend là où se trouve l'ACU de Wafls, donc zone C.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) appelle l'outil ordre {"action":"defendre","zone":"C"}
+[levier] Oum-Ullehesh (AI: Gong Adaptive) → defendre zone C
+[pont] → lot 80 écrit (1 action(s))
+[llm] Oum-Ullehesh (AI: Gong Adaptive) : Wafls, ton ACU en zone C est menacé : j'envoie mon groupe principal le défendre.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) : Le poste avancé en zone O reste sous surveillance.
+[llm] fini (tool_calls) : premier texte 743 ms, total 2312 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 7062 en entrée, 364 en sortie
+[llm] coût 0.00089 $ (total 0.0443 $ / budget 0.5 $)
+[pont] ← lot 80 lu par le jeu en 88 ms
+[pont] → lot 81 écrit (4 action(s))
+[levier] ✗ Oum-Ullehesh (AI: Gong Adaptive) : order defend C refusé par le jeu : aucun ennemi vu près de la cible : ton pilote DLAI défend seul
+[pont] ← lot 81 lu par le jeu en 600 ms
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : mark  C (C : rien de vu)
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : mark  O (O : rien de vu)
+[pont] ✓ lot 81 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Wafls, ton ACU en zone C est menacé : j'envoie mon groupe principal le défendre.
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Le poste avancé en zone O reste sous surveillance.
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : I cant hear myself think with all those pings
+[veille] ACU de Wafls en zone C (258, 191) passe en danger moyen : 1 ennemi(s) à portée (≈1732 de masse) : Oum-Ullehesh (AI: Gong Adaptive) est prévenue
+[veille] alerte de Oum-Ullehesh (AI: Gong Adaptive) regroupée avec la suivante
+[pont] → lot 82 écrit (1 action(s))
+[pont] ← lot 82 lu par le jeu en 299 ms
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : mark  (Danger moyen : ACU de Wafls)
+[pont] ✓ lot 82 appliqué
+[levier] ✓ Fernando (AI: Gong Adaptive) : focus normal appliqué (fin)
+[veille] ACU de Spyder (AI: Gong Adaptive) en zone N (289, 81) passe en danger moyen : 5 ennemi(s) à portée (≈862 de masse) : Fernando (AI: Gong Adaptive) est prévenue
+[llm] Fernando (AI: Gong Adaptive) réfléchit… (alerte automatique)
+[jetons] prompt ≈4018 : état 1989, chat 235, base 0, consignes 408, outils 289, système 1095
+[pont] → lot 83 écrit (1 action(s))
+[pont] ← lot 83 lu par le jeu en 299 ms
+[levier] ✓ Fernando (AI: Gong Adaptive) : mark  (Danger moyen : ACU de Spyder (AI: Gong Adaptive))
+[pont] ✓ lot 83 appliqué
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je fais un choix rapide : mon groupe N est près de l'ACU de Spyder, mais il est à 63 % de ravitaillement et ne peut pas tenir seul face à 5 unités.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je laisse la défense antimissile NE à mon groupe NE, et je préviens l'équipe.
+[llm] Fernando (AI: Gong Adaptive) : L'ACU de Spyder en zone N est menacé par 5 unités terrestres ; mon groupe N est trop faible pour le couvrir seul, je le garde en repli prudent.
+[équipe IA] Fernando (AI: Gong Adaptive) (muet, échange interne) : L'ACU de Spyder en zone N est menacé par 5 unités terrestres ; mon groupe N est trop faible pour le couvrir seul, je le garde en repli prudent.
+[pont] → lot 84 écrit (1 action(s))
+[consigne] Fernando (AI: Gong Adaptive) → Spyder (AI: Gong Adaptive) : Ton ACU en zone N est sous 5 unités terrestres : replie-le vers la base NE, mon groupe N est trop faible pour le couvrir.
+[équipe IA] Fernando (AI: Gong Adaptive) (muet, échange interne) : Spyder (AI: Gong Adaptive), Ton ACU en zone N est sous 5 unités terrestres : replie-le vers la base NE, mon groupe N est trop faible pour le couvrir.
+[base] 4 extrait(s) pour Spyder (AI: Gong Adaptive) : ACU et SACU face au ravitaillement, ACU, Unité blindée de com., ACU : Max.
+[llm] Spyder (AI: Gong Adaptive) réfléchit…
+[jetons] prompt ≈5838 : état 2383, chat 304, base 227, consignes 461, outils 1366, système 1095
+[llm] fini (tool_calls) : premier texte 847 ms, total 2307 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 7629 en entrée, 344 en sortie
+[llm] coût 0.00093 $ (total 0.0452 $ / budget 0.5 $)
+[pont] ← lot 84 lu par le jeu en 193 ms
+[levier] ✓ Fernando (AI: Gong Adaptive) : mark  N (N : 41 terre 2 bât (+13))
+[pont] ✓ lot 84 appliqué
+[llm] Spyder (AI: Gong Adaptive) (réflexion, non dite) : Mon ACU en zone N est menacé par 5 unités terrestres, et mon groupe N est trop faible pour le couvrir.
+[llm] Spyder (AI: Gong Adaptive) (réflexion, non dite) : Le repli vers la base NE est raisonnable : je lance le mode ACU normal pour qu'il fuie, et j'envoie mon groupe NE défendre la base.
+[llm] Spyder (AI: Gong Adaptive) appelle l'outil acu {"minutes":3,"mode":"normal"}
+[levier] Spyder (AI: Gong Adaptive) → ACU normal
+[pont] → lot 85 écrit (1 action(s))
+[llm] Spyder (AI: Gong Adaptive) appelle l'outil ordre {"action":"defendre","zone":"base"}
+[levier] Spyder (AI: Gong Adaptive) → defendre la base du demandeur
+[llm] Spyder (AI: Gong Adaptive) : Fernando, je replie mon ACU de la zone N vers la base NE et mon groupe NE défend la base ; ton groupe N reste en repli prudent.
+[équipe IA] Spyder (AI: Gong Adaptive) (muet, échange interne) : Fernando, je replie mon ACU de la zone N vers la base NE et mon groupe NE défend la base ; ton groupe N reste en repli prudent.
+[llm] fini (tool_calls) : premier texte 725 ms, total 1978 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 10896 en entrée, 338 en sortie
+[llm] coût 0.00126 $ (total 0.0465 $ / budget 0.5 $)
+[pont] ← lot 85 lu par le jeu en 514 ms
+[pont] → lot 86 écrit (2 action(s))
+[levier] ✓ Spyder (AI: Gong Adaptive) : acu normal appliqué (normal)
+[pont] ← lot 86 lu par le jeu en 400 ms
+[levier] ✓ Spyder (AI: Gong Adaptive) : order defend b2 appliqué
+[levier] ✓ Spyder (AI: Gong Adaptive) : mark  N (N : 40 terre 2 bât (+12))
+[pont] ✓ lot 86 appliqué
+[veille] ACU de Fernando (AI: Gong Adaptive) en zone NE (407, 84) passe en danger CRITIQUE : 5 ennemi(s) à portée (≈36835 de masse) : Fernando (AI: Gong Adaptive) est prévenue
+[veille] alerte de Fernando (AI: Gong Adaptive) regroupée avec la suivante
+[pont] → lot 87 écrit (1 action(s))
+[pont] ← lot 87 lu par le jeu en 199 ms
+[levier] ✓ Fernando (AI: Gong Adaptive) : mark  (Danger CRITIQUE : ACU de Fernando (AI: Gong Adaptive))
+[pont] ✓ lot 87 appliqué
+[veille] défense antimissile de Spyder (AI: Gong Adaptive) en zone NE (441, 133) passe en danger CRITIQUE : 4 ennemi(s) à portée (≈36483 de masse) : Fernando (AI: Gong Adaptive) est prévenue
+[veille] alerte de Fernando (AI: Gong Adaptive) regroupée avec la suivante
+[pont] → lot 88 écrit (1 action(s))
+[pont] ← lot 88 lu par le jeu en 299 ms
+[pont] ✓ lot 88 appliqué
+[veille] poste avancé de Wafls en zone N (302, 170) passe en danger CRITIQUE : 2 ennemi(s) à portée (≈37732 de masse) : Oum-Ullehesh (AI: Gong Adaptive) est prévenue
+[llm] Oum-Ullehesh (AI: Gong Adaptive) réfléchit… (alerte automatique)
+[jetons] prompt ≈3782 : état 1689, chat 232, base 0, consignes 475, outils 289, système 1095
+[pont] → lot 89 écrit (1 action(s))
+[pont] ← lot 89 lu par le jeu en 199 ms
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : mark  (Danger CRITIQUE : poste avancé de Wafls)
+[pont] ✓ lot 89 appliqué
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Je dois d'abord prioriser : l'ACU de Wafls en zone N est en danger critique, et mon groupe principal est déjà à 74 à 77 de distance.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Un ordre frapper sur les ennemis vus serait plus utile que défendre, mais je n'ai pas de blob numéroté dans l'état.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Je choisis de frapper la zone N où sont les 2 ennemis en portée.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) appelle l'outil ordre {"action":"frapper","zone":"N"}
+[levier] Oum-Ullehesh (AI: Gong Adaptive) → frapper zone N
+[pont] → lot 90 écrit (1 action(s))
+[llm] Oum-Ullehesh (AI: Gong Adaptive) : Wafls, ton ACU en zone N est en danger critique : j'envoie mon groupe frapper la zone N.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (coupé, déjà dit récemment) : Mon groupe principal reste en zone C.
+[llm] fini (tool_calls) : premier texte 735 ms, total 2003 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 7243 en entrée, 305 en sortie
+[llm] coût 0.00088 $ (total 0.0474 $ / budget 0.5 $)
+[pont] ← lot 90 lu par le jeu en 297 ms
+[pont] → lot 91 écrit (2 action(s))
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : order strike N appliqué
+[pont] ← lot 91 lu par le jeu en 600 ms
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : mark  N (N : 1 terre)
+[pont] ✓ lot 91 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Wafls, ton ACU en zone N est en danger critique : j'envoie mon groupe frapper la zone N.
+[stratégie] point d'équipe décidé par Fernando (AI: Gong Adaptive) pour 2 IA
+[llm] Fernando (AI: Gong Adaptive) réfléchit… (point d'équipe)
+[jetons] prompt ≈6045 : état 1680, chat 254, base 0, consignes 1388, outils 1626, système 1095
+[haut fait] notre équipe a détruit l'ACU de Spyder (AI: Gong Adaptive) : Oum-Ullehesh (AI: Gong Adaptive) réagit
+[llm] Oum-Ullehesh (AI: Gong Adaptive) réfléchit… (haut fait)
+[jetons] prompt ≈2693 : état 970, chat 249, base 0, consignes 268, outils 109, système 1095
+[llm] Oum-Ullehesh (AI: Gong Adaptive) : Bien joué à l'équipe : l'ACU de Spyder est tombé en zone N.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) : Profitons-en pour pousser sur ses bases avant qu'il ne se reconstruise.
+[pont] → lot 92 écrit (2 action(s))
+[llm] fini (tool_calls) : premier texte 753 ms, total 1123 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 5160 en entrée, 109 en sortie
+[llm] coût 0.00057 $ (total 0.0479 $ / budget 0.5 $)
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je fais le point : mon économie est très faible (38/s, 8% de la moyenne ennemie), mes ingénieurs meurent en série, et Spyder a une économie bien plus forte (115/s).
+[pont] ← lot 92 lu par le jeu en 76 ms
+[pont] ✓ lot 92 appliqué
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Le plus utile : économie prioritaire pour moi, et Spyder reste en soutien.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je ne peux pas frapper (pas de force libre).
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Bien joué à l'équipe : l'ACU de Spyder est tombé en zone N.
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Profitons-en pour pousser sur ses bases avant qu'il ne se reconstruise.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je passe mon économie en priorité, et je demande à Spyder de protéger ses ingénieurs près de la base.
+[llm] Fernando (AI: Gong Adaptive) appelle l'outil eco {"ia":"Fernando (AI: Gong Adaptive)","minutes":6,"mode":"prioritaire"}
+[levier] Fernando (AI: Gong Adaptive) → priorité économie (6 min)
+[pont] → lot 93 écrit (1 action(s))
+[llm] Fernando (AI: Gong Adaptive) appelle l'outil production {"ia":"Spyder (AI: Gong Adaptive)","minutes":5,"orientation":"tech"}
+[équipe] Fernando (AI: Gong Adaptive) ordonne à Spyder (AI: Gong Adaptive) : production tech 5
+[levier] Spyder (AI: Gong Adaptive) → production tech (5 min)
+[llm] Fernando (AI: Gong Adaptive) (promesse de don retirée : aucun don possible ici) : Mon économie est très en retard (masse 38/s) : je passe en priorité éco pour relancer les extracteurs près de la base.
+[llm] Fernando (AI: Gong Adaptive) (point stratégique, en attente) : Spyder, protège tes ingénieurs près de la base, ils meurent trop souvent hors d'abri.
+[llm] fini (tool_calls) : premier texte 766 ms, total 2743 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 11221 en entrée, 500 en sortie
+[llm] coût 0.00137 $ (total 0.0493 $ / budget 0.5 $)
+[équipe IA] Fernando (AI: Gong Adaptive) (muet, échange interne) : Spyder, protège tes ingénieurs près de la base, ils meurent trop souvent hors d'abri.
+[pont] ← lot 93 lu par le jeu en 258 ms
+[pont] → lot 94 écrit (1 action(s))
+[levier] ✓ Fernando (AI: Gong Adaptive) : posture TECH appliqué (6 min)
+[levier] ✓ Fernando (AI: Gong Adaptive) : focus tech appliqué (6 min)
+[levier] ✓ Fernando (AI: Gong Adaptive) : eco on appliqué (6 min)
+[pont] ← lot 94 lu par le jeu en 600 ms
+[levier] ✓ Spyder (AI: Gong Adaptive) : focus tech appliqué (5 min)
+[pont] ✓ lot 94 appliqué
+[stratégie] point périodique de Oum-Ullehesh (AI: Gong Adaptive)
+[llm] Oum-Ullehesh (AI: Gong Adaptive) réfléchit… (point stratégique)
+[jetons] prompt ≈5508 : état 2096, chat 220, base 0, consignes 840, outils 1255, système 1095
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Analyse rapide : mon ACU est détruit, donc la priorité est l'économie et la pression.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Stock de masse plein (25940) : il faut dépenser, donc production à orienter vers terre pour utiliser la masse.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Mon groupe en zone E et C est très large mais mal ravitaillé (37 %, 34 %), et l'ennemi est affaibli (son ACU vient de tomber).
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Je lance une orientation terre pour consommer le stock et un ordre de frappe sur la base ennemie via la zone NE après ravitaillement.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Pour l'instant je me limite à la production et à une annonce.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) appelle l'outil production {"minutes":5,"orientation":"terre"}
+[levier] Oum-Ullehesh (AI: Gong Adaptive) → production terre (5 min)
+[pont] → lot 95 écrit (1 action(s))
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (promesse de don retirée : aucun don possible ici) : Mon stock de masse est plein : je passe la production en terre pour le dépenser, et je prépare une poussée sur la base ennemie NE dès que mes groupes seront ravitaillés.
+[llm] fini (tool_calls) : premier texte 714 ms, total 2414 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 10261 en entrée, 384 en sortie
+[llm] coût 0.00122 $ (total 0.0505 $ / budget 0.5 $)
+[pont] ← lot 95 lu par le jeu en 386 ms
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : focus land appliqué (5 min)
+[pont] ✓ lot 95 appliqué
+[équilibre] Oum-Ullehesh (AI: Gong Adaptive) → Wafls : Wafls, je te donne mon extracteur T1 en zone S (250, 366), déjà construit (et 1 autre(s) depuis ma dernière annonce).
+[pont] → lot 96 écrit (1 action(s))
+[pont] ← lot 96 lu par le jeu en 600 ms
+[pont] ✓ lot 96 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Wafls, je te donne mon extracteur T1 en zone S (250, 366), déjà construit (et 1 autre(s) depuis ma dernière annonce).
+[veille] ACU de Wafls en zone C (321, 173) passe en danger moyen : 1 ennemi(s) à portée (≈1732 de masse) : Oum-Ullehesh (AI: Gong Adaptive) est prévenue
+[veille] alerte de Oum-Ullehesh (AI: Gong Adaptive) regroupée avec la suivante
+[pont] → lot 97 écrit (1 action(s))
+[pont] ← lot 97 lu par le jeu en 499 ms
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : mark  (Danger moyen : ACU de Wafls)
+[pont] ✓ lot 97 appliqué
+[équilibre] (312, 101) pour Wafls : regroupé avec la prochaine annonce
+[haut fait] Spyder (AI: Gong Adaptive) : ≈5532 de masse détruite en 30 s (d'habitude ≈1181) : Spyder (AI: Gong Adaptive) réagit
+[llm] Spyder (AI: Gong Adaptive) réfléchit… (haut fait)
+[jetons] prompt ≈2874 : état 1239, chat 163, base 0, consignes 266, outils 109, système 1095
+[llm] Spyder (AI: Gong Adaptive) (réflexion, non dite) : Je dois réagir à mon propre haut fait : une phrase sobre, sans levier.
+[llm] Spyder (AI: Gong Adaptive) : Belle frappe, j'ai détruit environ 5500 de masse ennemie en 30 secondes.
+[équipe IA] Spyder (AI: Gong Adaptive) (muet, échange interne) : Belle frappe, j'ai détruit environ 5500 de masse ennemie en 30 secondes.
+[llm] Spyder (AI: Gong Adaptive) : Profitons-en pour pousser sur leurs unités repérées avant qu'ils se reforment.
+[équipe IA] Spyder (AI: Gong Adaptive) (muet, échange interne) : Profitons-en pour pousser sur leurs unités repérées avant qu'ils se reforment.
+[llm] fini (tool_calls) : premier texte 753 ms, total 1458 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 5472 en entrée, 145 en sortie
+[llm] coût 0.00062 $ (total 0.0511 $ / budget 0.5 $)
+[équilibre] (280, 395) pour Wafls : regroupé avec la prochaine annonce
+[veille] ACU de Fernando (AI: Gong Adaptive) en zone NE (417, 79) passe en danger moyen : 2 ennemi(s) à portée (≈704 de masse) : Fernando (AI: Gong Adaptive) est prévenue
+[llm] Fernando (AI: Gong Adaptive) réfléchit… (alerte automatique)
+[jetons] prompt ≈3866 : état 1866, chat 205, base 0, consignes 409, outils 289, système 1095
+[pont] → lot 98 écrit (1 action(s))
+[pont] ← lot 98 lu par le jeu en 199 ms
+[levier] ✓ Fernando (AI: Gong Adaptive) : mark  (Danger moyen : ACU de Fernando (AI: Gong Adaptive))
+[pont] ✓ lot 98 appliqué
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je ne peux pas envoyer le groupe défendre sans unités libres, et la menace est seulement de l'air (2 unités).
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Je signale l'alerte et j'évite de dégarnir.
+[llm] Fernando (AI: Gong Adaptive) : Mon ACU en zone NE est visé par 2 appareils ennemis aériens, mon groupe terrestre n'est pas disponible pour le défendre.
+[équipe IA] Fernando (AI: Gong Adaptive) (muet, échange interne) : Mon ACU en zone NE est visé par 2 appareils ennemis aériens, mon groupe terrestre n'est pas disponible pour le défendre.
+[llm] Fernando (AI: Gong Adaptive) : Spyder, couvre ta défense antimissile en NE si tu peux.
+[équipe IA] Fernando (AI: Gong Adaptive) (muet, échange interne) : Spyder, couvre ta défense antimissile en NE si tu peux.
+[pont] → lot 99 écrit (1 action(s))
+[llm] fini (tool_calls) : premier texte 702 ms, total 1587 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 7293 en entrée, 190 en sortie
+[llm] coût 0.00082 $ (total 0.0520 $ / budget 0.5 $)
+[pont] ← lot 99 lu par le jeu en 213 ms
+[levier] ✓ Fernando (AI: Gong Adaptive) : mark  NE (NE : 2 air 1 bât)
+[pont] ✓ lot 99 appliqué
+[stratégie] point d'équipe décidé par Fernando (AI: Gong Adaptive) pour 2 IA
+[llm] Fernando (AI: Gong Adaptive) réfléchit… (point d'équipe, avec réflexion)
+[jetons] prompt ≈5828 : état 1584, chat 253, base 0, consignes 1446, outils 1447, système 1095
+[llm] Fernando (AI: Gong Adaptive) appelle l'outil production {"ia":"Spyder (AI: Gong Adaptive)","minutes":3,"orientation":"defense"}
+[équipe] Fernando (AI: Gong Adaptive) ordonne à Spyder (AI: Gong Adaptive) : production defense 3
+[levier] Spyder (AI: Gong Adaptive) → production defense (3 min)
+[pont] → lot 100 écrit (1 action(s))
+[llm] Fernando (AI: Gong Adaptive) (promesse de don retirée : aucun don possible ici) : Spyder, ta masse est pleine à 100 %, passe en défense 3 min pour la dépenser ; protège aussi tes ingénieurs près de la base.
+[llm] fini (tool_calls) : premier texte 4284 ms, total 4295 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 10749 en entrée, 727 en sortie
+[llm] coût 0.00144 $ (total 0.0534 $ / budget 0.5 $)
+[pont] ← lot 100 lu par le jeu en 206 ms
+[levier] ✓ Spyder (AI: Gong Adaptive) : focus defence appliqué (3 min)
+[pont] ✓ lot 100 appliqué
+[stratégie] point périodique de Oum-Ullehesh (AI: Gong Adaptive)
+[llm] Oum-Ullehesh (AI: Gong Adaptive) réfléchit… (point stratégique, avec réflexion)
+[jetons] prompt ≈5717 : état 2376, chat 149, base 0, consignes 840, outils 1255, système 1095
+[llm] Oum-Ullehesh (AI: Gong Adaptive) appelle l'outil posture {"minutes":10,"posture":"rush"}
+[levier] Oum-Ullehesh (AI: Gong Adaptive) → posture rush (10 min)
+[pont] → lot 101 écrit (1 action(s))
+[llm] Oum-Ullehesh (AI: Gong Adaptive) appelle l'outil ordre {"action":"frapper","zone":"NE"}
+[levier] Oum-Ullehesh (AI: Gong Adaptive) → frapper zone NE
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (point stratégique, en attente) : Mon ACU est tombé, mais j'ai 335 unités terre contre une centaine vue chez Spyder : je passe en rush et j'attaque la zone NE.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (point stratégique, en attente) : Wafls, garde ton ACU hors de la zone C.
+[llm] fini (tool_calls) : premier texte 3254 ms, total 3387 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 10650 en entrée, 591 en sortie
+[llm] coût 0.00136 $ (total 0.0548 $ / budget 0.5 $)
+[pont] ← lot 101 lu par le jeu en 414 ms
+[pont] → lot 102 écrit (5 action(s))
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : posture RUSH appliqué (10 min)
+[pont] ← lot 102 lu par le jeu en 400 ms
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : order strike NE appliqué
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : mark  NE (NE : 71 terre 2 air 134 bât (-12))
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : mark  C (C : rien de vu)
+[pont] ✓ lot 102 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Mon ACU est tombé, mais j'ai 335 unités terre contre une centaine vue chez Spyder : je passe en rush et j'attaque la zone NE.
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Wafls, garde ton ACU hors de la zone C.
+[veille] ACU de Fernando (AI: Gong Adaptive) en zone NE (363, 67) passe en danger moyen : 3 ennemi(s) à portée (≈1056 de masse) : Fernando (AI: Gong Adaptive) est prévenue
+[llm] Fernando (AI: Gong Adaptive) réfléchit… (alerte automatique)
+[jetons] prompt ≈3930 : état 1911, chat 224, base 0, consignes 409, outils 289, système 1095
+[pont] → lot 103 écrit (1 action(s))
+[pont] ← lot 103 lu par le jeu en 99 ms
+[levier] ✓ Fernando (AI: Gong Adaptive) : mark  (Danger moyen : ACU de Fernando (AI: Gong Adaptive))
+[pont] ✓ lot 103 appliqué
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : I have no ground group free to defend (0 units in the field, outil ordre retired), so I can't send an order.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : The ACU is under moderate threat from 3 air units.
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : I'll warn allies with a short factual message.
+[llm] Fernando (AI: Gong Adaptive) (coupé, déjà dit récemment) : 3 appareils ennemis aériens visent mon ACU en zone NE ; je n'ai aucun groupe terrestre libre pour le défendre.
+[llm] Fernando (AI: Gong Adaptive) (coupé, déjà dit récemment) : Spyder, ta défense antimissile en NE est menacée aussi.
+[llm] fini (tool_calls) : premier texte 681 ms, total 1546 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 7422 en entrée, 187 en sortie
+[llm] coût 0.00084 $ (total 0.0556 $ / budget 0.5 $)
+[haut fait] notre équipe a détruit l'ACU de Fernando (AI: Gong Adaptive) : Oum-Ullehesh (AI: Gong Adaptive) réagit
+[llm] Oum-Ullehesh (AI: Gong Adaptive) réfléchit… (haut fait)
+[jetons] prompt ≈2633 : état 957, chat 201, base 0, consignes 269, outils 109, système 1095
+[llm] Oum-Ullehesh (AI: Gong Adaptive) : Bien joué, l'ACU de Fernando est tombé en zone NE : profitons-en pour pousser sur leurs bases avant qu'ils ne se reprennent.
+[pont] → lot 104 écrit (1 action(s))
+[llm] fini (tool_calls) : premier texte 742 ms, total 1113 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 5049 en entrée, 104 en sortie
+[llm] coût 0.00056 $ (total 0.0562 $ / budget 0.5 $)
+[pont] ← lot 104 lu par le jeu en 486 ms
+[pont] ✓ lot 104 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Bien joué, l'ACU de Fernando est tombé en zone NE : profitons-en pour pousser sur leurs bases avant qu'ils ne se reprennent.
+[haut fait] Fernando (AI: Gong Adaptive) : ≈6988 de masse détruite en 30 s (d'habitude ≈257) : Fernando (AI: Gong Adaptive) réagit
+[llm] Fernando (AI: Gong Adaptive) réfléchit… (haut fait)
+[jetons] prompt ≈2970 : état 1292, chat 207, base 0, consignes 266, outils 109, système 1095
+[llm] Fernando (AI: Gong Adaptive) : Belle frappe, j'ai détruit près de 7000 de masse ennemie en 30 secondes.
+[équipe IA] Fernando (AI: Gong Adaptive) (muet, échange interne) : Belle frappe, j'ai détruit près de 7000 de masse ennemie en 30 secondes.
+[llm] Fernando (AI: Gong Adaptive) : Profitons-en pour garder la pression avant qu'ils se reforment.
+[équipe IA] Fernando (AI: Gong Adaptive) (muet, échange interne) : Profitons-en pour garder la pression avant qu'ils se reforment.
+[llm] fini (tool_calls) : premier texte 744 ms, total 1099 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 5635 en entrée, 106 en sortie
+[llm] coût 0.00062 $ (total 0.0568 $ / budget 0.5 $)
+[équilibre] Oum-Ullehesh (AI: Gong Adaptive) → Wafls : Wafls, je te donne mon extracteur T2 avec 4 stockage(s) en zone C (195, 261), déjà construit (et 2 autre(s) depuis ma dernière annonce).
+[pont] → lot 105 écrit (1 action(s))
+[pont] ← lot 105 lu par le jeu en 199 ms
+[pont] ✓ lot 105 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Wafls, je te donne mon extracteur T2 avec 4 stockage(s) en zone C (195, 261), déjà construit (et 2 autre(s) depuis ma dernière annonce).
+[veille] Centre logistique de Spyder (AI: Gong Adaptive) en zone NE (474, 75) passe en danger ÉLEVÉ : 9 ennemi(s) à portée (≈4149 de masse) : Fernando (AI: Gong Adaptive) est prévenue
+[llm] Fernando (AI: Gong Adaptive) réfléchit… (alerte automatique)
+[jetons] prompt ≈3875 : état 1862, chat 214, base 0, consignes 412, outils 289, système 1095
+[pont] → lot 106 écrit (1 action(s))
+[pont] ← lot 106 lu par le jeu en 199 ms
+[levier] ✓ Fernando (AI: Gong Adaptive) : mark  (Danger ÉLEVÉ : Centre logistique de Spyder (AI: Gong Adaptive))
+[pont] ✓ lot 106 appliqué
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : I have only 1 land unit (160 mass), too weak to intervene; no order possible (outil ordre retiré).
+[llm] Fernando (AI: Gong Adaptive) (réflexion, non dite) : Best action: warn allies in one sentence.
+[llm] Fernando (AI: Gong Adaptive) : Centre logistique de Spyder en zone NE sous menace élevée : 9 appareils ennemis à portée.
+[équipe IA] Fernando (AI: Gong Adaptive) (muet, échange interne) : Centre logistique de Spyder en zone NE sous menace élevée : 9 appareils ennemis à portée.
+[llm] Fernando (AI: Gong Adaptive) : Mon seul groupe est trop faible pour intervenir, Spyder, renforce ta défense antiaérienne.
+[équipe IA] Fernando (AI: Gong Adaptive) (muet, échange interne) : Mon seul groupe est trop faible pour intervenir, Spyder, renforce ta défense antiaérienne.
+[pont] → lot 107 écrit (1 action(s))
+[llm] fini (tool_calls) : premier texte 803 ms, total 1648 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 7334 en entrée, 175 en sortie
+[llm] coût 0.00082 $ (total 0.0576 $ / budget 0.5 $)
+[pont] ← lot 107 lu par le jeu en 652 ms
+[levier] ✓ Fernando (AI: Gong Adaptive) : mark  NE (NE : 12 terre 16 air 2 bât (+15))
+[pont] ✓ lot 107 appliqué
+[équilibre] Oum-Ullehesh (AI: Gong Adaptive) → Wafls : Wafls, je te donne mon extracteur T2 avec 4 stockage(s) en zone C (301, 335), déjà construit.
+[pont] → lot 108 écrit (1 action(s))
+[pont] ← lot 108 lu par le jeu en 99 ms
+[pont] ✓ lot 108 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Wafls, je te donne mon extracteur T2 avec 4 stockage(s) en zone C (301, 335), déjà construit.
+[haut fait] Spyder (AI: Gong Adaptive) : ≈7376 de masse détruite en 30 s (d'habitude ≈882) : Spyder (AI: Gong Adaptive) réagit
+[llm] Spyder (AI: Gong Adaptive) réfléchit… (haut fait)
+[jetons] prompt ≈2738 : état 1078, chat 189, base 0, consignes 266, outils 109, système 1095
+[llm] Spyder (AI: Gong Adaptive) : Belle frappe, j'ai détruit environ 7000 de masse ennemie en 30 secondes.
+[équipe IA] Spyder (AI: Gong Adaptive) (muet, échange interne) : Belle frappe, j'ai détruit environ 7000 de masse ennemie en 30 secondes.
+[llm] Spyder (AI: Gong Adaptive) : Profitons-en pour dépenser notre masse en excès et protéger le centre logistique NE.
+[équipe IA] Spyder (AI: Gong Adaptive) (muet, échange interne) : Profitons-en pour dépenser notre masse en excès et protéger le centre logistique NE.
+[llm] fini (tool_calls) : premier texte 732 ms, total 1126 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 5199 en entrée, 113 en sortie
+[llm] coût 0.00058 $ (total 0.0582 $ / budget 0.5 $)
+[levier] ✓ Fernando (AI: Gong Adaptive) : focus normal appliqué (fin)
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : focus normal appliqué (fin)
+[alerte] 8 ennemis près de la base de Spyder (AI: Gong Adaptive) (zone NE, +7) : Spyder (AI: Gong Adaptive) est prévenue
+[llm] Spyder (AI: Gong Adaptive) réfléchit… (alerte automatique)
+[jetons] prompt ≈3290 : état 1448, chat 250, base 0, consignes 387, outils 109, système 1095
+[pont] → lot 109 écrit (1 action(s))
+[pont] ← lot 109 lu par le jeu en 600 ms
+[levier] ✓ Spyder (AI: Gong Adaptive) : mark  b4 (Menace : 8 ennemis (+7))
+[pont] ✓ lot 109 appliqué
+[llm] Spyder (AI: Gong Adaptive) (réflexion, non dite) : Je ne dispose que de l'outil dire ici, sans levier d'ordre disponible, donc j'alerte simplement l'équipe.
+[llm] Spyder (AI: Gong Adaptive) : 8 unités ennemies en zone NE, en hausse rapide, près de notre base et du centre logistique : ne lancez pas de nouvelle frappe, restez sous défenses.
+[équipe IA] Spyder (AI: Gong Adaptive) (muet, échange interne) : 8 unités ennemies en zone NE, en hausse rapide, près de notre base et du centre logistique : ne lancez pas de nouvelle frappe, restez sous défenses.
+[pont] → lot 110 écrit (1 action(s))
+[llm] fini (tool_calls) : premier texte 700 ms, total 1387 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 6263 en entrée, 154 en sortie
+[llm] coût 0.00070 $ (total 0.0589 $ / budget 0.5 $)
+[pont] ← lot 110 lu par le jeu en 112 ms
+[levier] ✓ Spyder (AI: Gong Adaptive) : mark  NE (NE : 15 terre 2 bât (-4))
+[pont] ✓ lot 110 appliqué
+[ravitaillement] (alerte réseau de ravitaillement de Spyder (AI: Gong Adaptive) : énergie insuffisante, surplus -241 E/s, stock 0 %, 0 relais ; les relais coupés laissent les unités sans ravitaillement : produire de l'énergie avant d'étendre le réseau)
+[veille] base de Spyder (AI: Gong Adaptive) en zone NE (448, 75) passe en danger ÉLEVÉ : 13 ennemi(s) à portée (≈4131 de masse) : Spyder (AI: Gong Adaptive) est prévenue
+[veille] alerte de Spyder (AI: Gong Adaptive) regroupée avec la suivante
+[pont] → lot 111 écrit (1 action(s))
+[pont] ← lot 111 lu par le jeu en 299 ms
+[levier] ✓ Spyder (AI: Gong Adaptive) : mark  (Danger ÉLEVÉ : base de Spyder (AI: Gong Adaptive))
+[pont] ✓ lot 111 appliqué
+[stratégie] point périodique de Oum-Ullehesh (AI: Gong Adaptive)
+[llm] Oum-Ullehesh (AI: Gong Adaptive) réfléchit… (point stratégique)
+[jetons] prompt ≈4658 : état 1284, chat 182, base 0, consignes 840, outils 1255, système 1095
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Je commence par le point le plus urgent : mon ACU est détruit, il faut l'état économique et le rapport de force.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Analyse rapide : Wafls a un ACU intact, une base sans danger, et nos totaux terre (376 contre ≥2 vus) dépassent largement ce qu'on voit de l'ennemi.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Notre stock de masse est plein (24870) et gaspillé ; mes ingénieurs meurent à répétition hors base.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Ma phase RUSH est active.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Le combat rapporte des points de recherche, j'en ai 2301 en stock : je lance la recherche PV sur mes unités, et j'oriente la production vers la terre pour dépenser la masse en blobs de pression.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (réflexion, non dite) : Je mets la production en défense pour protéger les ingénieurs, puis je lance la recherche PV ACU non utile (ACU détruit) : je prends pv_terre.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) appelle l'outil production {"minutes":5,"orientation":"terre"}
+[levier] Oum-Ullehesh (AI: Gong Adaptive) → production terre (5 min)
+[pont] → lot 112 écrit (1 action(s))
+[llm] Oum-Ullehesh (AI: Gong Adaptive) appelle l'outil recherche {"cible":"pv_terre"}
+[levier] Oum-Ullehesh (AI: Gong Adaptive) → recherche pv_terre
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (promesse de don retirée : aucun don possible ici) : Notre ACU est tombé ; je repasse en production terre pour dépenser notre masse en stock et je renforce les PV de nos unités terrestres.
+[llm] Oum-Ullehesh (AI: Gong Adaptive) (point stratégique, en attente) : Spyder n'a que peu d'unités vues, on peut le presser.
+[llm] fini (tool_calls) : premier texte 688 ms, total 3069 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[jetons] facturés : 8572 en entrée, 536 en sortie
+[llm] coût 0.00113 $ (total 0.0600 $ / budget 0.5 $)
+[pont] ← lot 112 lu par le jeu en 132 ms
+[pont] → lot 113 écrit (2 action(s))
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : focus land appliqué (5 min)
+[pont] ← lot 113 lu par le jeu en 600 ms
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : research pv_terre appliqué (land_hp)
+[pont] ✓ lot 113 appliqué
+[chat] Oum-Ullehesh (AI: Gong Adaptive) (IA) : Spyder n'a que peu d'unités vues, on peut le presser.
+[levier] ✓ Spyder (AI: Gong Adaptive) : focus normal appliqué (fin)
+[levier] ✓ Oum-Ullehesh (AI: Gong Adaptive) : focus normal appliqué (fin)
