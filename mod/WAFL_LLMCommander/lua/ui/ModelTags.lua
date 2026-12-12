@@ -46,6 +46,7 @@ local function EnsureLayer()
     LayoutHelpers.DepthOverParent(layer, view, 5)
     layer:SetNeedsFrameUpdate(true)
     layer.OnFrame = function(self, delta)
+        if not self.wafl_frame then self.wafl_frame = true; LOG('[WAFL LLM] etiquettes ACU : OnFrame actif') end
         for id, t in Tags do
             local unit = GetUnitById(id)
             local shown = false
@@ -71,7 +72,29 @@ local function EnsureLayer()
     return layer
 end
 
+
+--- Diagnostic (12 releves toutes les 10 s) : GetUnitById voit-il l'ACU, ou est-il ?
+local function Probe()
+    ForkThread(function()
+        for n = 1, 12 do
+            WaitSeconds(10)
+            for id, t in Tags do
+                local unit = GetUnitById(id)
+                local info = 'inconnu'
+                if unit then
+                    local pos = unit:GetPosition()
+                    info = 'vu, pos ' .. (pos and (math.floor(pos[1]) .. ',' .. math.floor(pos[3])) or 'nil')
+                        .. (unit:IsDead() and ', mort' or '')
+                end
+                LOG('[WAFL LLM] etiquettes ACU : sonde ' .. n .. ' ' .. tostring(t.label) .. ' (' .. tostring(id) .. ') ' .. info
+                    .. ', etiquette ' .. (t.ctrl and 'creee' or 'absente'))
+            end
+        end
+    end)
+end
+
 local Pending = false
+local Probing = false
 
 --- Le mod se charge avant la creation de la vue du monde : on reessaie jusqu'a ce qu'elle existe.
 local function WaitLayer()
@@ -97,4 +120,5 @@ function Add(t)
     Tags[t.id] = { label = t.label, icon = t.icon }
     LOG('[WAFL LLM] etiquettes ACU : ' .. tostring(t.label) .. ' sur ' .. tostring(t.id))
     if not EnsureLayer() then WaitLayer() end
+    if not Probing then Probing = true; Probe() end
 end
