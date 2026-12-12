@@ -185,6 +185,31 @@ local function FeatTag(u)
     return nil
 end
 
+--- Sites ennemis (issue #114) : categorie d'une structure, pour les cibles virtuelles.
+--- eco = production de masse/energie, def = defense (tourelles, DCA, boucliers, torpilles),
+--- lr = longue portee (artillerie, lance-missiles). Calcule une fois, a la decouverte de la fiche.
+WAFL_LLMSite = { CELL = 60, MAX = 12 }
+WAFL_LLMSite.TAGS = {
+    { 'lr', function() return Memo('site_lr', function() return categories.STRUCTURE * (categories.ARTILLERY + categories.NUKE * categories.SILO + categories.TACTICALMISSILEPLATFORM) end) end },
+    { 'eco', function() return Memo('site_eco', function() return categories.STRUCTURE * (categories.MASSEXTRACTION + categories.MASSFABRICATION + categories.HYDROCARBON + categories.ENERGYPRODUCTION) end) end },
+    { 'def', function() return Memo('site_def', function() return categories.STRUCTURE * (categories.DEFENSE + categories.SHIELD) end) end },
+}
+function WAFL_LLMSite.Tag(u)
+    for _, t in ipairs(WAFL_LLMSite.TAGS) do
+        local ok, yes = pcall(function() return EntityCategoryContains(t[2](), u) end)
+        if ok and yes then return t[1] end
+    end
+    return false
+end
+
+--- Cout en masse d'une unite (blueprint) : poids d'un site.
+function WAFL_LLMSite.Cost(u)
+    local ok, bp = pcall(u.GetBlueprint, u)
+    local eco = ok and bp and bp.Economy
+    return eco and eco.BuildCostMass or 0
+end
+
+
 local function UpdateKnown(i, brain, visibleUnits, now, prevTick)
     local book = Known[i]
     if not book then book = {}; Known[i] = book end
@@ -194,6 +219,7 @@ local function UpdateKnown(i, brain, visibleUnits, now, prevTick)
         if not f then
             local m, e = Production(u)
             f = { unit = u, army = u:GetArmy(), kind = Kind(u), m = m, e = e }
+            if f.kind == 'struct' then f.site, f.cost = WAFL_LLMSite.Tag(u), WAFL_LLMSite.Cost(u) end
             book[id] = f
         end
         -- position du releve precedent : sert a savoir si l'unite se rapproche d'un point
@@ -389,6 +415,8 @@ local function TeamIntel(i, brain, markBlobs)
     if IntelStage < 6 then return { army = i, zones = out, near = near, enemies = seen, levers = lv, blobs = blobs, poi = poi } end --#DEBUG
     local okf, forces = pcall(Forces, i)
     if not okf then Json.Emit('err', { where = 'forces', msg = tostring(forces) }); forces = nil end
+    local oks, sites = pcall(Sites, i)
+    if not oks then Json.Emit('err', { where = 'sites', msg = tostring(sites) }); sites = nil end
     local feats = PendingFeats[i]
     PendingFeats[i] = nil
     if IntelStage < 7 then markBlobs = false end --#DEBUG
@@ -400,9 +428,39 @@ local function TeamIntel(i, brain, markBlobs)
     local okw, power = pcall(PowerIntel, i, now)
     if not okw then Json.Emit('err', { where = 'power', msg = tostring(power) }); power = nil end
     return { army = i, zones = out, near = near, enemies = seen, levers = lv, poi = poi, forces = forces,
-        feats = feats, blobs = blobs, share = ShareOut(i), power = power }
+        feats = feats, blobs = blobs, share = ShareOut(i), power = power, sites = sites }
 end
 
+
+--- Amas de structures ennemies connues par categorie (eco, def, lr), pour les cibles virtuelles
+--- (issue #114). Une structure n'est retiree du carnet que si sa destruction a ete vue : un amas
+--- qui disparait est donc bien detruit. Grille de WAFL_LLMSite.CELL ; les plus lourds d'abord, WAFL_LLMSite.MAX au plus.
+function Sites(i)
+    local cells = {}
+    for _, f in pairs(Known[i] or {}) do
+        if f.kind == 'struct' and f.site and f.pos then
+            local key = f.site .. ':' .. math.floor(f.pos[1] / WAFL_LLMSite.CELL) .. ':' .. math.floor(f.pos[3] / WAFL_LLMSite.CELL)
+            local c = cells[key]
+            if not c then
+                c = { k = f.site, n = 0, sx = 0, sz = 0, m = 0, o = f.army, key = key }
+                cells[key] = c
+            end
+            c.n = c.n + 1
+            c.sx = c.sx + f.pos[1]
+            c.sz = c.sz + f.pos[3]
+            c.m = c.m + (f.cost or 0)
+        end
+    end
+    local list = {}
+    for _, c in pairs(cells) do table.insert(list, c) end
+    table.sort(list, function(a, b) if a.m ~= b.m then return a.m > b.m end return a.key < b.key end)
+    local out = {}
+    for n = 1, math.min(table.getn(list), WAFL_LLMSite.MAX) do
+        local c = list[n]
+        table.insert(out, { k = c.k, x = Round(c.sx / c.n), z = Round(c.sz / c.n), n = c.n, m = Round(c.m), o = c.o })
+    end
+    return out
+end
 
 --------------------------------------------------------------------------------
 -- Points cles : ACU, SACU, experimentaux, defenses antimissiles, lance-missiles
@@ -2133,6 +2191,46 @@ Actions.say = function(a)
         group = 'all'
     end
     import('/lua/SimSyncUtils.lua').SyncAIChat({ group = group, text = text, sender = brain.Nickname })
+    return nil
+end
+
+-- Marqueurs des cibles virtuelles (issue #114) : le pont envoie la liste COMPLETE a afficher pour une armee
+-- (liste vide = tout retirer) ; on ne touche qu'a la difference (meme texte a moins de VMARK_MOVE = on garde).
+-- Un marqueur d'une IA est vu de ses allies (joueurs humains compris) et des observateurs.
+WAFL_LLMVMarks = { MOVE = 60, MAX = 8, own = {} }
+Actions.vmarks = function(a)
+    if not FindAIBrain(a.army) then return 'armee inconnue' end
+    local own = WAFL_LLMVMarks.own[a.army] or {}
+    local want = {}
+    for n, it in ipairs(type(a.items) == 'table' and a.items or {}) do
+        if n > WAFL_LLMVMarks.MAX then break end
+        local x, z = tonumber(it.x), tonumber(it.z)
+        if x and z and type(it.text) == 'string' then table.insert(want, { x = x, z = z, text = it.text }) end
+    end
+    local keep, used = {}, {}
+    for _, old in ipairs(own) do
+        local hit
+        for n, w in ipairs(want) do
+            local dx, dz = w.x - old.x, w.z - old.z
+            if not used[n] and w.text == old.text and dx * dx + dz * dz <= WAFL_LLMVMarks.MOVE * WAFL_LLMVMarks.MOVE then
+                hit = n
+                break
+            end
+        end
+        if hit then
+            used[hit] = true
+            table.insert(keep, old)
+        elseif old.mark then
+            DeleteMark(a.army, old.mark)
+        end
+    end
+    for n, w in ipairs(want) do
+        if not used[n] then
+            w.mark = MarkQuiet(a.army, w.x, w.z, w.text)
+            table.insert(keep, w)
+        end
+    end
+    WAFL_LLMVMarks.own[a.army] = keep
     return nil
 end
 

@@ -19,8 +19,9 @@ use std::collections::HashMap;
 
 /// consecutive scans required before a terminal observation is trusted
 pub const CONFIRM: u32 = 2;
-/// observations of the same kind closer than this are the same target
-pub const MATCH_DIST: f64 = 40.0;
+/// observations of the same kind closer than this are the same target (a site cluster centroid shifts by up to
+/// one sim grid cell when structures join or die)
+pub const MATCH_DIST: f64 = 90.0;
 /// terminal entries kept per team (safety cap; oldest dropped first)
 pub const HISTORY_CAP: usize = 200;
 pub const PRIO_MIN: u8 = 0;
@@ -67,6 +68,17 @@ pub enum Status {
 }
 
 /// Scan entry for a blob seen by the team.
+/// Scan entry for a site cluster reported by the sim (`k` = eco, def or lr); None for an unknown category.
+pub fn site_obs(k: &str, x: f64, z: f64, value: f64) -> Option<Obs> {
+    let kind = match k {
+        "eco" => Kind::Eco,
+        "def" => Kind::Defense,
+        "lr" => Kind::LongRange,
+        _ => return None,
+    };
+    Some(Obs { kind, blob: None, x, z, value, estimated: false, status: Status::Present })
+}
+
 pub fn blob_obs(id: u32, x: f64, z: f64, value: f64) -> Obs {
     Obs { kind: Kind::Blob, blob: Some(id), x, z, value, estimated: false, status: Status::Present }
 }
@@ -214,13 +226,19 @@ impl Registry {
         changed
     }
 
-    /// `Absent` entries for active blob targets that the scan does not list (the blob left the report).
-    pub fn missing_blobs(&self, scan: &[Obs]) -> Vec<Obs> {
+    /// `Absent` entries for active targets that the scan no longer lists: blobs by id, sites by proximity.
+    /// A site leaves the sim report only when the destruction of its structures was seen.
+    pub fn missing(&self, scan: &[Obs]) -> Vec<Obs> {
         self.targets
             .iter()
-            .filter(|t| t.state.is_active() && t.kind == Kind::Blob)
-            .filter(|t| !scan.iter().any(|o| o.kind == Kind::Blob && o.blob == t.blob))
-            .map(|t| Obs { status: Status::Absent, estimated: false, value: t.value, x: t.x, z: t.z, kind: Kind::Blob, blob: t.blob })
+            .filter(|t| t.state.is_active())
+            .filter(|t| {
+                !scan.iter().any(|o| {
+                    o.kind == t.kind
+                        && if t.kind == Kind::Blob { o.blob == t.blob } else { dist(o.x, o.z, t.x, t.z) <= MATCH_DIST }
+                })
+            })
+            .map(|t| Obs { status: Status::Absent, estimated: false, value: t.value, x: t.x, z: t.z, kind: t.kind, blob: t.blob })
             .collect()
     }
 
@@ -295,6 +313,27 @@ fn rank(s: State) -> u8 {
         State::Confirmed => 1,
         _ => 0,
     }
+}
+
+/// Most markers shown per alliance (blobs already have their own markers in the sim).
+pub const MARKS_MAX: usize = 8;
+
+/// Marker list of a team view: (x, z, text), sites only, `?` before an estimated target, at most `MARKS_MAX`.
+pub fn marks(view: &[View]) -> Vec<(i64, i64, String)> {
+    view.iter()
+        .filter(|v| v.kind != Kind::Blob)
+        .take(MARKS_MAX)
+        .map(|v| {
+            let label = match v.kind {
+                Kind::Eco => "Eco",
+                Kind::Defense => "Def",
+                Kind::LongRange => "Longue p.",
+                Kind::Blob => "Blob",
+            };
+            let q = if v.state == State::Suspected { "?" } else { "" };
+            (v.x.round() as i64, v.z.round() as i64, format!("{q}{label} {}k", (v.value / 1000.0).round() as i64))
+        })
+        .collect()
 }
 
 /// One registry per observing army. The team view is computed on read from the CURRENT allies, so dynamic
@@ -428,12 +467,27 @@ mod tests {
         let mut r = Registry::new();
         r.observe(&[blob_obs(7, 0.0, 0.0, 50.0)]);
         for _ in 0..CONFIRM {
-            let m = r.missing_blobs(&[]);
+            let m = r.missing(&[]);
             assert_eq!(m.len(), 1);
             r.observe(&m);
         }
         assert_eq!(r.get(1).unwrap().state, State::Destroyed);
-        assert!(r.missing_blobs(&[]).is_empty());
+        assert!(r.missing(&[]).is_empty());
+    }
+
+    #[test]
+    fn site_cluster_shift_is_same_target_and_missing_site_closes() {
+        let mut r = Registry::new();
+        r.observe(&[site_obs("eco", 100.0, 100.0, 300.0).unwrap()]);
+        r.observe(&[site_obs("eco", 150.0, 120.0, 450.0).unwrap()]); // centroid moved, one more structure
+        assert_eq!(r.active().len(), 1);
+        assert!(site_obs("zzz", 0.0, 0.0, 1.0).is_none());
+        for _ in 0..CONFIRM {
+            let m = r.missing(&[]);
+            assert_eq!(m.len(), 1);
+            r.observe(&m);
+        }
+        assert_eq!(r.get(1).unwrap().state, State::Destroyed);
     }
 
     #[test]
@@ -487,6 +541,24 @@ mod tests {
         assert_eq!(v.len(), 2);
         assert_eq!(v[0].kind, Kind::Defense); // priority first
         assert_eq!(v[1].state, State::Confirmed); // seen by an ally beats suspected
+    }
+
+    #[test]
+    fn marks_skip_blobs_mark_suspected_and_cap() {
+        let mut t = Tracker::default();
+        let mut scan = vec![blob_obs(1, 0.0, 0.0, 9000.0), obs(Kind::Eco, 500.0, 500.0, true, Status::Present)];
+        for k in 0..10 {
+            scan.push(site_obs("def", 1000.0 + 200.0 * k as f64, 0.0, 2000.0).unwrap());
+        }
+        t.army(1).observe(&scan);
+        let m = marks(&t.team_view(1, &[]));
+        assert_eq!(m.len(), MARKS_MAX);
+        assert!(m.iter().all(|(_, _, s)| !s.starts_with("Blob")));
+        let eco = marks(&Tracker::default().team_view(1, &[]));
+        assert!(eco.is_empty());
+        let mut t2 = Tracker::default();
+        t2.army(1).observe(&[obs(Kind::Eco, 500.0, 500.0, true, Status::Present)]);
+        assert_eq!(marks(&t2.team_view(1, &[]))[0].2, "?Eco 0k");
     }
 
     #[test]

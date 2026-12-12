@@ -30,6 +30,12 @@ pub enum Action {
         icon: String,
         text: String,
     },
+    /// Marqueurs des cibles virtuelles (issue #114) posés au nom de `army` : la liste COMPLÈTE à afficher
+    /// (le sim ajoute, déplace et retire par différence) ; liste vide = tout retirer.
+    Marks {
+        army: i64,
+        items: Vec<(i64, i64, String)>,
+    },
     /// Demande d'un état complet immédiat (après un trou dans les deltas, issue #76).
     State,
 }
@@ -84,6 +90,13 @@ pub fn render(seq: u64, actions: &[Action]) -> String {
                 lua_str(icon),
                 lua_str(text)
             )),
+            Action::Marks { army, items } => {
+                s.push_str(&format!("    {{ type = \"vmarks\", army = {army}, items = {{"));
+                for (x, z, text) in items {
+                    s.push_str(&format!(" {{ x = {x}, z = {z}, text = {} }},", lua_str(text)));
+                }
+                s.push_str(" } },\n");
+            }
             Action::State => s.push_str("    { type = \"state\" },\n"),
         }
     }
@@ -144,6 +157,13 @@ mod tests {
     fn escapes() {
         assert_eq!(lua_str("a\"b\\c\nd"), "\"a\\\"b\\\\c\\nd\"");
         assert_eq!(lua_str("é\u{1}"), "\"é\\001\"");
+    }
+
+    #[test]
+    fn marks_render() {
+        let r = render(3, &[Action::Marks { army: 2, items: vec![(10, 20, "Eco 3k".into())] }, Action::Marks { army: 4, items: vec![] }]);
+        assert!(r.contains("{ type = \"vmarks\", army = 2, items = { { x = 10, z = 20, text = \"Eco 3k\" }, } },"));
+        assert!(r.contains("{ type = \"vmarks\", army = 4, items = { } },"));
     }
 
 }
