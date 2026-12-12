@@ -1,7 +1,9 @@
 --------------------------------------------------------------------------------
 -- [WAFL] LLM Commander - etiquette flottante au-dessus de l'ACU d'une IA pilotee :
 -- icone du fournisseur + nom lisible du modele. Le sim envoie l'identifiant de l'ACU
--- (Sync.WAFL_ModelTags) ; l'UI ne dessine que les ACU que le joueur voit (GetUnitById).
+-- (Sync.WAFL_ModelTags) avec son point d'apparition. L'etiquette est posee des le debut sur ce point (connu
+-- de tous), suit l'ACU tant que le joueur le voit (GetUnitById), puis reste, attenuee, a la derniere position vue.
+-- Jamais de position d'un ACU non vu : pas de fuite de renseignement.
 -- Le pseudo de l'IA n'est jamais modifie.
 --------------------------------------------------------------------------------
 local Group = import('/lua/maui/group.lua').Group
@@ -16,6 +18,15 @@ local LIFT = 4   -- hauteur de l'etiquette au-dessus de la position de l'ACU (un
 local Tags = {}      -- id d'entite -> { label, icon, ctrl }
 local Layer = nil    -- groupe plein ecran de la vue de gauche
 
+--- Couleur du nom : vert = allie du joueur, rouge = ennemi ; blanc pour un observateur ou en cas d'echec.
+local function SideColor(army)
+    local focus = GetFocusArmy()
+    if not army or not focus or focus < 0 then return 'ffffffff' end
+    local ok, ally = pcall(IsAlly, focus, army)
+    if not ok then return 'ffffffff' end
+    return ally and 'ff66ff66' or 'ffff5555'
+end
+
 local function MakeLabel(parent, t)
     local g = Group(parent)
     g:DisableHitTest()
@@ -25,6 +36,7 @@ local function MakeLabel(parent, t)
     icon.Height:Set(ICON)
     LayoutHelpers.AtLeftTopIn(icon, g, 0, 0)
     local text = UIUtil.CreateText(g, t.label or '?', 12, 'Arial Gras')
+    text:SetColor(SideColor(t.army))
     text:DisableHitTest()
     text:SetDropShadow(true)
     LayoutHelpers.RightOf(text, icon, 3)
@@ -48,23 +60,28 @@ local function EnsureLayer()
     layer.OnFrame = function(self, delta)
         if not self.wafl_frame then self.wafl_frame = true; LOG('[WAFL LLM] etiquettes ACU : OnFrame actif') end
         for id, t in Tags do
+            -- position : l'ACU quand le joueur le voit, sinon la derniere position vue, sinon le point
+            -- d'apparition (connu de tous au debut de la partie). Attenue quand elle n'est plus a jour.
+            local pos, live = nil, false
             local unit = GetUnitById(id)
-            local shown = false
             if unit and not unit:IsDead() then
-                local pos = unit:GetPosition()
-                if pos then
-                    if not t.ctrl then
-                        t.ctrl = MakeLabel(self, t)
-                        LOG('[WAFL LLM] etiquettes ACU : ACU ' .. tostring(id) .. ' visible, etiquette dessinee')
-                    end
-                    local p = self.view:Project(Vector(pos[1], pos[2] + LIFT, pos[3]))
-                    t.ctrl.Left:Set(p.x - 0.5 * t.ctrl.Width())
-                    t.ctrl.Top:Set(p.y - t.ctrl.Height())
-                    shown = true
-                end
+                pos = unit:GetPosition()
+                if pos then t.last = { pos[1], pos[2], pos[3] }; live = true end
             end
-            if t.ctrl then
-                if shown then t.ctrl:Show() else t.ctrl:Hide() end
+            pos = pos or t.last or t.spawn
+            if pos then
+                if not t.ctrl then
+                    t.ctrl = MakeLabel(self, t)
+                    LOG('[WAFL LLM] etiquettes ACU : etiquette de ' .. tostring(id) .. ' dessinee (' .. (live and 'vu' or 'point connu') .. ')')
+                end
+                local p = self.view:Project(Vector(pos[1], pos[2] + LIFT, pos[3]))
+                t.ctrl.Left:Set(p.x - 0.5 * t.ctrl.Width())
+                t.ctrl.Top:Set(p.y - t.ctrl.Height())
+                if t.live ~= live then
+                    t.live = live
+                    t.ctrl:SetAlpha(live and 1 or 0.55, true)
+                end
+                t.ctrl:Show()
             end
         end
     end
@@ -73,28 +90,7 @@ local function EnsureLayer()
 end
 
 
---- Diagnostic (12 releves toutes les 10 s) : GetUnitById voit-il l'ACU, ou est-il ?
-local function Probe()
-    ForkThread(function()
-        for n = 1, 12 do
-            WaitSeconds(10)
-            for id, t in Tags do
-                local unit = GetUnitById(id)
-                local info = 'inconnu'
-                if unit then
-                    local pos = unit:GetPosition()
-                    info = 'vu, pos ' .. (pos and (math.floor(pos[1]) .. ',' .. math.floor(pos[3])) or 'nil')
-                        .. (unit:IsDead() and ', mort' or '')
-                end
-                LOG('[WAFL LLM] etiquettes ACU : sonde ' .. n .. ' ' .. tostring(t.label) .. ' (' .. tostring(id) .. ') ' .. info
-                    .. ', etiquette ' .. (t.ctrl and 'creee' or 'absente'))
-            end
-        end
-    end)
-end
-
 local Pending = false
-local Probing = false
 
 --- Le mod se charge avant la creation de la vue du monde : on reessaie jusqu'a ce qu'elle existe.
 local function WaitLayer()
@@ -112,13 +108,12 @@ local function WaitLayer()
     end)
 end
 
---- t = { army, id, label, icon } : un ACU a etiqueter.
+--- t = { army, id, label, icon, x, y, z (point d'apparition) } : un ACU a etiqueter.
 function Add(t)
     if type(t) ~= 'table' or not t.id then return end
     local old = Tags[t.id]
     if old and old.ctrl and not IsDestroyed(old.ctrl) then old.ctrl:Destroy() end
-    Tags[t.id] = { label = t.label, icon = t.icon }
+    Tags[t.id] = { army = t.army, label = t.label, icon = t.icon, spawn = (t.x and t.z) and { t.x, t.y or 0, t.z } or nil }
     LOG('[WAFL LLM] etiquettes ACU : ' .. tostring(t.label) .. ' sur ' .. tostring(t.id))
     if not EnsureLayer() then WaitLayer() end
-    if not Probing then Probing = true; Probe() end
 end
