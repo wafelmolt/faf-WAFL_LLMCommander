@@ -46,6 +46,9 @@ BRIDGE = """[WAFL] pont LLM v0.3.0 — auteur Wafèlmolt
 [llm] IA4 (AI: Gong Adaptive) [Haiku 5.5] réfléchit…
 [llm] serveur occupé (HTTP 429), nouvel essai dans 2000 ms
 [llm] fini (end_turn) : premier texte 900 ms, total 1500 ms, fournisseur Anthropic
+[vue] IA4 (AI: Gong Adaptive) → frapper le blob 7 : refusé (blob 7 absent du dernier relevé d'équipe (disparu ou plus vu) ; à la place : zone SE (3 mobile(s) vus : terre 3, air 0, mer 0))
+[vue] IA4 (AI: Gong Adaptive) éclairage de la zone E : part vue de l'air 20 % < seuil 45 %
+[vue] IA4 (AI: Gong Adaptive) éclairage de la zone E : fin (part vue rétablie)
 [repli] IA4 (AI: Gong Adaptive) groupe Z3 en déficit : R 0.70 < seuil 1.00 (sortie 1.30), 12 unités contre ≈ 25 estimées
 [repli] IA4 (AI: Gong Adaptive) groupe Z3 : repli (LLM), R 0.70 < 1.00, sortie à 1.30, plafond 300 s, centre (10, 20) rayon 30
 [repli] IA4 (AI: Gong Adaptive) groupe Z3 : fin (force reconstituée)
@@ -89,7 +92,7 @@ def main():
         rp = r.find(NS + 'replis')
         assert (rp.get('retreatOk'), rp.get('retreatRefuse'), rp.get('ecoGuard'), rp.get('turtle')) == ('1', '1', '1', '1'), rp.attrib
         codes = {c.get('code') for c in r.iter(NS + 'constat')}
-        assert {'erreurs_http', 'repli_bilan', 'repli_groupe_perdu', 'repli_refuse_par_le_jeu', 'cibles_virtuelles'} <= codes, codes
+        assert {'erreurs_http', 'repli_bilan', 'repli_groupe_perdu', 'repli_refuse_par_le_jeu', 'cibles_virtuelles', 'cibles_perimees'} <= codes, codes
         ci = r.find(NS + 'cibles')
         assert ci.get('changements') == '2' and ci.find(NS + 'cible').get('etat') == 'Destroyed'
         print('audit: OK')

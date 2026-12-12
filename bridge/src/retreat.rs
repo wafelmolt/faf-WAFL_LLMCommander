@@ -479,6 +479,16 @@ pub struct Update {
     pub general_end: Option<&'static str>,
 }
 
+/// Parmi les groupes entrés en déficit (`pending`), ceux qui y sont toujours sans repli en cours :
+/// l'état fait foi, aucun délai. Un groupe sorti, détruit ou déjà en repli quitte la liste.
+pub fn still_in_deficit(pending: &[String], trackers: &[&Tracker]) -> Vec<String> {
+    pending
+        .iter()
+        .filter(|id| trackers.iter().any(|t| t.deficits().iter().any(|e| &e.id == *id)))
+        .cloned()
+        .collect()
+}
+
 impl Tracker {
     pub fn new(air: bool) -> Self {
         Tracker { air, ..Default::default() }

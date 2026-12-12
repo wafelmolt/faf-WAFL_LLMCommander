@@ -439,3 +439,31 @@ fn air_estimate_stays_fuzzy_only_through_vision_share() {
     air_feed(&mut b, 5.0, &air_intel(10.0, 10.0, 1.0), 0, 0);
     assert!(b.last[0].ratio > a.last[0].ratio);
 }
+
+#[test]
+fn deficit_entry_triggers_urgent_point_until_state_changes() {
+    // 12 contre 24 : Lanchester linéaire donne R = 0,5, l'ODE confirme que le groupe perd
+    let (a, b) = (side(12.0, 300.0, 20.0), side(24.0, 300.0, 20.0));
+    let (fa, fb) = ode(a, b);
+    assert!(fa < fb && ratio(a, b) < 1.0);
+    let mut t = Tracker::default();
+    let up = feed(&mut t, 0.0, &intel(12.0, 24.0, 1.0), 0, 0);
+    let pending = up.entered.clone();
+    assert_eq!(pending, vec!["NE".to_string()]);
+    // tant que l'état dure, le groupe reste dû ; aucun délai en jeu
+    feed(&mut t, 5.0, &intel(12.0, 24.0, 1.0), 0, 0);
+    assert_eq!(still_in_deficit(&pending, &[&t]), pending);
+    // repli commencé : le point n'est plus dû (le repli est déjà décidé)
+    t.start(5.0, Some("NE")).unwrap();
+    assert!(still_in_deficit(&pending, &[&t]).is_empty());
+}
+
+#[test]
+fn deficit_entry_is_dropped_when_group_recovers() {
+    let mut t = Tracker::default();
+    let pending = feed(&mut t, 0.0, &intel(12.0, 24.0, 1.0), 0, 0).entered;
+    // renfort 30 contre 24 : R = 1,25, au-dessus de la sortie, l'état revient à stable
+    feed(&mut t, 5.0, &intel(30.0, 24.0, 1.0), 0, 0);
+    feed(&mut t, 10.0, &intel(30.0, 24.0, 1.0), 0, 0);
+    assert!(still_in_deficit(&pending, &[&t]).is_empty());
+}
