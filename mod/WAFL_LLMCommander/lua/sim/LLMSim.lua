@@ -2132,13 +2132,23 @@ Actions.announce = function(a)
     local text = type(a.text) == 'string' and a.text or a.label
     if string.len(text) > MAX_TEXT then text = string.sub(text, 1, MAX_TEXT) end
     import('/lua/SimSyncUtils.lua').SyncAIChat({ group = 'all', text = text, sender = brain.Nickname })
-    -- etiquette flottante sur l'ACU (dessinee par l'UI de chaque client, lue dans Sync.WAFL_ModelTags)
-    local acus = brain:GetListOfUnits(categories.COMMAND, false)
-    local acu = acus and acus[1]
-    if acu and acu.EntityId then
-        Sync.WAFL_ModelTags = Sync.WAFL_ModelTags or {}
-        table.insert(Sync.WAFL_ModelTags, { army = a.army, id = acu.EntityId, label = a.label, icon = a.icon })
-    end
+    -- etiquette flottante sur l'ACU (dessinee par l'UI de chaque client, lue dans Sync.WAFL_ModelTags) ;
+    -- l'ACU peut ne pas exister encore a l'annonce : on le cherche pendant 30 s
+    local army, label, icon = a.army, a.label, a.icon
+    ForkThread(function()
+        for _ = 1, 60 do
+            local acus = brain:GetListOfUnits(categories.COMMAND, false)
+            local acu = acus and acus[1]
+            if acu and acu.EntityId then
+                Sync.WAFL_ModelTags = Sync.WAFL_ModelTags or {}
+                table.insert(Sync.WAFL_ModelTags, { army = army, id = acu.EntityId, label = label, icon = icon })
+                LOG('[WAFL LLM] etiquette ACU : armee ' .. tostring(army) .. ' ACU ' .. tostring(acu.EntityId))
+                return
+            end
+            WaitSeconds(0.5)
+        end
+        LOG('[WAFL LLM] etiquette ACU : pas d\'ACU trouve pour l\'armee ' .. tostring(army))
+    end)
     return nil
 end
 
