@@ -45,6 +45,10 @@
         <xs:element name="source">
           <xs:complexType>
             <xs:attribute name="log" type="xs:string" use="required"/>
+            <xs:attribute name="versionMod" type="xs:string" use="optional"/>
+            <xs:attribute name="versionPont" type="xs:string" use="optional"/>
+            <xs:attribute name="commit" type="xs:string" use="optional"/>
+            <xs:attribute name="branche" type="xs:string" use="optional"/>
             <xs:attribute name="pont" use="required">
               <xs:simpleType>
                 <xs:restriction base="xs:string">
