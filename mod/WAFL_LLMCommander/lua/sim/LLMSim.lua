@@ -2213,6 +2213,7 @@ Actions.vmarks = function(a)
         local x, z = tonumber(it.x), tonumber(it.z)
         if x and z and type(it.text) == 'string' then table.insert(want, { x = x, z = z, text = string.sub(it.text, 1, 40) }) end
     end
+    if type(a.items) ~= 'table' then LOG('[WAFL LLM] marqueurs POI : armee ' .. tostring(a.army) .. ' champ items de type ' .. type(a.items)) end
     local old = WAFL_LLMVMarks.own[a.army] or {}
     WAFL_LLMVMarks.own[a.army] = want
     Sync.WAFL_POIMarks = Sync.WAFL_POIMarks or {}
