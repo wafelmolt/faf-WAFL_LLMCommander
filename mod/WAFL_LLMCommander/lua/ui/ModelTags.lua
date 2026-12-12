@@ -18,6 +18,15 @@ local LIFT = 4   -- hauteur de l'etiquette au-dessus de la position de l'ACU (un
 local Tags = {}      -- id d'entite -> { label, icon, ctrl }
 local Layer = nil    -- groupe plein ecran de la vue de gauche
 
+--- Couleur du nom : vert = allie du joueur, rouge = ennemi ; blanc pour un observateur ou en cas d'echec.
+local function SideColor(army)
+    local focus = GetFocusArmy()
+    if not army or not focus or focus < 0 then return 'ffffffff' end
+    local ok, ally = pcall(IsAlly, focus, army)
+    if not ok then return 'ffffffff' end
+    return ally and 'ff66ff66' or 'ffff5555'
+end
+
 local function MakeLabel(parent, t)
     local g = Group(parent)
     g:DisableHitTest()
@@ -27,6 +36,7 @@ local function MakeLabel(parent, t)
     icon.Height:Set(ICON)
     LayoutHelpers.AtLeftTopIn(icon, g, 0, 0)
     local text = UIUtil.CreateText(g, t.label or '?', 12, 'Arial Gras')
+    text:SetColor(SideColor(t.army))
     text:DisableHitTest()
     text:SetDropShadow(true)
     LayoutHelpers.RightOf(text, icon, 3)
@@ -103,7 +113,7 @@ function Add(t)
     if type(t) ~= 'table' or not t.id then return end
     local old = Tags[t.id]
     if old and old.ctrl and not IsDestroyed(old.ctrl) then old.ctrl:Destroy() end
-    Tags[t.id] = { label = t.label, icon = t.icon, spawn = (t.x and t.z) and { t.x, t.y or 0, t.z } or nil }
+    Tags[t.id] = { army = t.army, label = t.label, icon = t.icon, spawn = (t.x and t.z) and { t.x, t.y or 0, t.z } or nil }
     LOG('[WAFL LLM] etiquettes ACU : ' .. tostring(t.label) .. ' sur ' .. tostring(t.id))
     if not EnsureLayer() then WaitLayer() end
 end
