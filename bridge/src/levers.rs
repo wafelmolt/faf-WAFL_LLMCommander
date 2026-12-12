@@ -589,10 +589,26 @@ numéro de blob) et justifiée par ce que TON équipe a vu. Une toutes les 30 s 
             "additionalProperties": false,
         }
     });
+    let attaque = json!({
+        "name": "attaque",
+        "description": "Envoie UN groupe de tes unités terrestres attaquer en marche agressive (voir « Groupes » dans « Tes leviers » : \
+    seuls les groupes qui PEUVENT ATTAQUER sont proposés, avec leur cible). Le pont n'accepte que si le rapport de force du groupe \
+    contre l'ennemi estimé de la cible dépasse le seuil d'engagement (au-dessus du seuil de repli). L'attaque s'arrête d'elle-même : \
+    cible détruite ou perdue de vue, passage au repli si le groupe perd, ou groupe disparu ; il n'y a pas de durée à donner. \
+    Sans groupe : le plus favorable. Les unités déjà en mission ne sont pas prises.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "groupe": { "type": "string", "description": "nom du groupe tel qu'écrit dans « Groupes » (une zone : NE, C…)" },
+            },
+            "additionalProperties": false,
+        }
+    });
     let mut v = match scope {
         Scope::Request => vec![
             ordre(&["defendre", "tenir", "frapper"]),
             repli,
+            attaque.clone(),
             eclaireur,
             don,
             production,
@@ -604,7 +620,7 @@ numéro de blob) et justifiée par ce que TON équipe a vu. Une toutes les 30 s 
             consigne.clone(),
         ],
         Scope::Alert => vec![ordre(&["defendre", "frapper"]), repli, consigne.clone()],
-        Scope::Review => vec![ordre(&["frapper"]), repli, eclaireur, production, posture, acu, eco, recherche, role, consigne],
+        Scope::Review => vec![ordre(&["frapper"]), repli, attaque, eclaireur, production, posture, acu, eco, recherche, role, consigne],
         Scope::Signal => vec![repli, production, posture, acu, eco, recherche, role],
         Scope::Feat => Vec::new(),
     };
@@ -646,6 +662,7 @@ pub fn tool_to_tag(name: &str, args: &Value) -> Result<String, String> {
         },
         "eclaireur" => format!("eclaireur {}", s("zone").ok_or("zone manquante")?),
         "repli" => format!("repli {}", s("groupe").unwrap_or("")).trim().to_string(),
+        "attaque" => format!("attaque {}", s("groupe").unwrap_or("")).trim().to_string(),
         "don" => {
             let mut t = format!("donner {}", s("ressource").ok_or("ressource manquante")?);
             if let Some(m) = n("montant") {
@@ -783,7 +800,7 @@ mod tests {
     fn pilot_filters_tools() {
         assert!(tool_allowed("m28", "acu"));
         assert!(!tool_allowed("dlai", "eco") && tool_allowed("dlai", "ordre"));
-        for t in ["ordre", "eclaireur", "production", "posture", "acu", "eco", "role", "repli"] {
+        for t in ["ordre", "eclaireur", "production", "posture", "acu", "eco", "role", "repli", "attaque"] {
             assert!(!tool_allowed("vanilla", t), "{t}");
         }
         for t in ["recherche", "don", "dire"] {
@@ -801,6 +818,15 @@ mod tests {
             assert!(tools(sc).iter().any(|t| t["name"] == "repli"), "{sc:?}");
         }
         assert!(!tools(Scope::Feat).iter().any(|t| t["name"] == "repli"));
+    }
+
+    #[test]
+    fn attaque_tool_becomes_tag() {
+        assert_eq!(tool_to_tag("attaque", &json!({ "groupe": "NE" })).unwrap(), "attaque NE");
+        assert_eq!(tool_to_tag("attaque", &json!({})).unwrap(), "attaque");
+        assert!(tools(Scope::Request).iter().any(|t| t["name"] == "attaque"));
+        assert!(tools(Scope::Review).iter().any(|t| t["name"] == "attaque"));
+        assert!(!tools(Scope::Alert).iter().any(|t| t["name"] == "attaque"));
     }
 
     #[test]
@@ -829,7 +855,7 @@ mod tests {
             .map(|t| t["name"].as_str().unwrap().to_string())
             .collect();
         assert_eq!(names, vec!["ordre", "repli", "consigne", "dire"]);
-        assert_eq!(tools(Scope::Review).len(), 11);
+        assert_eq!(tools(Scope::Review).len(), 12);
         let team = with_ia(tools(Scope::Review), &["A".into(), "B".into()]);
         let has_ia = |n: &str| team.iter().find(|t| t["name"] == n).is_some_and(|t| t["parameters"]["properties"]["ia"].is_object());
         assert!(has_ia("ordre") && has_ia("production") && !has_ia("role") && !has_ia("dire") && !has_ia("consigne"));

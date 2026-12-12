@@ -15,6 +15,7 @@ mod llm;
 mod packet;
 mod ping;
 mod pool;
+mod attack;
 mod retreat;
 mod sight;
 mod trade;
@@ -605,6 +606,8 @@ struct Bridge {
     vmarks_sent: HashMap<i64, Vec<(i64, i64, String)>>,
     /// idem pour les groupes aériens (issue #111)
     retreat_air: HashMap<i64, retreat::Tracker>,
+    /// attaque par groupe terrestre (issue #149) : un suivi par IA, mêmes groupes que le repli
+    attack: HashMap<i64, attack::Tracker>,
     /// groupes entrés en déficit dont le point urgent n'est pas encore parti, par IA (issue #134)
     deficit_due: HashMap<i64, Vec<String>>,
     llm_fail: HashMap<i64, Instant>,
@@ -1116,6 +1119,15 @@ impl Bridge {
                     } else {
                         t.refuse(id);
                     }
+                }
+            }
+        }
+        if v["type"] == "attack" && v["why"] != "fin" {
+            if let (Some(id), Some(t)) = (v["group"].as_str(), self.attack.get_mut(&army)) {
+                if v["ok"] == true {
+                    t.ack(id);
+                } else {
+                    t.refuse(id);
                 }
             }
         }
@@ -2710,6 +2722,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                     .filter(|t| duo || t["name"] != "role")
                     .filter(|t| !(no_scout && t["name"] == "eclaireur"))
                     // repli : seulement si un groupe de l'IA est en déficit (faisabilité calculée par le pont)
+                    .filter(|t| t["name"] != "attaque" || self.attack.get(&army).is_some_and(|a| !a.eligibles().is_empty()))
                     .filter(|t| t["name"] != "repli" || [&self.retreat, &self.retreat_air].iter().any(|m| m.get(&army).is_some_and(|r| !r.deficits().is_empty())))
                     // pas de consigne en chaîne ; pas de don à un humain pour une consigne d'IA
                     .filter(|t| !(ask_internal && (t["name"] == "consigne" || t["name"] == "don")))
@@ -2932,6 +2945,19 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             }
             return;
         }
+        if let Some(arg) = tag.trim().strip_prefix("attaque") {
+            let arg = arg.trim().to_uppercase();
+            match self.start_attack(army, (!arg.is_empty()).then_some(arg.as_str()), "LLM") {
+                Ok(_) => {
+                    self.acted.insert(ctx);
+                }
+                Err(e) => {
+                    eprintln!("[levier] {nick} : attaque refusée : {e}");
+                    self.note(format!("(levier de {nick} refusé par le pont : {e})"));
+                }
+            }
+            return;
+        }
         if let Some(why) = self.team_duplicate(ctx, army, &tag.to_lowercase()) {
             println!("[levier] {nick} → {tag} : refusé ({why})");
             self.note(format!("(levier de {nick} refusé par le pont : {why})"));
@@ -3090,7 +3116,9 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             let (killed, lost) = self.trade.trade(&team).map_or((0, 0), |t| (t.killed, t.lost));
             let nick = self.nick(army);
             self.update_air_retreat(army, now_s, (&forces, power.clone()), (killed, lost));
+            let atk_in = power.clone();
             let up = self.retreat.entry(army).or_default().update(now_s, &forces, power, killed, lost);
+            self.update_attack(army, now_s, &forces, atk_in);
             self.note_deficit_entries(army, &up.entered);
             let tr = &self.retreat[&army];
             for id in &up.entered {
@@ -3146,6 +3174,54 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             }
             self.maintain_general(army);
         }
+    }
+
+    /// Attaque par groupe terrestre (issue #149) : mêmes groupes et mêmes seuils que le repli. L'état décide des
+    /// fins ; le départ vient du LLM (outil attaque) ou, sans LLM, de l'éligibilité confirmée sur `CONFIRM` relevés.
+    fn update_attack(&mut self, army: i64, now_s: f64, forces: &[retreat::ZoneForce], power: Option<retreat::Power>) {
+        let Some(p) = power else { return };
+        let nick = self.nick(army);
+        let tr = &self.retreat[&army];
+        let th = tr.last.first().map(|e| e.th).unwrap_or_else(|| retreat::thresholds(p.conf, 0.0, 0));
+        let retreating: Vec<(f64, f64)> = tr.last.iter().filter(|e| e.deficit || e.active).map(|e| (e.x, e.z)).collect();
+        let gs = retreat::groups(forces, &p);
+        let ends = self.attack.entry(army).or_default().update(now_s, &gs, &p, th, &retreating);
+        for end in ends {
+            println!("[attaque] {nick} groupe {} : fin ({})", end.id, end.reason);
+            self.queue(Action::Lever { army, kind: "attack", fields: vec![("mode", "end".into()), ("group", end.id)] }, None);
+        }
+        let failing = self.llm_fail.get(&army).is_some_and(|t| t.elapsed() < LLM_FAIL_WINDOW)
+            || self.rate_until.is_some_and(|t| Instant::now() < t);
+        if failing {
+            for id in self.attack[&army].auto_candidates() {
+                let _ = self.start_attack(army, Some(&id), "sans LLM");
+            }
+        }
+    }
+
+    /// Envoie un groupe terrestre attaquer (nom de groupe, ou le meilleur éligible). Err = raison du refus.
+    fn start_attack(&mut self, army: i64, id: Option<&str>, via: &str) -> Result<(), String> {
+        let now_s = self.game_tick as f64 / 10.0;
+        let nick = self.nick(army);
+        let tr = self.attack.get_mut(&army).ok_or("aucun groupe terrestre suivi")?;
+        let e = tr.start(now_s, id)?;
+        let cap = tr.cap_of(&e.id).unwrap_or(attack::CAP_MAX_S);
+        let t = e.target.clone().ok_or("aucune cible")?;
+        println!(
+            "[attaque] {nick} groupe {} : attaque ({via}) vers {}, R {:.2} ≥ {:.2} contre ≈ {:.0} estimés, plafond {cap:.0} s",
+            e.id, t.zone, t.ratio, e.engage, t.est.n
+        );
+        let fields = vec![
+            ("mode", "start".into()),
+            ("group", e.id),
+            ("x", format!("{:.0}", e.x)),
+            ("z", format!("{:.0}", e.z)),
+            ("r", format!("{:.0}", e.r)),
+            ("zone", t.zone),
+            ("cap", format!("{cap:.0}")),
+        ];
+        self.queue(Action::Lever { army, kind: "attack", fields }, None);
+        Ok(())
     }
 
     /// Un groupe qui entre en déficit appelle un point stratégique tout de suite : l'état déclenche,
@@ -3288,6 +3364,17 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
     fn describe_groups(&self, me: i64) -> Option<String> {
         let tr = self.retreat.get(&me)?;
         let mut parts = Vec::new();
+        for e in self.attack.get(&me).map_or(&[][..], |a| &a.last[..]) {
+            let Some(t) = &e.target else { continue };
+            if let Some(ph) = e.phase {
+                parts.push(format!("groupe {} ({} unités) attaque {} ({}) : il se termine tout seul", e.id, e.land, t.zone, ph.label()));
+            } else if e.eligible {
+                parts.push(format!(
+                    "groupe {} ({} unités) PEUT ATTAQUER {} : R {:.2} ≥ seuil d'engagement {:.2} contre ≈ {:.0} ennemis estimés ; outil attaque possible",
+                    e.id, e.land, t.zone, t.ratio, e.engage, t.est.n
+                ));
+            }
+        }
         let air = self.retreat_air.get(&me).map_or(&[][..], |t| &t.last[..]);
         for e in tr.last.iter().chain(air) {
             if e.active {
@@ -5055,6 +5142,7 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         vtargets: vtarget::Tracker::default(),
         vmarks_sent: HashMap::new(),
         retreat_air: HashMap::new(),
+        attack: HashMap::new(),
         deficit_due: HashMap::new(),
         llm_fail: HashMap::new(),
         reasoning_hinted: Default::default(),
