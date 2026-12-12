@@ -1106,6 +1106,19 @@ impl Bridge {
     /// Résultat d'un levier appliqué (ou refusé) par le sim.
     fn on_lever(&mut self, v: Value) {
         let army = v["army"].as_i64().unwrap_or(-1);
+        // repli : le sim accepte (état « en repli » confirmé) ou refuse (le repli n'a pas eu lieu)
+        if v["type"] == "retreat" && v["why"] != "fin" {
+            if let Some(id) = v["group"].as_str() {
+                let map = if id.contains('-') { &mut self.retreat_air } else { &mut self.retreat };
+                if let Some(t) = map.get_mut(&army) {
+                    if v["ok"] == true {
+                        t.ack(id);
+                    } else {
+                        t.refuse(id);
+                    }
+                }
+            }
+        }
         let nick = self.nick(army);
         let what = format!(
             "{} {}{}",

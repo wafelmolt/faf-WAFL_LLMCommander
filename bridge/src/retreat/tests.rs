@@ -129,6 +129,7 @@ fn deficit_then_rebuild_ends_without_timer() {
     feed(&mut t, 5.0, &intel(12.0, 24.0, 1.0), 0, 0);
     assert_eq!(t.auto_candidates(), vec!["NE".to_string()]);
     let e = t.start(5.0, Some("ne")).unwrap();
+    t.ack(&e.id);
     assert!(e.ratio < e.th.enter);
     assert!(t.is_active("NE") && t.cap_of("NE").is_some());
     // renfort à 30 contre 24 : R = 1,25 ; sortie = 0,9 + 0,2 + 0,1 (1 repli récent) = 1,2 → 2 relevés
@@ -143,7 +144,7 @@ fn deficit_then_rebuild_ends_without_timer() {
 fn no_yoyo_between_enter_and_exit() {
     let mut t = Tracker::default();
     feed(&mut t, 0.0, &intel(12.0, 24.0, 1.0), 0, 0);
-    t.start(0.0, None).unwrap();
+    { let e = t.start(0.0, None).unwrap(); t.ack(&e.id); }
     // R = 1,0 : au-dessus de l'entrée (0,9) mais sous la sortie (1,2) : le repli continue
     for k in 1..6 {
         let up = feed(&mut t, k as f64 * 5.0, &intel(24.0, 24.0, 1.0), 0, 0);
@@ -153,22 +154,38 @@ fn no_yoyo_between_enter_and_exit() {
 }
 
 #[test]
-fn threat_gone_ends() {
+fn no_news_is_not_threat_gone() {
     let mut t = Tracker::default();
     feed(&mut t, 0.0, &intel(12.0, 24.0, 1.0), 0, 0);
-    t.start(0.0, None).unwrap();
-    feed(&mut t, 15.0, &intel(12.0, 0.0, 1.0), 0, 0);
-    let up = feed(&mut t, 30.0, &intel(12.0, 0.0, 1.0), 0, 0);
-    assert_eq!(up.ends.len(), 1);
-    // l'ennemi disparaît aussi du ratio (infini) : la première condition vraie l'emporte, jamais le plafond
-    assert_ne!(up.ends[0].reason, "plafond de sécurité");
+    { let e = t.start(0.0, None).unwrap(); t.ack(&e.id); }
+    // le groupe a quitté la zone : plus aucun ennemi vu, mais la menace figée (24) reste : pas de sortie
+    for k in 1..6 {
+        let up = feed(&mut t, k as f64 * 15.0, &intel(12.0, 0.0, 1.0), 0, 0);
+        assert!(up.ends.is_empty(), "sortie à tort au relevé {k}");
+    }
+    // renfort à 30 contre la menace figée (24) : R = 1,25 ≥ sortie (1,2) sur 2 mesures
+    assert!(feed(&mut t, 90.0, &intel(30.0, 0.0, 1.0), 0, 0).ends.is_empty());
+    let up = feed(&mut t, 105.0, &intel(30.0, 0.0, 1.0), 0, 0);
+    assert_eq!(up.ends, vec![End { id: "NE".into(), reason: "force reconstituée" }]);
+}
+
+#[test]
+fn frozen_threat_follows_enemy_seen_again() {
+    let mut t = Tracker::default();
+    feed(&mut t, 0.0, &intel(12.0, 24.0, 1.0), 0, 0);
+    { let e = t.start(0.0, None).unwrap(); t.ack(&e.id); }
+    // l'ennemi revient plus nombreux (60) : la menace passe à 60, un renfort à 30 ne suffit plus
+    for k in 1..5 {
+        let up = feed(&mut t, k as f64 * 15.0, &intel(30.0, 60.0, 1.0), 0, 0);
+        assert!(up.ends.is_empty(), "relevé {k}");
+    }
 }
 
 #[test]
 fn safety_cap_ends_stuck_retreat() {
     let mut t = Tracker::default();
     feed(&mut t, 0.0, &intel(12.0, 24.0, 1.0), 0, 0);
-    t.start(0.0, None).unwrap();
+    { let e = t.start(0.0, None).unwrap(); t.ack(&e.id); }
     let cap = t.cap_of("NE").unwrap();
     let up = feed(&mut t, cap + 1.0, &intel(12.0, 24.0, 1.0), 0, 0);
     assert_eq!(up.ends[0].reason, "plafond de sécurité");
@@ -178,7 +195,7 @@ fn safety_cap_ends_stuck_retreat() {
 fn group_destroyed_closes_state() {
     let mut t = Tracker::default();
     feed(&mut t, 0.0, &intel(12.0, 24.0, 1.0), 0, 0);
-    t.start(0.0, None).unwrap();
+    { let e = t.start(0.0, None).unwrap(); t.ack(&e.id); }
     let up = feed(&mut t, 5.0, &intel(3.0, 24.0, 1.0), 0, 0);
     assert_eq!(up.ends[0].reason, "groupe disparu");
     assert!(t.last.is_empty() && !t.is_active("NE"));
@@ -233,10 +250,11 @@ fn groups_merge_by_proximity_and_skip_small() {
     });
     let mut t = Tracker::default();
     feed(&mut t, 0.0, &v, 0, 0);
-    // C et E (à 82) forment un groupe de 18 nommé C ; SO (4 unités) est ignoré ; NE sans terrestre aussi
+    // C et E (à 82) forment un groupe de 18 nommé C ; SO (4 unités) s'y joint, faute d'un groupe de 6 ; NE sans terrestre
+    // n'existe pas
     assert_eq!(t.last.len(), 1);
     assert_eq!(t.last[0].id, "C");
-    assert_eq!(t.last[0].land, 18);
+    assert_eq!(t.last[0].land, 22);
     assert!(t.last[0].r >= 30.0 && t.last[0].r <= 100.0);
     assert!(t.start(0.0, Some("SO")).is_err());
 }
@@ -409,11 +427,16 @@ fn air_retreat_lifecycle_without_timer() {
     air_feed(&mut t, 0.0, &air_intel(6.0, 16.0, 1.0), 0, 0);
     assert_eq!(t.deficits().len(), 1);
     let e = t.start(0.0, Some("frappe-ne")).unwrap();
+    t.ack(&e.id);
     assert_eq!(e.role, "frappe");
     assert!(t.is_active("FRAPPE-NE"));
-    // l'anti-air disparaît de la vue pendant 2 relevés : menace levée
+    // l'anti-air n'est plus vu : la menace figée reste, pas de sortie
     air_feed(&mut t, 5.0, &air_intel(6.0, 0.0, 1.0), 0, 0);
     let up = air_feed(&mut t, 10.0, &air_intel(6.0, 0.0, 1.0), 0, 0);
+    assert!(up.ends.is_empty() && t.is_active("FRAPPE-NE"));
+    // l'escadrille se reforme (20 contre la menace figée de 16 anti-air estimés) : sortie sur 2 mesures
+    air_feed(&mut t, 15.0, &air_intel(20.0, 0.0, 1.0), 0, 0);
+    let up = air_feed(&mut t, 20.0, &air_intel(20.0, 0.0, 1.0), 0, 0);
     assert_eq!(up.ends.len(), 1);
     assert!(!t.is_active("FRAPPE-NE"));
 }
@@ -454,7 +477,7 @@ fn deficit_entry_triggers_urgent_point_until_state_changes() {
     feed(&mut t, 5.0, &intel(12.0, 24.0, 1.0), 0, 0);
     assert_eq!(still_in_deficit(&pending, &[&t]), pending);
     // repli commencé : le point n'est plus dû (le repli est déjà décidé)
-    t.start(5.0, Some("NE")).unwrap();
+    { let e = t.start(5.0, Some("NE")).unwrap(); t.ack(&e.id); }
     assert!(still_in_deficit(&pending, &[&t]).is_empty());
 }
 
@@ -466,4 +489,87 @@ fn deficit_entry_is_dropped_when_group_recovers() {
     feed(&mut t, 5.0, &intel(30.0, 24.0, 1.0), 0, 0);
     feed(&mut t, 10.0, &intel(30.0, 24.0, 1.0), 0, 0);
     assert!(still_in_deficit(&pending, &[&t]).is_empty());
+}
+
+// ---- partie 28254878 : repli demandé mais impossible, relevés désynchronisés ----
+
+fn intel_free(own_n: f64, enemy_n: f64, free: i64) -> Value {
+    let mut v = intel(own_n, enemy_n, 1.0);
+    v["forces"][0]["lfree"] = json!(free);
+    v
+}
+
+#[test]
+fn group_with_too_few_free_units_is_not_proposed() {
+    // 12 contre 24 mesuré, mais 4 unités seulement hors mission : pas de déficit offert, pas d'entrée
+    let mut t = Tracker::default();
+    let up = feed(&mut t, 0.0, &intel_free(12.0, 24.0, 4), 0, 0);
+    assert!(t.deficits().is_empty() && up.entered.is_empty());
+    assert!(t.start(0.0, Some("NE")).unwrap_err().contains("pas en déficit"));
+    // les unités se libèrent : le groupe devient proposable
+    feed(&mut t, 15.0, &intel_free(12.0, 24.0, 9), 0, 0);
+    assert_eq!(t.deficits().len(), 1);
+}
+
+#[test]
+fn refused_retreat_never_happened() {
+    let mut t = Tracker::default();
+    feed(&mut t, 0.0, &intel_free(12.0, 24.0, 8), 0, 0);
+    let e = t.start(0.0, None).unwrap();
+    assert!(t.is_active(&e.id));
+    t.refuse(&e.id);
+    // aucun repli fantôme : pas de fin, pas dans les replis récents (marge d'hystérésis intacte)
+    assert!(!t.is_active(&e.id));
+    let up = feed(&mut t, 15.0, &intel_free(12.0, 24.0, 8), 0, 0);
+    assert!(up.ends.is_empty());
+    // même taille libre : le groupe n'est pas reproposé (pas de boucle de refus)
+    assert!(t.deficits().is_empty());
+    // la taille libre change : il l'est de nouveau, avec la marge de départ
+    feed(&mut t, 30.0, &intel_free(12.0, 24.0, 10), 0, 0);
+    let e2 = t.start(30.0, None).unwrap();
+    assert!((e2.th.exit - e2.th.enter - MARGIN_MIN).abs() < 1e-9, "le repli refusé ne compte pas comme un repli récent");
+}
+
+#[test]
+fn unacked_retreat_is_dropped_and_never_ends_on_balance() {
+    let mut t = Tracker::default();
+    feed(&mut t, 0.0, &intel_free(12.0, 24.0, 8), 0, 0);
+    t.start(0.0, None).unwrap();
+    // R très favorable (renfort), mais sans accusé du sim aucune condition de sortie n'est évaluée
+    let a = feed(&mut t, 15.0, &intel_free(40.0, 24.0, 40), 100, 0);
+    assert!(a.ends.is_empty());
+    let b = feed(&mut t, 30.0, &intel_free(40.0, 24.0, 40), 100, 0);
+    assert_eq!(b.ends, vec![End { id: "NE".into(), reason: "sans accusé du sim" }]);
+}
+
+#[test]
+fn nothing_moves_between_power_samples() {
+    // forces seules (pas de mesure de puissance) : ni groupe, ni déficit, ni sortie
+    let mut t = Tracker::default();
+    feed(&mut t, 0.0, &intel(12.0, 24.0, 1.0), 0, 0);
+    { let e = t.start(0.0, None).unwrap(); t.ack(&e.id); }
+    let mut only_forces = intel(30.0, 0.0, 1.0);
+    only_forces.as_object_mut().unwrap().remove("power");
+    for k in 1..6 {
+        let up = feed(&mut t, k as f64 * 5.0, &only_forces, 0, 0);
+        assert_eq!(up, Update::default());
+    }
+    assert!(t.is_active("NE") && t.last.len() == 1);
+}
+
+#[test]
+fn small_ground_groups_join_the_nearest_group() {
+    let v = json!({
+        "forces": [
+            { "zone": "NE", "land": 14, "x": 800.0, "z": 100.0, "gr": 10.0 },
+            { "zone": "SO", "land": 3, "x": 100.0, "z": 900.0, "gr": 5.0 },
+            { "zone": "O", "land": 4, "x": 120.0, "z": 500.0, "gr": 5.0 }
+        ],
+        "power": { "c": { "sol": 1.0 }, "zones": [] }
+    });
+    let g = groups(&parse_forces(&v), &parse_power(&v).unwrap());
+    // SO (3) se joint à O (4, le plus proche) puis le groupe de 7 reste séparé de NE (14)
+    assert_eq!(g.len(), 2);
+    assert_eq!(g[0].land, 14);
+    assert_eq!(g[1].land, 7);
 }
