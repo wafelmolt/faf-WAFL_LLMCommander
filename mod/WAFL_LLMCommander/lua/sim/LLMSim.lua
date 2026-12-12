@@ -2200,43 +2200,25 @@ Actions.say = function(a)
     return nil
 end
 
--- Marqueurs des cibles virtuelles (issue #114) : le pont envoie la liste COMPLETE a afficher pour une armee
--- (liste vide = tout retirer) ; on ne touche qu'a la difference (meme texte a moins de VMARK_MOVE = on garde).
--- Un marqueur d'une IA est vu de ses allies (joueurs humains compris) et des observateurs.
-WAFL_LLMVMarks = { MOVE = 60, MAX = 8, own = {} }
+-- Marqueurs des cibles virtuelles (issues #114, #147) : le pont envoie la liste COMPLETE a afficher pour une
+-- armee (liste vide = tout retirer). Le sim ne pose plus de ping (SimPing : 1 ping/s/armee, 15 marqueurs/armee,
+-- le surplus est jete en silence) : il publie la liste dans Sync.WAFL_POIMarks et l'UI de chaque client la dessine
+-- (lua/ui/POIMarks.lua) pour les allies de l'armee et les observateurs.
+WAFL_LLMVMarks = { MAX = 8, own = {} }
 Actions.vmarks = function(a)
     if not FindAIBrain(a.army) then return 'armee inconnue' end
-    local own = WAFL_LLMVMarks.own[a.army] or {}
     local want = {}
     for n, it in ipairs(type(a.items) == 'table' and a.items or {}) do
         if n > WAFL_LLMVMarks.MAX then break end
         local x, z = tonumber(it.x), tonumber(it.z)
-        if x and z and type(it.text) == 'string' then table.insert(want, { x = x, z = z, text = it.text }) end
+        if x and z and type(it.text) == 'string' then table.insert(want, { x = x, z = z, text = string.sub(it.text, 1, 40) }) end
     end
-    local keep, used = {}, {}
-    for _, old in ipairs(own) do
-        local hit
-        for n, w in ipairs(want) do
-            local dx, dz = w.x - old.x, w.z - old.z
-            if not used[n] and w.text == old.text and dx * dx + dz * dz <= WAFL_LLMVMarks.MOVE * WAFL_LLMVMarks.MOVE then
-                hit = n
-                break
-            end
-        end
-        if hit then
-            used[hit] = true
-            table.insert(keep, old)
-        elseif old.mark then
-            DeleteMark(a.army, old.mark)
-        end
-    end
-    for n, w in ipairs(want) do
-        if not used[n] then
-            w.mark = MarkQuiet(a.army, w.x, w.z, w.text)
-            table.insert(keep, w)
-        end
-    end
-    WAFL_LLMVMarks.own[a.army] = keep
+    local old = WAFL_LLMVMarks.own[a.army] or {}
+    WAFL_LLMVMarks.own[a.army] = want
+    Sync.WAFL_POIMarks = Sync.WAFL_POIMarks or {}
+    table.insert(Sync.WAFL_POIMarks, { army = a.army, items = want })
+    LOG('[WAFL LLM] marqueurs POI : armee ' .. tostring(a.army) .. ' ' .. table.getn(old) .. ' -> ' .. table.getn(want)
+        .. ' a ' .. string.format('%.0f', GetGameTimeSeconds()) .. ' s')
     return nil
 end
 
