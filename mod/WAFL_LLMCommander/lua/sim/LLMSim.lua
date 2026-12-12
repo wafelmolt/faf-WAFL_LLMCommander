@@ -484,6 +484,8 @@ local BLOB_MOVING = 1.5       -- vitesse (unites/s) au-dessus de laquelle le blo
 local function BlobAim(b, x, z)
     local sp = b.speed
     if not sp or sp < BLOB_MOVING or (b.age or 1) < 2 then return nil end
+    -- vitesse sans composantes (blob cree puis interrompu avant le calcul de vitesse) : pas de cap
+    if type(b.vx) ~= 'number' or type(b.vz) ~= 'number' then return nil end
     local ux, uz = b.vx / sp, b.vz / sp
     local rx, rz = x - b.x, z - b.z
     return rx * ux + rz * uz, math.abs(rx * uz - rz * ux)
