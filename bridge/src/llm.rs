@@ -92,6 +92,39 @@ impl Kind {
     }
 }
 
+/// Mode de raisonnement d'un modèle (clé `reasoning` de `models.toml`, registre `docs/model-registry.toml`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Reasoning {
+    /// Réglage général (`--extra-body`, `--effort`) ; le pont apprend si le serveur le refuse.
+    #[default]
+    Auto,
+    /// Raisonnement coupé quand l'API le permet.
+    Off,
+    /// Raisonnement obligatoire (impossible à couper) : effort minimal, avec marge de jetons.
+    Required,
+    /// Effort imposé : minimal, low, medium ou high.
+    Effort(String),
+}
+
+impl Reasoning {
+    pub fn parse(v: &str) -> Option<Self> {
+        match v.trim().to_lowercase().as_str() {
+            "auto" | "" => Some(Self::Auto),
+            "off" => Some(Self::Off),
+            "required" => Some(Self::Required),
+            e @ ("minimal" | "low" | "medium" | "high") => Some(Self::Effort(e.into())),
+            _ => None,
+        }
+    }
+}
+
+/// Le serveur refuse de couper le raisonnement (OpenRouter : « Reasoning is mandatory for this
+/// endpoint and cannot be disabled », HTTP 400).
+pub fn is_reasoning_mandatory(text: &str) -> bool {
+    let t = text.to_lowercase();
+    t.contains("reasoning") && (t.contains("mandatory") || t.contains("cannot be disabled"))
+}
+
 /// Fournisseur configuré : tout ce qui est propre à une API vit ici.
 #[derive(Clone, Debug)]
 pub struct Provider {
@@ -108,6 +141,11 @@ pub struct Provider {
     pub extra_body: Option<Value>,
     /// Plafond de jetons générés par réponse (réflexion comprise).
     pub max_tokens: u32,
+    /// Mode de raisonnement configuré.
+    pub reasoning: Reasoning,
+    /// Mode appris pendant la partie (après un 400 « raisonnement obligatoire »), partagé entre
+    /// les copies du fournisseur.
+    pub learned: std::sync::Arc<std::sync::Mutex<Option<Reasoning>>>,
 }
 
 /// Options propres à un appel : leviers en outils, réflexion.
@@ -128,6 +166,15 @@ pub struct Usage {
 }
 
 impl Provider {
+    /// Mode en vigueur : celui appris en jeu l'emporte sur la configuration.
+    pub fn effective_reasoning(&self) -> Reasoning {
+        self.learned
+            .lock()
+            .ok()
+            .and_then(|l| l.clone())
+            .unwrap_or_else(|| self.reasoning.clone())
+    }
+
     fn endpoint(&self) -> String {
         let base = self.base_url.trim_end_matches('/');
         match self.kind {
@@ -165,14 +212,28 @@ impl Provider {
         if call.think {
             b["max_tokens"] = json!(self.max_tokens.max(THINK_MAX_TOKENS));
         }
+        let mode = self.effective_reasoning();
+        let forced = match &mode {
+            Reasoning::Required => Some("minimal".to_string()),
+            Reasoning::Effort(e) => Some(e.clone()),
+            _ => None,
+        };
+        if forced.is_some() {
+            // le raisonnement est compté dans max_tokens
+            b["max_tokens"] = json!(self.max_tokens.max(THINK_MAX_TOKENS));
+        }
         match self.kind {
             Kind::OpenAi => {
-                if call.think {
+                if let Some(e) = forced {
+                    b["reasoning"] = json!({ "effort": e });
+                } else if mode == Reasoning::Off && !call.think {
+                    b["reasoning"] = json!({ "enabled": false });
+                } else if call.think {
                     b["reasoning"] = json!({ "effort": "minimal" });
                 }
             }
             Kind::Anthropic => {
-                if call.think {
+                if call.think || forced.is_some() {
                     b["thinking"] = json!({ "type": "adaptive" });
                 } else {
                     // coupée : accepté jusqu'à l'effort high (Haiku 5.5)
@@ -364,6 +425,9 @@ pub enum Chunk {
         provider: Option<String>,
     },
     Error(String),
+    /// Le modèle exige le raisonnement : le pont réessaie en effort minimal et propose
+    /// `reasoning = "required"` pour ce modèle.
+    ReasoningRequired { model: String },
     /// Refus temporaire du serveur : nouvel essai après `wait_ms`.
     Retry {
         code: u16,
@@ -440,8 +504,9 @@ pub fn stream(p: &Provider, system: &str, user: &str, call: &Call, mut emit: imp
     let start = Instant::now();
     // Nouvel essai sur 429 (débit limité, fréquent en gratuit) et erreurs 5xx,
     // avant tout texte reçu : on respecte Retry-After s'il est court.
-    let body = p.body(system, user, call);
+    let mut body = p.body(system, user, call);
     let mut attempt = 0;
+    let mut relearned = false;
     let resp = loop {
         attempt += 1;
         match p.request().send_json(body.clone()) {
@@ -451,6 +516,23 @@ pub fn stream(p: &Provider, system: &str, user: &str, call: &Call, mut emit: imp
                     .header("retry-after")
                     .and_then(|v| v.trim().parse::<f64>().ok());
                 let text = r.into_string().unwrap_or_default();
+                if code == 400
+                    && !relearned
+                    && is_reasoning_mandatory(&text)
+                    && !matches!(
+                        p.effective_reasoning(),
+                        Reasoning::Required | Reasoning::Effort(_)
+                    )
+                {
+                    // ce modèle ne se règle pas sans raisonnement : on s'en souvient et on rejoue
+                    relearned = true;
+                    if let Ok(mut l) = p.learned.lock() {
+                        *l = Some(Reasoning::Required);
+                    }
+                    emit(Chunk::ReasoningRequired { model: p.model.clone() });
+                    body = p.body(system, user, call);
+                    continue;
+                }
                 let retryable = (code == 429 || code >= 500) && !is_daily_limit(&text);
                 if retryable && attempt < MAX_ATTEMPTS {
                     let wait = retry_after
@@ -606,6 +688,8 @@ mod tests {
             effort: None,
             extra_body: None,
             max_tokens: 300,
+            reasoning: Reasoning::Auto,
+            learned: Default::default(),
         }
     }
 
@@ -761,5 +845,33 @@ mod tests {
         assert!(matches!(p.parse_event(&v), Event::Text { ref text, .. } if text == "Hi"));
         let b = p.body("sys", "u", &Call::default());
         assert_eq!(b["system"], "sys");
+    }
+
+    #[test]
+    fn reasoning_modes() {
+        let mut p = provider(Kind::OpenAi);
+        let call = Call::default();
+        p.extra_body = Some(json!({ "reasoning": { "enabled": false } }));
+        // auto : réglage général intact
+        assert_eq!(p.body("s", "u", &call)["reasoning"]["enabled"], false);
+        p.reasoning = Reasoning::Required;
+        let b = p.body("s", "u", &call);
+        assert_eq!(b["reasoning"]["effort"], "minimal");
+        assert!(b["reasoning"].get("enabled").is_none());
+        assert!(b["max_tokens"].as_u64().unwrap() >= THINK_MAX_TOKENS as u64);
+        p.reasoning = Reasoning::Effort("low".into());
+        assert_eq!(p.body("s", "u", &call)["reasoning"]["effort"], "low");
+        p.reasoning = Reasoning::Off;
+        assert_eq!(p.body("s", "u", &call)["reasoning"]["enabled"], false);
+        // appris en jeu : l'emporte
+        p.reasoning = Reasoning::Auto;
+        *p.learned.lock().unwrap() = Some(Reasoning::Required);
+        assert_eq!(p.body("s", "u", &call)["reasoning"]["effort"], "minimal");
+        assert_eq!(Reasoning::parse("Required"), Some(Reasoning::Required));
+        assert_eq!(Reasoning::parse("zz"), None);
+        assert!(is_reasoning_mandatory(
+            "Reasoning is mandatory for this endpoint and cannot be disabled."
+        ));
+        assert!(!is_reasoning_mandatory("Bad request: max_tokens"));
     }
 }
