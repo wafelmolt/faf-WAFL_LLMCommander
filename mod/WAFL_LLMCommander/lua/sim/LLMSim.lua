@@ -2258,7 +2258,9 @@ Actions.announce = function(a)
             local acu = acus and acus[1]
             if acu and acu.EntityId then
                 Sync.WAFL_ModelTags = Sync.WAFL_ModelTags or {}
-                table.insert(Sync.WAFL_ModelTags, { army = army, id = acu.EntityId, label = label, icon = icon })
+                local pos = acu:GetPosition()
+                table.insert(Sync.WAFL_ModelTags, { army = army, id = acu.EntityId, label = label, icon = icon,
+                    x = pos and pos[1], y = pos and pos[2], z = pos and pos[3] })
                 LOG('[WAFL LLM] etiquette ACU : armee ' .. tostring(army) .. ' ACU ' .. tostring(acu.EntityId))
                 return
             end
