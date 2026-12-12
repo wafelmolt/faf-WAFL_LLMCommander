@@ -88,11 +88,14 @@ class Game:
         self.sent = self.acks = self.errors = self.bad = 0
         self.ack_lat = []
         self.samples = []       # (session_s, game_s, heap_mb)
+        self.mod_version = None  # ligne « [WAFL] LLM Commander mod X » du sim
         self.jsonstats = None   # dernier JsonStats du client (stats de fin par armée)
         sent_at = {}
         tick = 0
         with open(path, encoding='utf-8', errors='replace') as f:
             for line in f:
+                if '[WAFL] LLM Commander mod ' in line and not self.mod_version:
+                    self.mod_version = line.split('[WAFL] LLM Commander mod ', 1)[1].strip().split()[0]
                 if 'JsonStats' in line and '{' in line:
                     try:
                         self.jsonstats = json.loads(line[line.index('{'):]).get('stats')
@@ -137,6 +140,16 @@ class Game:
                 elif k == 'bad_batch':
                     self.bad += 1
         self.armies = self.states[-1][1] if self.states else []
+        # une armée morte n'a plus ni allies ni llm dans ses relevés (le sim s'arrête à `dead`) : on garde
+        # la dernière valeur connue (game_28250491 : l'équipe des armées 2 et 4 sortait vide de l'audit)
+        self.known = {}
+        for _, armies, _ in self.states:
+            for a in armies:
+                k = self.known.setdefault(a['i'], {})
+                for f in ('allies', 'llm', 'lt'):
+                    if f in a:
+                        k[f] = a[f]
+        self.armies = [{**self.known.get(a['i'], {}), **a} for a in self.armies]
         self.nick = {a['i']: a.get('nick', '?') for a in self.armies}
         self.by_nick = {a.get('nick'): a['i'] for a in self.armies}
         self.llm_ais = sorted({t['army'] for _, _, intel in self.states for t in intel if 'army' in t})
@@ -151,9 +164,12 @@ class Game:
             best = s
         return best or (self.states[0] if self.states else None)
 
-    def team(self, ai):
+    def allies_of(self, ai):
         a = next((x for x in self.armies if x['i'] == ai), None)
-        return [ai] + list(a.get('allies', [])) if a else [ai]
+        return list(a.get('allies') or []) if a else []
+
+    def team(self, ai):
+        return [ai] + self.allies_of(ai)
 
 
 def cut_bridge(path, game_path):
@@ -181,17 +197,81 @@ def cut_bridge(path, game_path):
     return head, lines
 
 
+def model_stats(b, label):
+    """Compteurs d'un modèle du pool (label tel que loggué par le pont ; '' = journal d'avant la 0.3)."""
+    return b['models'].setdefault(label, {'calls': 0, 'ok': 0, 'retries': 0, 'http': {}, 'providers': set()})
+
+
+# lignes `[repli]` du pont (bridge/src/main.rs, retreat.rs). Nature : terre, air, général.
+RE_REPLI = [
+    ('deficit', re.compile(r'(?P<nick>.+?) groupe (?P<air>aérien )?(?P<id>\S+) en déficit : R (?P<r>[\d.]+) < seuil (?P<seuil>[\d.]+) '
+                           r'\(sortie (?P<sortie>[\d.]+)\), (?P<n>\d+) unités contre ≈ (?P<est>[\d.]+)')),
+    ('sorti', re.compile(r'(?P<nick>.+?) groupe (?P<air>aérien )?(?P<id>\S+) sorti du déficit')),
+    ('fin', re.compile(r'(?P<nick>.+?) groupe (?P<air>aérien )?(?P<id>\S+) : fin \((?P<raison>.+)\)$')),
+    ('ordre', re.compile(r'(?P<nick>.+?) groupe (?P<id>\S+) : repli \((?P<via>[^)]+)\), R (?P<r>[\d.]+) < (?P<seuil>[\d.]+), '
+                         r'sortie à (?P<sortie>[\d.]+)')),
+    ('general_ordre', re.compile(r'(?P<nick>.+?) repli général \((?P<via>[^)]+)\) : (?P<part>\d+) % des unités en déficit')),
+    ('general_fin', re.compile(r'(?P<nick>.+?) repli général : fin \((?P<raison>.+)\)$')),
+]
+
+
+def parse_repli(line):
+    """Une ligne `[repli] …` du pont → événement structuré, ou None. Les groupes aériens sont reconnus au mot
+    « aérien » ou au préfixe CHASSE-/FRAPPE- (la ligne de départ ne dit pas « aérien »)."""
+    body = line[len('[repli]'):].strip()
+    for evt, rx in RE_REPLI:
+        m = rx.match(body)
+        if m:
+            d = m.groupdict()
+            gid = d.get('id') or ''
+            air = bool(d.get('air')) or gid.upper().startswith(('CHASSE-', 'FRAPPE-'))
+            return {'evt': evt, 'nature': 'general' if evt.startswith('general') else 'air' if air else 'terre',
+                    'nick': d['nick'], 'groupe': gid, **{k: v for k, v in d.items() if k in ('r', 'seuil', 'sortie', 'raison', 'via', 'part', 'n', 'est') and v}}
+    return None
+
+
+def parse_target(line):
+    """Registre de cibles virtuelles (#118, observation seule) : `[cible] équipe N cible ID …`. Le format du
+    reste de la ligne n'est pas figé : on garde le texte et, comme état, son premier mot."""
+    m = re.match(r'\[cible\] équipe (\d+) cible (\S+)\s*(.*)$', line)
+    if not m:
+        return None
+    rest = m[3].strip()
+    return {'equipe': int(m[1]), 'id': m[2], 'detail': rest[:200], 'etat': (re.match(r'[\w-]+', rest) or [''])[0]}
+
+
+def bridge_banner(path):
+    """Version, commit et branche du pont (derniere banniere `[WAFL] pont LLM v...` du journal)."""
+    out = {}
+    try:
+        with open(path, encoding='utf-8', errors='replace') as f:
+            for l in f:
+                m = re.search(r'\[WAFL\] pont LLM v(\S+)(?: \(commit (\S+), branche (.+?)\))?', l)
+                if m:
+                    out = {'versionPont': m[1], **({'commit': m[2], 'branche': m[3]} if m[2] else {})}
+    except OSError:
+        pass
+    return out
+
+
 def parse_bridge(path, game_path):
     """Section du journal du pont qui concerne cette partie."""
     lines = cut_bridge(path, game_path)[1]
     b = {'calls': {}, 'ras': 0, 'said': [], 'removed': 0, 'r429': 0, 'cost': 0.0, 'first_ms': [],
          'total_ms': [], 'refused_tags': [], 'alerts': 0, 'lines': len(lines),
-         'lat': {}, 'providers': {}, 'retreats': []}
-    cur, prompt = None, None  # appel en cours : (type, réflexion) ; jetons du prompt estimés
+         'lat': {}, 'providers': {}, 'retreats': [], 'models': {}, 'ia_model': {}, 'targets': [],
+         'banner': bridge_banner(path)}
+    cur, prompt, model = None, None, ''  # appel en cours : (type, réflexion) ; jetons du prompt estimés ; modèle
     for l in lines:
-        m = re.match(r'\[llm\] (.+?) réfléchit…(?: \((.+)\))?$', l)
+        m = re.match(r'\[llm\] (.+?)(?: \[([^\]]+)\])? réfléchit…(?: \((.+)\))?$', l)
         if m:
-            label = m[2] or ''
+            label = m[3] or ''
+            # 0.3 : « [llm] PSEUDO [modèle] réfléchit… » ; avant, pas de modèle (un seul pour toute la partie)
+            model = m[2] or ''
+            md = model_stats(b, model)
+            md['calls'] += 1
+            if model:
+                b['ia_model'].setdefault(m[1], set()).add(model)
             kind = ('alerte' if label.startswith('alerte') else 'point' if label.startswith('point')
                     else 'signal' if label.startswith('signal') else 'fait' if label.startswith('haut fait')
                     else 'demande')
@@ -210,6 +290,9 @@ def parse_bridge(path, game_path):
             continue
         m = re.match(r'\[llm\] fini \((.*?)\) : premier texte (\S+) ms, total (\d+) ms(?:, fournisseur (.+))?$', l)
         if m:
+            model_stats(b, model)['ok'] += 1
+            if m[4]:
+                model_stats(b, model)['providers'].add(m[4])
             if m[2] != '-':
                 b['first_ms'].append(int(m[2]))
                 if cur:
@@ -228,12 +311,28 @@ def parse_bridge(path, game_path):
             b['ras'] += 1
         elif 'promesse de don retirée' in l:
             b['removed'] += 1
+        elif l.startswith('[llm] erreur :'):
+            # erreur finale d'un appel (après les éventuels réessais) : « HTTP 400 : message »
+            e = re.match(r'\[llm\] erreur : (?:HTTP (\d+)\s*:?\s*)?(.*)$', l)
+            code = e[1] or 'autre'
+            slot = model_stats(b, model)['http'].setdefault(code, {'n': 0, 'msg': ''})
+            slot['n'] += 1
+            slot['msg'] = slot['msg'] or e[2].strip()[:140]
+            if code == '429':
+                b['r429'] += 1
         elif 'HTTP 429' in l:
             b['r429'] += 1
+            model_stats(b, model)['retries'] += 1
+        elif l.startswith('[llm] serveur occupé (HTTP'):
+            model_stats(b, model)['retries'] += 1
         elif l.startswith('[alerte]'):
             b['alerts'] += 1
         elif l.startswith('[repli]'):
             b['retreats'].append(l[len('[repli]'):].strip())
+        elif l.startswith('[cible]'):
+            t = parse_target(l)
+            if t:
+                b['targets'].append(t)
         elif 'balise [[' in l and 'refusée' in l:
             b['refused_tags'].append(l.split('refusée :', 1)[-1].strip())
         else:
@@ -249,6 +348,7 @@ class Audit:
     def __init__(self, g, bridge):
         self.g, self.b = g, bridge
         self.findings = []
+        self.target_list, self.target_last, self.target_flips = [], {}, {}
 
     def find(self, level, code, tick, text):
         self.findings.append((level, code, tick, text))
@@ -514,7 +614,7 @@ class Audit:
                 if not me:
                     continue
                 mine.append(me.get('m_in', 0))
-                allies = me.get('allies') or []
+                allies = g.allies_of(ai)
                 foes = [a.get('m_in', 0) for a in armies if not a.get('human') and a['i'] != ai and a['i'] not in allies]
                 if foes:
                     theirs.append(sum(foes) / len(foes))
@@ -537,7 +637,7 @@ class Audit:
             t2 = (u.get('tech2') or {}).get('built', 0) + (u.get('tech3') or {}).get('built', 0)
             foe_t2 = [((x.get('units') or {}).get('tech2') or {}).get('built', 0) for x in g.jsonstats
                       if x.get('type') == 'AI' and g.by_nick.get(x.get('name')) not in (None, ai)
-                      and g.by_nick.get(x.get('name')) not in (next((a for a in g.armies if a['i'] == ai), {}).get('allies') or [])]
+                      and g.by_nick.get(x.get('name')) not in g.allies_of(ai)]
             if t2 == 0 and foe_t2 and max(foe_t2) >= 10:
                 self.find('haute', 'tech_bloquee', 0,
                           f"{nick} : aucune unité T2/T3 construite (ennemis : {max(foe_t2)} T2) — économie et recherche bloquées")
@@ -581,6 +681,110 @@ class Audit:
                           f"{' (victoire par ACU)' if d.get('critical') else ''}")
         return list(last.values()), list(g.acu_deaths)
 
+    # --- modèles et erreurs HTTP (0.3 : un modèle par IA) ---------------------------
+    def models(self):
+        """Appels, réussites et erreurs HTTP par modèle du pool. Une erreur 400 qui se répète sur un modèle
+        est un réglage refusé (ex. « Reasoning is mandatory » : Gemini Flash-Lite, DeepSeek V4 Flash), pas un
+        incident passager ; le 429 est un refus de débit, déjà compté à part (refus429)."""
+        out = []
+        for label, st in sorted((self.b or {}).get('models', {}).items()):
+            errs = {c: v for c, v in st['http'].items() if c != '429'}
+            n_err = sum(v['n'] for v in errs.values())
+            out.append((label, st, n_err))
+            if not n_err:
+                continue
+            ratio = n_err / max(1, st['ok'] + n_err)
+            detail = '; '.join(f"{v['n']}× HTTP {c}" + (f" « {v['msg']} »" if v['msg'] else '') for c, v in sorted(errs.items()))
+            self.find('haute' if n_err >= 3 or ratio >= 0.25 else 'moyenne', 'erreurs_http', 0,
+                      f"{label or 'modèle inconnu'} : {n_err} erreur(s) HTTP pour {st['ok']} réussite(s) : {detail}")
+        return out
+
+    # --- replis par groupe, repli général, garde éco (0.3 : #107 terre, #112 air, #109 général, #116 éco) ---
+    def replis(self):
+        """Bilan par nature (terre, air, général) des lignes `[repli]` du pont, croisé avec les leviers du sim.
+        Le journal du pont n'a pas de tick : l'ordre des événements est celui du journal, la mesure des pertes
+        passe par les leviers `retreat` du jeu (qui ont un tick)."""
+        evs = [e for e in (parse_repli('[repli] ' + l) for l in (self.b or {}).get('retreats', [])) if e]
+        for e in evs:
+            e['ia'] = self.g.by_nick.get(e['nick'])
+        bil = {}
+        for nat in ('terre', 'air', 'general'):
+            mine = [e for e in evs if e['nature'] == nat]
+            ends = [e.get('raison', '') for e in mine if e['evt'] in ('fin', 'general_fin')]
+            tally = lambda *keys: sum(1 for r in ends if any(k in r for k in keys))
+            bil[nat] = {
+                'entrees': sum(1 for e in mine if e['evt'] == 'deficit'),
+                'sortis': sum(1 for e in mine if e['evt'] == 'sorti'),
+                'ordres': sum(1 for e in mine if e['evt'] in ('ordre', 'general_ordre')),
+                'viaLLM': sum(1 for e in mine if e.get('via') == 'LLM'),
+                'sansLLM': sum(1 for e in mine if e.get('via') == 'sans LLM'),
+                'fins': len(ends),
+                'finForce': tally('reconstitu'), 'finMenace': tally('menace'), 'finBilan': tally('bilan'),
+                'finPlafond': tally('plafond'), 'finDisparu': tally('disparu'),
+            }
+        # côté jeu : leviers retreat (start/end), posture TURTLE/NORMAL et eco guard/normal
+        lv = [l for l in self.g.levers if l.get('type') in ('retreat', 'posture', 'eco')]
+        sim = {'retreatOk': 0, 'retreatRefuse': 0, 'ecoGuard': 0, 'ecoGuardRefuse': 0, 'turtle': 0, 'normal': 0}
+        self.retreat_sim = []
+        for l in lv:
+            ok = bool(l.get('ok'))
+            if l['type'] == 'retreat' and l.get('arg') == 'start':
+                sim['retreatOk' if ok else 'retreatRefuse'] += 1
+                t = l['tick']
+                after = self.losses(l['army'], t, min(t + LOSS_WINDOW, self.g.last_tick))
+                before = self.losses(l['army'], max(t - LOSS_WINDOW, 0), t)
+                self.retreat_sim.append((l, after, before))
+            elif l['type'] == 'eco' and l.get('arg') == 'guard':
+                sim['ecoGuard' if ok else 'ecoGuardRefuse'] += 1
+            elif l['type'] == 'posture' and l.get('arg') in ('TURTLE', 'NORMAL'):
+                sim['turtle' if l['arg'] == 'TURTLE' else 'normal'] += ok
+        self.repli_events, self.repli_bilan, self.repli_sim = evs, bil, sim
+        # verdict lisible : le test à passer pour débloquer les groupes d'attaque (terre ET air)
+        for nat, b in bil.items():
+            if not b['entrees'] and not b['ordres']:
+                if nat != 'general':
+                    self.find('info', 'repli_non_vu', 0, f"repli {nat} : aucun groupe en déficit pendant la partie (rien à juger)")
+                continue
+            if b['entrees'] and not b['ordres']:
+                self.find('moyenne', 'repli_non_declenche', 0,
+                          f"repli {nat} : {b['entrees']} entrée(s) en déficit mais aucun repli ordonné (ni par le LLM, ni sans LLM)")
+            if b['fins']:
+                good = b['finForce'] + b['finMenace'] + b['finBilan']
+                msg = (f"repli {nat} : {b['ordres']} ordre(s) ({b['viaLLM']} par le LLM, {b['sansLLM']} sans LLM), {b['fins']} fin(s) : "
+                       f"{b['finForce']} force reconstituée, {b['finMenace']} menace levée, {b['finBilan']} bilan renversé, "
+                       f"{b['finPlafond']} plafond de sécurité, {b['finDisparu']} groupe disparu")
+                bad = b['finPlafond'] + b['finDisparu']
+                self.find('moyenne' if bad > good else 'info', 'repli_bilan', 0, msg)
+                if b['finDisparu'] and b['finDisparu'] >= max(1, b['fins'] // 2):
+                    self.find('moyenne', 'repli_groupe_perdu', 0,
+                              f"repli {nat} : {b['finDisparu']} groupe(s) sur {b['fins']} ont disparu pendant le repli (replis trop tardifs ou repli ordonné vers la mort)")
+        if sim['retreatRefuse']:
+            self.find('moyenne', 'repli_refuse_par_le_jeu', 0,
+                      f"{sim['retreatRefuse']} ordre(s) de repli refusé(s) par le sim sur {sim['retreatOk'] + sim['retreatRefuse']} (voir leviers, raison)")
+        ordered = sum(b['ordres'] for b in bil.values())
+        if ordered and self.b is not None and not sim['retreatOk'] and not sim['retreatRefuse']:
+            self.find('haute', 'repli_sans_levier', 0,
+                      f"{ordered} repli(s) ordonné(s) par le pont mais aucun levier « retreat » vu côté sim : lot perdu ou mod 0.2")
+
+    # --- registre de cibles virtuelles (#118, observation seule) ----------------------
+    def cibles(self):
+        """Une ligne `[cible]` par changement d'état. « Destroyed » = disparue du relevé depuis 2 relevés, pas
+        détruite prouvée : on ne la compte jamais comme une perte vérifiée."""
+        t = (self.b or {}).get('targets', [])
+        self.target_list = t
+        if not t:
+            return
+        last, flips = {}, {}
+        for x in t:
+            k = (x['equipe'], x['id'])
+            last[k] = x
+            flips[k] = flips.get(k, 0) + 1
+        gone = sum(1 for x in last.values() if x['etat'].lower().startswith('destroy'))
+        self.find('info', 'cibles_virtuelles', 0,
+                  f"{len(t)} changement(s) d'état, {len(last)} cible(s) vue(s) sur {len({e for e, _ in last})} équipe(s), "
+                  f"{gone} finissant à « Destroyed » (disparue du relevé, destruction non prouvée)")
+        self.target_last, self.target_flips = last, flips
+
     def run(self):
         self.requests, self.signals = self.dialogue()
         self.coherence()
@@ -591,15 +795,15 @@ class Audit:
         self.perf = self.performance()
         self.economy()
         self.acu_list, self.acu_dead = self.acus()
+        self.model_rows = self.models()
+        self.replis()
+        self.cibles()
         g = self.g
         if g.errors:
             self.find('haute', 'erreur_lua', 0, f'{g.errors} erreur(s) Lua du mod')
         for l in g.levers:
             if not l.get('ok') and not l.get('quiet'):
                 self.find('info', 'levier_refuse', l['tick'], f"{l.get('type')} {l.get('arg') or ''} : {l.get('why')}")
-        # repli par groupe : une ligne du pont par transition, avec R et les seuils calculés (issue #106)
-        for line in (self.b or {}).get('retreats', []):
-            self.find('info', 'repli', 0, line)
         if self.b and self.b['removed']:
             self.find('info', 'promesse_retiree', 0, f"{self.b['removed']} promesse(s) de don retirée(s) par le pont")
 
@@ -607,6 +811,17 @@ class Audit:
 # --- sorties --------------------------------------------------------------------
 def fmt(x, nd=2):
     return '' if x is None else (f'{x:.{nd}f}' if isinstance(x, float) else str(x))
+
+
+def army_model(a, x):
+    """Modèle qui pilote une armée : label du pont (0.3, `[llm] PSEUDO [modèle] réfléchit…`), sinon le choix du
+    lobby tel que le sim le relève (`llm`, absent si l'armée n'est pas pilotée ou morte avant le 1er relevé)."""
+    if x['i'] not in a.g.llm_ais:
+        return ''
+    labels = sorted((a.b or {}).get('ia_model', {}).get(x.get('nick'), ()))
+    if labels:
+        return ' | '.join(labels)
+    return x['llm'] if isinstance(x.get('llm'), str) else ''
 
 
 def to_xml(a):
@@ -617,13 +832,16 @@ def to_xml(a):
     root = ET.Element(q('audit'), {
         'schemaVersion': SCHEMA_VERSION, 'partie': gid[1] if gid else os.path.basename(g.path),
         'genere': datetime.datetime.now().astimezone().isoformat(timespec='seconds')})
-    ET.SubElement(root, q('source'), {'log': os.path.basename(g.path), 'pont': 'oui' if b else 'non'})
+    ET.SubElement(root, q('source'), {'log': os.path.basename(g.path), 'pont': 'oui' if b else 'non',
+                                      **{k: v for k, v in {'versionMod': g.mod_version, **(b or {}).get('banner', {})}.items() if v}})
     arm = ET.SubElement(root, q('armees'))
     for x in g.armies:
+        mod = army_model(a, x)
         ET.SubElement(arm, q('armee'), {'i': str(x['i']), 'nom': x.get('nick', '?'),
                                          'humain': str(bool(x.get('human'))).lower(),
                                          'llm': str(x['i'] in g.llm_ais).lower(),
-                                         'allies': ' '.join(str(i) for i in x.get('allies', []))})
+                                         'allies': ' '.join(str(i) for i in x.get('allies', [])),
+                                         **({'modele': mod} if mod else {})})
     if a.perf:
         p = a.perf
         pe = ET.SubElement(root, q('performance'), {'duree': str(p['duration']), 'heapFinal': f"{p['heap_final']:.0f}",
@@ -656,6 +874,13 @@ def to_xml(a):
                 if st['billed']:
                     at['jetonsEntreeMedian'] = str(int(statistics.median(st['billed'])))
                 ET.SubElement(le, q('appel'), at)
+        for label, st, n_err in a.model_rows:
+            me = ET.SubElement(le, q('modele'), {'nom': label, 'appels': str(st['calls']), 'reussites': str(st['ok']),
+                                                 'erreursHttp': str(n_err), 'reessais': str(st['retries'])})
+            if st['providers']:
+                me.set('fournisseur', ' | '.join(sorted(st['providers'])))
+            for code, v in sorted(st['http'].items()):
+                ET.SubElement(me, q('erreur'), {'code': code, 'n': str(v['n'])}).text = v['msg']
     lv = ET.SubElement(root, q('leviers'), {'marqueurs': str(sum(1 for l in g.levers if l.get('quiet')))})
     for l in g.levers:
         if l.get('quiet'):
@@ -733,6 +958,27 @@ def to_xml(a):
                 'explosion': str(d.get('blast', 0)), 'bilan': str(d.get('net', 0)),
                 'ennemisProches': str(d.get('foes_n', 0)), 'masseEnnemisProches': str(d.get('foes_mass', 0)),
                 'poussee': str(bool(d.get('push'))).lower(), 'detection': str(d.get('how') or '')})
+    if b and (a.repli_events or any(v for v in a.repli_sim.values())):
+        rp = ET.SubElement(root, q('replis'), {k: str(v) for k, v in a.repli_sim.items()})
+        for nat, bl in a.repli_bilan.items():
+            ET.SubElement(rp, q('bilan'), {'nature': nat, **{k: str(v) for k, v in bl.items()}})
+        for e in a.repli_events:
+            ET.SubElement(rp, q('evenement'), {
+                'nature': e['nature'], 'evt': e['evt'], 'nom': e['nick'], 'groupe': e['groupe'],
+                **({'ia': str(e['ia'])} if e.get('ia') else {}),
+                **{k: e[k] for k in ('r', 'seuil', 'sortie', 'via', 'raison', 'part', 'n', 'est') if k in e}})
+        for l, after, before in a.retreat_sim:
+            at = {'t': str(l['tick']), 'ia': str(l['army']), 'ok': str(bool(l.get('ok'))).lower(), 'raison': str(l.get('why') or '')}
+            if after:
+                at.update(pertesNous=str(after[0]), pertesAdversaire=str(after[1]))
+            if before:
+                at.update(pertesNousAvant=str(before[0]), pertesAdversaireAvant=str(before[1]))
+            ET.SubElement(rp, q('repliSim'), at)
+    if a.target_list:
+        ci = ET.SubElement(root, q('cibles'), {'changements': str(len(a.target_list)), 'cibles': str(len(a.target_last))})
+        for (eq, tid), x in sorted(a.target_last.items()):
+            ET.SubElement(ci, q('cible'), {'equipe': str(eq), 'id': tid, 'etat': x['etat'],
+                                           'changements': str(a.target_flips[(eq, tid)])}).text = x['detail']
     cs = ET.SubElement(root, q('constats'))
     order = {'haute': 0, 'moyenne': 1, 'info': 2}
     for level, code, tick, text in sorted(a.findings, key=lambda f: (order[f[0]], f[2])):
@@ -753,6 +999,15 @@ def to_text(a):
     if b:
         w(f"LLM : {sum(b['calls'].values())} appels {b['calls']}, {b['ras']} RAS, {b['cost']:.4f} $, "
           f"{b['removed']} promesse(s) retirée(s), {b['r429']} refus 429")
+    for label, st, n_err in a.model_rows:
+        w(f"  modèle {label or '?'} : {st['calls']} appels, {st['ok']} réussites, {n_err} erreur(s) HTTP"
+          + ''.join(f", {v['n']}× {c}" for c, v in sorted(st['http'].items())) + f", {st['retries']} réessai(s)")
+    for nat, bl in a.repli_bilan.items():
+        if bl['entrees'] or bl['ordres']:
+            w(f"Repli {nat} : {bl['entrees']} entrée(s) en déficit, {bl['ordres']} ordre(s), {bl['fins']} fin(s) "
+              f"(force {bl['finForce']}, menace {bl['finMenace']}, bilan {bl['finBilan']}, plafond {bl['finPlafond']}, disparu {bl['finDisparu']})")
+    if a.target_list:
+        w(f"Cibles virtuelles : {len(a.target_list)} changement(s), {len(a.target_last)} cible(s)")
     ok = sum(1 for l in g.levers if l.get('ok') and not l.get('quiet'))
     w(f"Leviers : {ok} appliqués, {sum(1 for l in g.levers if not l.get('ok') and not l.get('quiet'))} refusés, "
       f"{sum(1 for l in g.levers if l.get('quiet'))} marqueurs")

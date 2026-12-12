@@ -203,7 +203,8 @@ const USAGE: &str = "wafl-llm-bridge [options]
   --model ID             modèle (obligatoire avec openai ; défaut anthropic : claude-haiku-5-5) ;
                          répétable : pool de modèles, un par IA choisi dans le lobby (colonne LLM)
   --models FICHIER       pool en TOML (défaut ~/.config/wafl-llm/models.toml), une section [id] par
-                         modèle : model, provider, base_url, key_env, effort, label ; --model l'emporte
+                         modèle : model, provider, base_url, key_env, effort, reasoning, label ;
+                         reasoning = auto|off|required|minimal|low|medium|high ; --model l'emporte
   --api-key-env VAR      variable d'environnement qui contient la clé
                          (défaut : OPENAI_API_KEY ou ANTHROPIC_API_KEY ; facultative en local)
   --effort NIVEAU        effort de raisonnement, envoyé seulement s'il est donné
@@ -579,7 +580,11 @@ struct Bridge {
     retreat: HashMap<i64, retreat::Tracker>,
     /// cibles virtuelles (issue #114, étape A) : un registre par équipe, observation seule (aucun ordre)
     vtargets: vtarget::Tracker,
+    /// idem pour les groupes aériens (issue #111)
+    retreat_air: HashMap<i64, retreat::Tracker>,
     llm_fail: HashMap<i64, Instant>,
+    /// modèles dont la proposition `reasoning` a déjà été écrite pendant cette session
+    reasoning_hinted: std::collections::HashSet<String>,
 }
 
 impl Bridge {
@@ -900,6 +905,14 @@ impl Bridge {
                     "[pont] jeu prêt (sim), état toutes les {} s de jeu",
                     self.period()
                 );
+                match v["mod"].as_str() {
+                    Some(m) if m == env!("WAFL_VERSION") => println!("[pont] mod WAFL_LLMCommander {m}"),
+                    Some(m) => eprintln!(
+                        "[pont] ⚠ mod WAFL_LLMCommander {m} ≠ pont {} : versions différentes",
+                        env!("WAFL_VERSION")
+                    ),
+                    None => eprintln!("[pont] ⚠ mod WAFL_LLMCommander sans numéro de version (0.2 ou avant)"),
+                }
             }
             "poll" => {
                 self.live = !self.host_refused;
@@ -2531,7 +2544,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                     .filter(|t| duo || t["name"] != "role")
                     .filter(|t| !(no_scout && t["name"] == "eclaireur"))
                     // repli : seulement si un groupe de l'IA est en déficit (faisabilité calculée par le pont)
-                    .filter(|t| t["name"] != "repli" || self.retreat.get(&army).is_some_and(|r| !r.deficits().is_empty()))
+                    .filter(|t| t["name"] != "repli" || [&self.retreat, &self.retreat_air].iter().any(|m| m.get(&army).is_some_and(|r| !r.deficits().is_empty())))
                     // pas de consigne en chaîne ; pas de don à un humain pour une consigne d'IA
                     .filter(|t| !(ask_internal && (t["name"] == "consigne" || t["name"] == "don")))
                     .filter(|t| duo || t["name"] != "consigne")
@@ -2888,6 +2901,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             team.push(army);
             let (killed, lost) = self.trade.trade(&team).map_or((0, 0), |t| (t.killed, t.lost));
             let nick = self.nick(army);
+            self.update_air_retreat(army, now_s, (&forces, power.clone()), (killed, lost));
             let up = self.retreat.entry(army).or_default().update(now_s, &forces, power, killed, lost);
             let tr = &self.retreat[&army];
             for id in &up.entered {
@@ -2920,6 +2934,10 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 );
                 if self.ai_kind(army) == "m28" {
                     self.queue(
+                        Action::Lever { army, kind: "eco", fields: vec![("mode", "normal".into()), ("minutes", "1".into())] },
+                        None,
+                    );
+                    self.queue(
                         Action::Lever { army, kind: "focus", fields: vec![("focus", "none".into()), ("minutes", "1".into())] },
                         None,
                     );
@@ -2941,32 +2959,67 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         }
     }
 
+    /// Repli des groupes aériens (issue #111) : mêmes transitions, journal et repli sans LLM que le sol.
+    fn update_air_retreat(&mut self, army: i64, now_s: f64, (forces, power): (&[retreat::ZoneForce], Option<retreat::Power>), (killed, lost): (i64, i64)) {
+        let nick = self.nick(army);
+        let up = self.retreat_air.entry(army).or_insert_with(|| retreat::Tracker::new(true)).update(now_s, forces, power, killed, lost);
+        for id in &up.entered {
+            if let Some(e) = self.retreat_air[&army].last.iter().find(|e| &e.id == id) {
+                println!(
+                    "[repli] {nick} groupe aérien {id} en déficit : R {:.2} < seuil {:.2} (sortie {:.2}), {} unités contre ≈ {:.0} anti-air estimés",
+                    e.ratio, e.th.enter, e.th.exit, e.land, e.est_n
+                );
+            }
+        }
+        for id in &up.left {
+            println!("[repli] {nick} groupe aérien {id} sorti du déficit");
+        }
+        for end in up.ends {
+            println!("[repli] {nick} groupe aérien {} : fin ({})", end.id, end.reason);
+            self.queue(Action::Lever { army, kind: "retreat", fields: vec![("mode", "end".into()), ("group", end.id)] }, None);
+        }
+        let failing = self.llm_fail.get(&army).is_some_and(|t| t.elapsed() < LLM_FAIL_WINDOW)
+            || self.rate_until.is_some_and(|t| Instant::now() < t);
+        if failing {
+            for id in self.retreat_air[&army].auto_candidates() {
+                let _ = self.start_retreat(army, Some(&id), "sans LLM");
+            }
+        }
+    }
+
     /// Commence le repli d'un groupe de l'IA `army` (nom de groupe, ou le plus faible en déficit).
+    /// Un nom « CHASSE-… » ou « FRAPPE-… » désigne un groupe aérien ; sans nom, le sol passe avant l'air.
     fn start_retreat(&mut self, army: i64, id: Option<&str>, via: &str) -> Result<(), String> {
         let now_s = self.game_tick as f64 / 10.0;
         let nick = self.nick(army);
-        let tr = self.retreat.get_mut(&army).ok_or("aucun groupe terrestre suivi")?;
+        let has_deficit = |m: &HashMap<i64, retreat::Tracker>| m.get(&army).is_some_and(|t| !t.deficits().is_empty());
+        let air = match id {
+            Some(i) => {
+                let u = i.to_uppercase();
+                u.starts_with("CHASSE-") || u.starts_with("FRAPPE-")
+            }
+            None => !has_deficit(&self.retreat) && has_deficit(&self.retreat_air),
+        };
+        let map = if air { &mut self.retreat_air } else { &mut self.retreat };
+        let tr = map.get_mut(&army).ok_or("aucun groupe suivi")?;
         let e = tr.start(now_s, id)?;
         let cap = tr.cap_of(&e.id).unwrap_or(retreat::CAP_MAX_S);
         println!(
             "[repli] {nick} groupe {} : repli ({via}), R {:.2} < {:.2}, sortie à {:.2}, plafond {:.0} s, centre ({:.0}, {:.0}) rayon {:.0}",
             e.id, e.ratio, e.th.enter, e.th.exit, cap, e.x, e.z, e.r
         );
-        self.queue(
-            Action::Lever {
-                army,
-                kind: "retreat",
-                fields: vec![
-                    ("mode", "start".into()),
-                    ("group", e.id),
-                    ("x", format!("{:.0}", e.x)),
-                    ("z", format!("{:.0}", e.z)),
-                    ("r", format!("{:.0}", e.r)),
-                    ("cap", format!("{cap:.0}")),
-                ],
-            },
-            None,
-        );
+        let mut fields = vec![
+            ("mode", "start".into()),
+            ("group", e.id),
+            ("x", format!("{:.0}", e.x)),
+            ("z", format!("{:.0}", e.z)),
+            ("r", format!("{:.0}", e.r)),
+            ("cap", format!("{cap:.0}")),
+        ];
+        if air {
+            fields.extend([("kind", "air".into()), ("role", e.role.into())]);
+        }
+        self.queue(Action::Lever { army, kind: "retreat", fields }, None);
         Ok(())
     }
 
@@ -3006,6 +3059,13 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 None,
             );
         }
+        // éco (garde) : seulement le drapeau d'alliés, sans TECH ; état posé ici, rétabli à la sortie
+        if self.ai_kind(army) == "m28" && ival(&lv, "eco_s") <= GENERAL_RENEW_S {
+            self.queue(
+                Action::Lever { army, kind: "eco", fields: vec![("mode", "guard".into()), ("minutes", GENERAL_HOLD_MIN.into())] },
+                None,
+            );
+        }
         if !defence && self.ai_kind(army) == "m28" {
             self.queue(
                 Action::Lever { army, kind: "focus", fields: vec![("focus", "defence".into()), ("minutes", GENERAL_HOLD_MIN.into())] },
@@ -3018,7 +3078,8 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
     fn describe_groups(&self, me: i64) -> Option<String> {
         let tr = self.retreat.get(&me)?;
         let mut parts = Vec::new();
-        for e in &tr.last {
+        let air = self.retreat_air.get(&me).map_or(&[][..], |t| &t.last[..]);
+        for e in tr.last.iter().chain(air) {
             if e.active {
                 parts.push(format!(
                     "groupe {} ({} unités) en repli, R {:.2} (sortie à {:.2}) : il se termine tout seul",
@@ -3237,7 +3298,7 @@ choisis une autre cible ou un autre levier (ou attends que sa frappe avance ou e
         let get = |k: &str| fields.iter().find(|(f, _)| *f == k).map(|(_, v)| v.clone());
         match *kind {
             "posture" => get("phase"),
-            "eco" if get("mode").as_deref() != Some("normal") => Some("TECH".into()),
+            "eco" if !matches!(get("mode").as_deref(), Some("normal") | Some("guard")) => Some("TECH".into()),
             _ => None,
         }
     }
@@ -3835,6 +3896,32 @@ suis le tableau d'arbitrage."
             llm::Chunk::Error(e) => {
                 self.llm_fail.insert(army, Instant::now());
                 eprintln!("[llm] erreur : {e}")
+            }
+            llm::Chunk::ReasoningRequired { model } => {
+                println!(
+                    "[raisonnement] {model} refuse qu'on coupe la réflexion (HTTP 400) : nouvel essai en effort minimal, \
+                     retenu pour la suite de la partie"
+                );
+                if self.reasoning_hinted.insert(model.clone()) {
+                    println!(
+                        "[raisonnement] proposition pour models.toml : modèle « {model} » → reasoning = \"required\""
+                    );
+                    let path = home()
+                        .join(".config")
+                        .join("wafl-llm")
+                        .join("reasoning-suggestions.toml");
+                    let line = format!(
+                        "# constaté en partie : HTTP 400, raisonnement obligatoire\n# à copier dans la section de ce modèle de models.toml, et dans docs/model-registry.toml du dépôt\nmodel = \"{model}\"\nreasoning = \"required\"\n\n"
+                    );
+                    let wrote = std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(&path)
+                        .and_then(|mut f| std::io::Write::write_all(&mut f, line.as_bytes()));
+                    if let Err(e) = wrote {
+                        eprintln!("[raisonnement] {} illisible en écriture : {e}", path.display());
+                    }
+                }
             }
             llm::Chunk::Retry { code, wait_ms } => {
                 self.llm_fail.insert(army, Instant::now());
@@ -4630,7 +4717,9 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         no_force: HashMap::new(),
         retreat: HashMap::new(),
         vtargets: vtarget::Tracker::default(),
+        retreat_air: HashMap::new(),
         llm_fail: HashMap::new(),
+        reasoning_hinted: Default::default(),
         recent_said: VecDeque::new(),
         alert_backlog: HashMap::new(),
         mex_spot: HashMap::new(),
@@ -4723,8 +4812,10 @@ fn main() {
         }
     }
     println!(
-        "[WAFL] pont LLM v{} — auteur Wafèlmolt",
-        env!("CARGO_PKG_VERSION")
+        "[WAFL] pont LLM v{} (commit {}, branche {}) — auteur Wafèlmolt",
+        env!("WAFL_VERSION"),
+        env!("WAFL_GIT_SHA"),
+        env!("WAFL_GIT_BRANCH")
     );
     match cfg.pool.first().map(|e| &e.provider) {
         Some(p) => {
@@ -4829,6 +4920,14 @@ mod tests {
         FeatTrack, FEAT_SUSTAIN_SECS,
     };
     use std::time::{Duration, Instant};
+    /// Éco « garde » du repli général : ne force ni TECH ni changement de posture (contrairement à « on »).
+    #[test]
+    fn eco_garde_ne_force_pas_la_posture() {
+        let eco = |m: &str| super::Action::Lever { army: 2, kind: "eco", fields: vec![("mode", m.into())] };
+        assert_eq!(super::Bridge::posture_of(&eco("on")).as_deref(), Some("TECH"));
+        assert_eq!(super::Bridge::posture_of(&eco("guard")), None);
+        assert_eq!(super::Bridge::posture_of(&eco("normal")), None);
+    }
     /// 2 équipes réelles de 2 IA (1+3 contre 2+4), les 4 pilotées : aucune équipe ne mélange les camps.
     #[test]
     fn equipe_ia_suit_les_alliances_reelles() {
