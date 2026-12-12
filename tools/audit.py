@@ -259,7 +259,7 @@ def parse_bridge(path, game_path):
     lines = cut_bridge(path, game_path)[1]
     b = {'calls': {}, 'ras': 0, 'said': [], 'removed': 0, 'r429': 0, 'cost': 0.0, 'first_ms': [],
          'total_ms': [], 'refused_tags': [], 'alerts': 0, 'lines': len(lines),
-         'lat': {}, 'providers': {}, 'retreats': [], 'models': {}, 'ia_model': {}, 'targets': [],
+         'lat': {}, 'providers': {}, 'retreats': [], 'models': {}, 'ia_model': {}, 'targets': [], 'sights': [],
          'banner': bridge_banner(path)}
     cur, prompt, model = None, None, ''  # appel en cours : (type, réflexion) ; jetons du prompt estimés ; modèle
     for l in lines:
@@ -329,6 +329,8 @@ def parse_bridge(path, game_path):
             b['alerts'] += 1
         elif l.startswith('[repli]'):
             b['retreats'].append(l[len('[repli]'):].strip())
+        elif l.startswith('[vue]'):
+            b['sights'].append(l[len('[vue]'):].strip())
         elif l.startswith('[cible]'):
             t = parse_target(l)
             if t:
@@ -785,6 +787,25 @@ class Audit:
                   f"{gone} finissant à « Destroyed » (disparue du relevé, destruction non prouvée)")
         self.target_last, self.target_flips = last, flips
 
+    # --- fraîcheur des cibles et éclairage automatique (lignes `[vue]` du pont) ------------
+    def vues(self):
+        """Frappes refusées par le pont parce que la cible n'est plus vue (« → … : refusé (… ») et éclairages
+        automatiques (« éclairage de la zone Z » puis « : fin (raison) »)."""
+        v = (self.b or {}).get('sights', [])
+        refused = [x for x in v if '→' in x and ': refusé (' in x]
+        starts = [x for x in v if 'éclairage de la zone' in x and 'part vue' in x]
+        ends = [x for x in v if 'éclairage de la zone' in x and ': fin (' in x]
+        if not v:
+            return
+        reasons = {}
+        for x in ends:
+            r = x.rsplit(': fin (', 1)[-1].rstrip(')')
+            reasons[r] = reasons.get(r, 0) + 1
+        self.find('info', 'cibles_perimees', 0,
+                  f"{len(refused)} frappe(s) refusée(s) par le pont (cible plus vue), {len(starts)} éclairage(s) automatique(s) "
+                  f"({', '.join(f'{n} {r}' for r, n in sorted(reasons.items())) or 'aucun terminé'})")
+        self.sight_refused = refused
+
     def run(self):
         self.requests, self.signals = self.dialogue()
         self.coherence()
@@ -798,6 +819,7 @@ class Audit:
         self.model_rows = self.models()
         self.replis()
         self.cibles()
+        self.vues()
         g = self.g
         if g.errors:
             self.find('haute', 'erreur_lua', 0, f'{g.errors} erreur(s) Lua du mod')
