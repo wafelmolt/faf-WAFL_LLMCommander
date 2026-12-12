@@ -56,6 +56,22 @@ local function ReadBatch(path)
     return b, nil
 end
 
+-- Copie recursive (profondeur 3 au plus) : seules les tables de chaines / nombres / booleens passent.
+-- Avant #151 les champs table etaient jetes, donc `items` de `vmarks` n'arrivait jamais au sim.
+local function CleanValue(v, depth)
+    local tv = type(v)
+    if tv == 'string' or tv == 'number' or tv == 'boolean' then return v end
+    if tv ~= 'table' or depth >= 3 then return nil end
+    local c = {}
+    for k, x in pairs(v) do
+        if type(k) == 'string' or type(k) == 'number' then
+            local cx = CleanValue(x, depth + 1)
+            if cx ~= nil then c[k] = cx end
+        end
+    end
+    return c
+end
+
 local function SanitizeActions(actions)
     -- ne transmet que des tables de chaines / nombres / booleens (pas de fonctions)
     local out = {}
@@ -64,9 +80,9 @@ local function SanitizeActions(actions)
         if type(a) == 'table' and type(a.type) == 'string' then
             local c = {}
             for k, v in pairs(a) do
-                local tv = type(v)
-                if type(k) == 'string' and (tv == 'string' or tv == 'number' or tv == 'boolean') then
-                    c[k] = v
+                if type(k) == 'string' then
+                    local cv = CleanValue(v, 1)
+                    if cv ~= nil then c[k] = cv end
                 end
             end
             table.insert(out, c)

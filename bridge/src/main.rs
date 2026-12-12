@@ -3086,6 +3086,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             let want = if owner == army { vtarget::marks(&self.vtargets.team_view(army, &allies)) } else { Vec::new() };
             let known = self.vmarks_sent.get(&army);
             if known != Some(&want) && !(known.is_none() && want.is_empty()) {
+                println!("[cible] marqueurs armée {army} : {} -> {} envoyés au sim", known.map_or(0, |k| k.len()), want.len());
                 self.vmarks_sent.insert(army, want.clone());
                 self.queue(Action::Marks { army, items: want }, None);
             } else if known.is_none() {
