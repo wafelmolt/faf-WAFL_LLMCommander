@@ -1,6 +1,6 @@
-//! Virtual targets, step A (issue #114): per-team registry and lifecycle state machine.
+//! Virtual targets, step A (issue #114): per-army registries, team view on read, lifecycle state machine.
 //!
-//! A virtual target is a strategic point of interest on the map, kept for the whole session and shared by every
+//! A virtual target is a strategic point of interest on the map, kept for the whole session and shared by the
 //! AI of a team. This module only holds the registry and the transitions. Resource commitment, rewards and UI
 //! markers come later (steps B and C). No timer: every transition is a condition on what the scan reports.
 //!
@@ -275,18 +275,77 @@ impl Registry {
     }
 }
 
-/// One registry per team, shared by every AI of that team.
+/// Blobs and sites seen by two allies are the same target when closer than this (blobs move: wider).
+pub const VIEW_MERGE_DIST: f64 = 120.0;
+
+/// One target of a team view (merged from the registries of the current allies).
+#[derive(Clone, Debug, PartialEq)]
+pub struct View {
+    pub kind: Kind,
+    pub x: f64,
+    pub z: f64,
+    pub value: f64,
+    pub state: State,
+    pub prio: u8,
+}
+
+fn rank(s: State) -> u8 {
+    match s {
+        State::Engaged => 2,
+        State::Confirmed => 1,
+        _ => 0,
+    }
+}
+
+/// One registry per observing army. The team view is computed on read from the CURRENT allies, so dynamic
+/// alliances need no persisted team key: when an alliance changes, the next view changes with it.
 #[derive(Default)]
 pub struct Tracker {
-    teams: HashMap<i64, Registry>,
+    armies: HashMap<i64, Registry>,
 }
 
 impl Tracker {
-    pub fn team(&mut self, team: i64) -> &mut Registry {
-        self.teams.entry(team).or_default()
+    pub fn army(&mut self, army: i64) -> &mut Registry {
+        self.armies.entry(army).or_default()
     }
+
     pub fn reset(&mut self) {
-        self.teams.clear();
+        self.armies.clear();
+    }
+
+    /// Active targets of `army` and of its current `allies`, merged by kind and proximity, best first
+    /// (priority, then state, then value, then position: fully deterministic).
+    pub fn team_view(&self, army: i64, allies: &[i64]) -> Vec<View> {
+        let mut ids: Vec<i64> = allies.iter().copied().chain(std::iter::once(army)).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        let mut out: Vec<View> = Vec::new();
+        for a in ids {
+            let Some(reg) = self.armies.get(&a) else { continue };
+            for t in reg.targets.iter().filter(|t| t.state.is_active()) {
+                match out.iter_mut().find(|v| v.kind == t.kind && dist(v.x, v.z, t.x, t.z) <= VIEW_MERGE_DIST) {
+                    Some(v) => {
+                        if rank(t.state) > rank(v.state) {
+                            v.state = t.state;
+                            v.x = t.x;
+                            v.z = t.z;
+                        }
+                        v.prio = v.prio.max(t.prio);
+                        v.value = v.value.max(t.value);
+                    }
+                    None => out.push(View { kind: t.kind, x: t.x, z: t.z, value: t.value, state: t.state, prio: t.prio }),
+                }
+            }
+        }
+        out.sort_by(|a, b| {
+            b.prio
+                .cmp(&a.prio)
+                .then(rank(b.state).cmp(&rank(a.state)))
+                .then(b.value.partial_cmp(&a.value).unwrap_or(std::cmp::Ordering::Equal))
+                .then(a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal))
+                .then(a.z.partial_cmp(&b.z).unwrap_or(std::cmp::Ordering::Equal))
+        });
+        out
     }
 }
 
@@ -401,11 +460,33 @@ mod tests {
     }
 
     #[test]
-    fn teams_share_one_registry_per_team() {
+    fn team_view_merges_allies_and_follows_alliance_changes() {
         let mut t = Tracker::default();
-        t.team(1).observe(&[obs(Kind::Eco, 0.0, 0.0, false, Status::Present)]);
-        assert_eq!(t.team(1).active().len(), 1);
-        assert!(t.team(2).active().is_empty());
+        let mut b = blob_obs(1, 100.0, 100.0, 50.0);
+        t.army(1).observe(&[b.clone()]);
+        b.blob = Some(9); // same blob, other army numbering, slightly moved
+        b.x = 130.0;
+        t.army(2).observe(&[b]);
+        t.army(3).observe(&[blob_obs(4, 900.0, 900.0, 10.0)]);
+        // 1 and 2 allied: one merged target; 3 is not ours
+        assert_eq!(t.team_view(1, &[2]).len(), 1);
+        assert_eq!(t.team_view(2, &[1]).len(), 1);
+        // alliance changes: 3 joins, 2 leaves
+        assert_eq!(t.team_view(1, &[3]).len(), 2);
+        assert_eq!(t.team_view(1, &[]).len(), 1);
+    }
+
+    #[test]
+    fn team_view_takes_best_state_and_is_ordered() {
+        let mut t = Tracker::default();
+        t.army(1).observe(&[obs(Kind::Eco, 0.0, 0.0, true, Status::Present)]);
+        t.army(2).observe(&[obs(Kind::Eco, 10.0, 0.0, false, Status::Present)]);
+        t.army(1).observe(&[obs(Kind::Defense, 500.0, 500.0, false, Status::Present)]);
+        t.army(1).set_priority(2, 3).unwrap();
+        let v = t.team_view(1, &[2]);
+        assert_eq!(v.len(), 2);
+        assert_eq!(v[0].kind, Kind::Defense); // priority first
+        assert_eq!(v[1].state, State::Confirmed); // seen by an ally beats suspected
     }
 
     #[test]
