@@ -601,6 +601,8 @@ struct Bridge {
     retreat: HashMap<i64, retreat::Tracker>,
     /// cibles virtuelles (issue #114, étape A) : un registre par armée, vue d'équipe à la lecture, observation seule (aucun ordre)
     vtargets: vtarget::Tracker,
+    /// derniers marqueurs envoyés au sim par armée (on ne renvoie que s'ils changent)
+    vmarks_sent: HashMap<i64, Vec<(i64, i64, String)>>,
     /// idem pour les groupes aériens (issue #111)
     retreat_air: HashMap<i64, retreat::Tracker>,
     /// groupes entrés en déficit dont le point urgent n'est pas encore parti, par IA (issue #134)
@@ -870,6 +872,7 @@ impl Bridge {
         self.ping_fallback.clear();
         self.poi_lvl.clear();
         self.vtargets.reset();
+        self.vmarks_sent.clear();
         self.feats.clear();
         self.feat_said.clear();
         self.feat_queue.clear();
@@ -3035,6 +3038,21 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 }
             }
         }
+        // marqueurs en jeu : une seule IA par alliance ACTUELLE (le plus petit numéro) les pose, les autres
+        // retirent les leurs ; on ne renvoie que ce qui change
+        let with_intel: Vec<i64> = self.intel.iter().filter_map(|t| t["army"].as_i64()).collect();
+        for &army in &with_intel {
+            let allies = allies_of(&self.armies, army);
+            let owner = allies.iter().copied().filter(|a| with_intel.contains(a)).chain(std::iter::once(army)).min().unwrap_or(army);
+            let want = if owner == army { vtarget::marks(&self.vtargets.team_view(army, &allies)) } else { Vec::new() };
+            let known = self.vmarks_sent.get(&army);
+            if known != Some(&want) && !(known.is_none() && want.is_empty()) {
+                self.vmarks_sent.insert(army, want.clone());
+                self.queue(Action::Marks { army, items: want }, None);
+            } else if known.is_none() {
+                self.vmarks_sent.insert(army, want);
+            }
+        }
     }
 
     /// Repli par groupe (issue #106) : met à jour le suivi de chaque IA à chaque relevé, termine les
@@ -5022,6 +5040,7 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         no_force: HashMap::new(),
         retreat: HashMap::new(),
         vtargets: vtarget::Tracker::default(),
+        vmarks_sent: HashMap::new(),
         retreat_air: HashMap::new(),
         deficit_due: HashMap::new(),
         llm_fail: HashMap::new(),

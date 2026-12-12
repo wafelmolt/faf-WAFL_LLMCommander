@@ -315,6 +315,27 @@ fn rank(s: State) -> u8 {
     }
 }
 
+/// Most markers shown per alliance (blobs already have their own markers in the sim).
+pub const MARKS_MAX: usize = 8;
+
+/// Marker list of a team view: (x, z, text), sites only, `?` before an estimated target, at most `MARKS_MAX`.
+pub fn marks(view: &[View]) -> Vec<(i64, i64, String)> {
+    view.iter()
+        .filter(|v| v.kind != Kind::Blob)
+        .take(MARKS_MAX)
+        .map(|v| {
+            let label = match v.kind {
+                Kind::Eco => "Eco",
+                Kind::Defense => "Def",
+                Kind::LongRange => "Longue p.",
+                Kind::Blob => "Blob",
+            };
+            let q = if v.state == State::Suspected { "?" } else { "" };
+            (v.x.round() as i64, v.z.round() as i64, format!("{q}{label} {}k", (v.value / 1000.0).round() as i64))
+        })
+        .collect()
+}
+
 /// One registry per observing army. The team view is computed on read from the CURRENT allies, so dynamic
 /// alliances need no persisted team key: when an alliance changes, the next view changes with it.
 #[derive(Default)]
@@ -520,6 +541,24 @@ mod tests {
         assert_eq!(v.len(), 2);
         assert_eq!(v[0].kind, Kind::Defense); // priority first
         assert_eq!(v[1].state, State::Confirmed); // seen by an ally beats suspected
+    }
+
+    #[test]
+    fn marks_skip_blobs_mark_suspected_and_cap() {
+        let mut t = Tracker::default();
+        let mut scan = vec![blob_obs(1, 0.0, 0.0, 9000.0), obs(Kind::Eco, 500.0, 500.0, true, Status::Present)];
+        for k in 0..10 {
+            scan.push(site_obs("def", 1000.0 + 200.0 * k as f64, 0.0, 2000.0).unwrap());
+        }
+        t.army(1).observe(&scan);
+        let m = marks(&t.team_view(1, &[]));
+        assert_eq!(m.len(), MARKS_MAX);
+        assert!(m.iter().all(|(_, _, s)| !s.starts_with("Blob")));
+        let eco = marks(&Tracker::default().team_view(1, &[]));
+        assert!(eco.is_empty());
+        let mut t2 = Tracker::default();
+        t2.army(1).observe(&[obs(Kind::Eco, 500.0, 500.0, true, Status::Present)]);
+        assert_eq!(marks(&t2.team_view(1, &[]))[0].2, "?Eco 0k");
     }
 
     #[test]
