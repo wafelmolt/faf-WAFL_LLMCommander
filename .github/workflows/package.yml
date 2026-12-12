@@ -107,6 +107,9 @@ jobs:
       - name: Paquets d'état sous Lua 5.0 (deltas, LZ) relus par le décodeur Python
         run: .cache/lua50/lua50 tools/test_state_packets.lua mod/WAFL_LLMCommander/lua/Json.lua | python3 tools/test_state_packets.py
 
+      - name: BlobAim sans vx/vz (Lua 5.0)
+        run: .cache/lua50/lua50 tools/test_blobaim.lua mod/WAFL_LLMCommander/lua/sim/LLMSim.lua
+
       - name: Tests de la puissance de combat (Lua, calibrage)
         run: |
           python3 tools/test_power.py
