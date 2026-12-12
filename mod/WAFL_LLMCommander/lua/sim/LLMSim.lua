@@ -1471,11 +1471,22 @@ local ACU_BASE_MASS = 4000       -- masse de base d'un ACU (hors ameliorations) 
 local ACU_VICTORY_MULT = 3       -- majoration de la valeur de perte si la victoire depend de l'ACU (Victory = demoralization)
 -- { motif Lua sur le nom d'amelioration (insensible a la casse), classe, coefficient de valeur tactique par masse }
 local ACU_CLASSES = {
+    -- ordre : le premier motif qui colle gagne ('nuke' avant 'missile' : TacticalNukeMissile est strategique)
+    { 'nuke', 'strategique', 1.0 },
     { 'cannon', 'dps', 1.2 }, { 'rateoffire', 'dps', 1.2 }, { 'cooling', 'dps', 1.2 },
     { 'laser', 'dps', 1.2 }, { 'blast', 'dps', 1.2 }, { 'overcharge', 'dps', 1.0 }, { 'missile', 'dps', 1.0 },
-    { 'nuke', 'strategique', 1.0 }, { 'shield', 'survie', 1.0 }, { 'stabli', 'survie', 1.0 }, { 'repair', 'survie', 1.0 },
-    { 'regen', 'survie', 1.0 }, { 'barrier', 'survie', 1.0 }, { 'tele', 'mobilite', 0.6 }, { 'speed', 'mobilite', 0.6 },
+    -- Legacy ACU : armes (Left/Right comptent chacune), bonus de degats/portee/rayon, torpilles, AA, orbital, stun
+    { 'plasma', 'dps', 1.2 }, { 'minigun', 'dps', 1.2 }, { 'ripper', 'dps', 1.2 }, { 'megacanon', 'dps', 1.2 },
+    { 'powerup', 'dps', 1.0 }, { 'highrange', 'dps', 1.0 }, { 'ordnance', 'dps', 1.0 }, { 'orbital', 'dps', 1.0 },
+    { 'torpedo', 'dps', 1.0 }, { 'stunfield', 'dps', 1.0 }, { 'antiair', 'dps', 1.0 },
+    { 'shield', 'survie', 1.0 }, { 'stabli', 'survie', 1.0 }, { 'stabil', 'survie', 1.0 }, { 'repair', 'survie', 1.0 },
+    { 'regen', 'survie', 1.0 }, { 'barrier', 'survie', 1.0 },
+    { 'armor', 'survie', 1.0 }, { 'health', 'survie', 1.0 }, { 'hunker', 'survie', 1.0 }, { 'integrity', 'survie', 1.0 },
+    -- Necro : ressuscite chaque unite une fois (Thibaud, 12/12) ; Recovery : bouton de retour (a etalonner)
+    { 'necro', 'soutien', 1.0 }, { 'recovery', 'soutien', 0.5 },
+    { 'tele', 'mobilite', 0.6 }, { 'speed', 'mobilite', 0.6 },
     { 'resourceall', 'eco', 0.4 }, { 'engineering', 'build', 0.3 }, { 'pod', 'build', 0.3 },
+    { 'snbattery', 'logistique', 0.3 }, { 'snrelay', 'logistique', 0.3 },
     { 'stealth', 'intel', 0.2 }, { 'cloak', 'intel', 0.2 }, { 'sensor', 'intel', 0.2 }, { 'radar', 'intel', 0.2 },
     { 'jammer', 'intel', 0.2 }, { 'intel', 'intel', 0.2 },
 }
