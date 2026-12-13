@@ -78,6 +78,10 @@ local function EnsureLayer()
                 t.ctrl.Left:Set(p.x - 0.5 * t.ctrl.Width())
                 t.ctrl.Top:Set(p.y - t.ctrl.Height())
                 if t.live ~= live then
+                    -- une ligne par changement d'etat (vu <-> perdu), pas par image : sert a savoir si l'ACU est jamais vu
+                    LOG('[WAFL LLM] etiquettes ACU : ' .. tostring(id) .. (live and ' vu' or ' perdu') .. ' en '
+                        .. math.floor(pos[1]) .. ',' .. math.floor(pos[3]) .. (t.spawn and (' (apparition '
+                        .. math.floor(t.spawn[1]) .. ',' .. math.floor(t.spawn[3]) .. ')') or ''))
                     t.live = live
                     t.ctrl:SetAlpha(live and 1 or 0.55, true)
                 end
