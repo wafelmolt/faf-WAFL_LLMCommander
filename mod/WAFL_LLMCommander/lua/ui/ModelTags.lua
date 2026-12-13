@@ -57,7 +57,7 @@ local function EnsureLayer()
     LayoutHelpers.FillParent(layer, view)
     LayoutHelpers.DepthOverParent(layer, view, 5)
     layer:SetNeedsFrameUpdate(true)
-    layer.OnFrame = function(self, delta)
+    local function Frame(self, delta)
         if not self.wafl_frame then self.wafl_frame = true; LOG('[WAFL LLM] etiquettes ACU : OnFrame actif') end
         for id, t in Tags do
             -- position : l'ACU quand le joueur le voit, sinon la derniere position vue, sinon le point
@@ -83,6 +83,17 @@ local function EnsureLayer()
                 end
                 t.ctrl:Show()
             end
+        end
+    end
+    -- une erreur ici serait rejouee a chaque image (227 000 lignes en 37 min sur 28261098) :
+    -- une seule ligne de journal, puis le dessin s'arrete et les controles sont caches
+    layer.OnFrame = function(self, delta)
+        if self.wafl_dead then return end
+        local ok, err = pcall(Frame, self, delta)
+        if not ok then
+            self.wafl_dead = true
+            WARN('[WAFL LLM] etiquettes ACU : OnFrame arrete a ' .. string.format('%.0f', GetGameTimeSeconds()) .. ' s : ' .. tostring(err))
+            self:Hide()
         end
     end
     Layer = layer
