@@ -370,6 +370,17 @@
               </xs:element>
               <xs:element name="mort" minOccurs="0" maxOccurs="unbounded">
                 <xs:complexType>
+                  <xs:sequence>
+                    <!-- trajectoire des dernières secondes (issue #162) : un relevé toutes les 2 s -->
+                    <xs:element name="trace" minOccurs="0" maxOccurs="unbounded">
+                      <xs:complexType>
+                        <xs:attribute name="t" type="xs:nonNegativeInteger" use="required"/>
+                        <xs:attribute name="pvPourcent" type="EntierOuVide" use="required"/>
+                        <xs:attribute name="ordre" type="xs:string" use="required"/>
+                        <xs:attribute name="appelants" type="xs:string" use="required"/>
+                      </xs:complexType>
+                    </xs:element>
+                  </xs:sequence>
                   <xs:attribute name="t" type="xs:nonNegativeInteger" use="required"/>
                   <xs:attribute name="ia" type="xs:integer" use="required"/>
                   <xs:attribute name="nom" type="xs:string" use="required"/>

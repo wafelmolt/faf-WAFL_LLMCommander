@@ -368,13 +368,19 @@ fn acus(a: &Audit) -> El {
     }
     for d in &g.acu_deaths {
         let nom = if py::truthy(get(d, "nick")) { py_str(get(d, "nick")) } else { "?".into() };
-        ac.add(El::new("mort").at("t", s0(d, "tick")).at("ia", py_str(get(d, "army"))).at("nom", nom)
+        let mut mort = El::new("mort").at("t", s0(d, "tick")).at("ia", py_str(get(d, "army"))).at("nom", nom)
             .at("blueprint", py_str(get(d, "bp"))).at("legacy", flag(get(d, "legacy")))
             .at("ameliorations", list(d, "enh").len().to_string()).at("coutAmeliorations", s0(d, "cost")).at("s", s0(d, "s"))
             .at("pvPourcent", fmt_value(get(d, "hp_frac"))).at("zone", py_or_empty(get(d, "zone"))).at("valeurPerte", s0(d, "value_loss"))
             .at("critique", flag(get(d, "critical"))).at("detruiteFenetre", s0(d, "own_delta")).at("rythmeNormal", s0(d, "base"))
             .at("explosion", s0(d, "blast")).at("bilan", s0(d, "net")).at("ennemisProches", s0(d, "foes_n"))
-            .at("masseEnnemisProches", s0(d, "foes_mass")).at("poussee", flag(get(d, "push"))).at("detection", py_or_empty(get(d, "how"))));
+            .at("masseEnnemisProches", s0(d, "foes_mass")).at("poussee", flag(get(d, "push"))).at("detection", py_or_empty(get(d, "how")));
+        // trajectoire des dernières secondes (issue #162) : PV %, ordre en tête, appelants M28
+        for r in list(d, "trace") {
+            mort.add(El::new("trace").at("t", s0(r, "t")).at("pvPourcent", fmt_value(get(r, "hp")))
+                .at("ordre", py_or_empty(get(r, "cmd"))).at("appelants", py_or_empty(get(r, "ord"))));
+        }
+        ac.add(mort);
     }
     ac
 }
