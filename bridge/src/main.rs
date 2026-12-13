@@ -17,6 +17,7 @@ mod ping;
 mod pool;
 mod attack;
 mod retreat;
+mod sesslog;
 mod sight;
 mod trade;
 mod tts;
@@ -862,6 +863,10 @@ impl Bridge {
     }
 
     fn on_new_game(&mut self, path: PathBuf) {
+        // sous le lanceur : bridge.log garde le général, la session va dans bridge_<id>.log
+        if let Some(f) = sesslog::switch(&path) {
+            println!("[pont] session : {}", f.display());
+        }
         println!("\n[pont] === partie : {} ===", path.display());
         self.armies.clear();
         self.intel.clear();
