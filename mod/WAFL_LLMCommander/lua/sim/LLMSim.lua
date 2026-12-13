@@ -2211,7 +2211,7 @@ Actions.vmarks = function(a)
     for n, it in ipairs(type(a.items) == 'table' and a.items or {}) do
         if n > WAFL_LLMVMarks.MAX then break end
         local x, z = tonumber(it.x), tonumber(it.z)
-        if x and z and type(it.text) == 'string' then table.insert(want, { x = x, z = z, text = string.sub(it.text, 1, 40) }) end
+        if x and z and type(it.text) == 'string' then table.insert(want, { x = x, y = GetSurfaceHeight(x, z), z = z, text = string.sub(it.text, 1, 40) }) end
     end
     if type(a.items) ~= 'table' then LOG('[WAFL LLM] marqueurs POI : armee ' .. tostring(a.army) .. ' champ items de type ' .. type(a.items)) end
     local old = WAFL_LLMVMarks.own[a.army] or {}

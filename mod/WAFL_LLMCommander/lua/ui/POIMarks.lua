@@ -40,7 +40,7 @@ local function EnsureLayer()
     LayoutHelpers.FillParent(layer, view)
     LayoutHelpers.DepthOverParent(layer, view, 4)
     layer:SetNeedsFrameUpdate(true)
-    layer.OnFrame = function(self, delta)
+    local function Frame(self, delta)
         local w, h = self.view.Width(), self.view.Height()
         local shown = 0
         for army, list in Lists do
@@ -49,7 +49,7 @@ local function EnsureLayer()
                 if it.ctrl then
                     local vis = false
                     if ok then
-                        local p = self.view:Project(Vector(it.x, GetSurfaceHeight(it.x, it.z), it.z))
+                        local p = self.view:Project(Vector(it.x, it.y or 0, it.z))
                         local lw, lh = it.ctrl.Width(), it.ctrl.Height()
                         local prefix = '* '
                         local x, y = p.x - 0.5 * lw, p.y - lh
@@ -79,6 +79,17 @@ local function EnsureLayer()
         if shown ~= LastShown then   -- journal sur changement seulement, pas de timer
             LastShown = shown
             LOG('[WAFL LLM] marqueurs POI : ' .. shown .. ' visible(s) a l\'ecran a ' .. Now() .. ' s')
+        end
+    end
+    -- une erreur ici serait rejouee a chaque image (227 000 lignes en 37 min sur 28261098) :
+    -- une seule ligne de journal, puis le dessin s'arrete et les controles sont caches
+    layer.OnFrame = function(self, delta)
+        if self.wafl_dead then return end
+        local ok, err = pcall(Frame, self, delta)
+        if not ok then
+            self.wafl_dead = true
+            WARN('[WAFL LLM] marqueurs POI : OnFrame arrete a ' .. string.format('%.0f', GetGameTimeSeconds()) .. ' s : ' .. tostring(err))
+            self:Hide()
         end
     end
     Layer = layer
@@ -119,7 +130,7 @@ function Set(t)
     local n = 0
     local list = {}
     for _, it in t.items or {} do
-        table.insert(list, { x = it.x, z = it.z, text = it.text })
+        table.insert(list, { x = it.x, y = it.y, z = it.z, text = it.text })
         n = n + 1
     end
     LOG('[WAFL LLM] marqueurs POI : armee ' .. tostring(t.army) .. ' recoit ' .. n .. ' (avant ' .. (old and table.getn(old) or 0)
