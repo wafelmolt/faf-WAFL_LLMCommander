@@ -185,6 +185,8 @@
                   <xs:attribute name="type" type="xs:string" use="required"/>
                   <xs:attribute name="arg" type="xs:string" use="required"/>
                   <xs:attribute name="cible" type="xs:string" use="required"/>
+                  <!-- groupe visé (replis, attaques par groupe), absent sinon -->
+                  <xs:attribute name="groupe" type="xs:string"/>
                   <xs:attribute name="ok" type="xs:boolean" use="required"/>
                   <xs:attribute name="raison" type="xs:string" use="required"/>
                 </xs:complexType>

@@ -825,6 +825,9 @@ fn parse_repli(body: &str) -> Option<Repli> {
             ("sorti", rx(r"^(?P<nick>.+?) groupe (?P<air>aérien )?(?P<id>\S+) sorti du déficit")),
             ("fin", rx(r"^(?P<nick>.+?) groupe (?P<air>aérien )?(?P<id>\S+) : fin \((?P<raison>.+)\)$")),
             ("ordre", rx(r"^(?P<nick>.+?) groupe (?P<id>\S+) : repli \((?P<via>[^)]+)\), R (?P<r>[\d.]+) < (?P<seuil>[\d.]+), sortie à (?P<sortie>[\d.]+)")),
+            ("formation", rx(r"^(?P<nick>.+?) groupe (?P<air>aérien )?(?P<id>\S+) formé : (?P<n>\d+) unités")),
+            ("fusion", rx(r"^(?P<nick>.+?) groupe (?P<air>aérien )?(?P<id>\S+) fusion : (?P<n>\d+) unités \(.*?\), (?P<raison>\d+ unités absorbées)")),
+            ("disparition", rx(r"^(?P<nick>.+?) groupe (?P<air>aérien )?(?P<id>\S+) disparu : (?P<n>\d+) unités")),
             ("general_ordre", rx(r"^(?P<nick>.+?) repli général \((?P<via>[^)]+)\) : (?P<part>\d+) % des unités en déficit")),
             ("general_fin", rx(r"^(?P<nick>.+?) repli général : fin \((?P<raison>.+)\)$")),
         ]
@@ -844,4 +847,19 @@ fn parse_repli(body: &str) -> Option<Repli> {
         return Some(Repli { evt: evt.to_string(), nature, nick: m["nick"].to_string(), groupe: id.to_string(), ia: None, fields });
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_repli;
+
+    #[test]
+    fn group_existence_lines() {
+        let f = parse_repli("IA4 (AI: Gong Adaptive) groupe Z3 formé : 12 unités (10, 20)").unwrap();
+        assert_eq!((f.evt.as_str(), f.nature, f.groupe.as_str(), f.field("n")), ("formation", "terre", "Z3", Some("12")));
+        let m = parse_repli("IA4 groupe aérien CHASSE-Z1 fusion : 8 unités (1, 2), 2 unités absorbées").unwrap();
+        assert_eq!((m.evt.as_str(), m.nature, m.field("raison")), ("fusion", "air", Some("2 unités absorbées")));
+        let d = parse_repli("IA4 groupe FRAPPE-C disparu : 9 unités (3, 4)").unwrap();
+        assert_eq!((d.evt.as_str(), d.nature, d.field("n")), ("disparition", "air", Some("9")));
+    }
 }

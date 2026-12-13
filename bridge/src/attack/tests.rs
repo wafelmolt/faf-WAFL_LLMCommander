@@ -20,6 +20,7 @@ fn group(id: &str, own: Side, seen_near: Side, conf: f64) -> Group {
         r: 40.0,
         land: own.n as i64,
         free: own.n as i64,
+        absorbed: 0,
         role: "",
         own,
         near,

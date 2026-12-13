@@ -250,6 +250,8 @@ pub struct Group {
     pub land: i64,
     /// unités que le sim peut réellement prendre pour un repli (hors mission longue) ; l'air : égal à `land`
     pub free: i64,
+    /// unités de petits amas fusionnées à ce groupe à ce relevé
+    pub absorbed: i64,
     /// "" pour le sol, "chasse" ou "frappe" pour l'air
     pub role: &'static str,
     /// notre force dans le groupe, et zones autour (où l'ennemi est cherché)
@@ -286,7 +288,9 @@ fn components(pts: &[(f64, f64)], d: f64) -> Vec<usize> {
 
 /// Fusionne chaque amas de moins de `min` unités à l'amas le plus proche, quelle que soit la distance
 /// (règle de Thibaud : les petits groupes se joignent au groupe de rôle similaire le plus proche).
-fn merge_small(cl: &mut Vec<Vec<usize>>, min: i64, n_of: &dyn Fn(&[usize]) -> i64, cen: &dyn Fn(&[usize]) -> (f64, f64)) {
+/// Renvoie, par amas restant, le nombre d'unités absorbées (pour journaliser les fusions).
+fn merge_small(cl: &mut Vec<Vec<usize>>, min: i64, n_of: &dyn Fn(&[usize]) -> i64, cen: &dyn Fn(&[usize]) -> (f64, f64)) -> Vec<i64> {
+    let mut absorbed = vec![0; cl.len()];
     while cl.len() > 1 {
         let Some(k) = (0..cl.len()).filter(|&k| n_of(&cl[k]) < min).min_by_key(|&k| n_of(&cl[k])) else { break };
         let (kx, kz) = cen(&cl[k]);
@@ -296,9 +300,12 @@ fn merge_small(cl: &mut Vec<Vec<usize>>, min: i64, n_of: &dyn Fn(&[usize]) -> i6
         };
         let j = (0..cl.len()).filter(|&j| j != k).min_by(|&a, &b| d(a).partial_cmp(&d(b)).unwrap_or(std::cmp::Ordering::Equal)).unwrap_or(0);
         let small = cl.remove(k);
+        let had = absorbed.remove(k);
         let j = if j > k { j - 1 } else { j };
+        absorbed[j] += had + n_of(&small);
         cl[j].extend(small);
     }
+    absorbed
 }
 
 pub fn groups(forces: &[ZoneForce], power: &Power) -> Vec<Group> {
@@ -317,9 +324,9 @@ pub fn groups(forces: &[ZoneForce], power: &Power) -> Vec<Group> {
         let n = n_of(m) as f64;
         (m.iter().map(|&i| zs[i].x * zs[i].land as f64).sum::<f64>() / n, m.iter().map(|&i| zs[i].z * zs[i].land as f64).sum::<f64>() / n)
     };
-    merge_small(&mut cl, MIN_UNITS, &n_of, &cen);
+    let absorbed = merge_small(&mut cl, MIN_UNITS, &n_of, &cen);
     let mut out = Vec::new();
-    for m in &cl {
+    for (m, &ab) in cl.iter().zip(&absorbed) {
         let (x, z) = cen(m);
         let r = m.iter().map(|&i| dist(zs[i].x, zs[i].z, x, z) + zs[i].r).fold(0.0, f64::max).clamp(R_MIN, R_MAX);
         let heavy = m.iter().max_by_key(|&&i| zs[i].land).map(|&i| zs[i].zone.clone()).unwrap_or_default();
@@ -348,6 +355,7 @@ pub fn groups(forces: &[ZoneForce], power: &Power) -> Vec<Group> {
             r,
             land: n_of(m),
             free: m.iter().map(|&i| zs[i].free).sum(),
+            absorbed: ab,
             role: "",
             own,
             near,
@@ -386,8 +394,8 @@ pub fn air_groups(forces: &[ZoneForce], power: &Power) -> Vec<Group> {
             let n = n_of(m) as f64;
             (m.iter().map(|&i| zs[i].1.x * zs[i].1.n as f64).sum::<f64>() / n, m.iter().map(|&i| zs[i].1.z * zs[i].1.n as f64).sum::<f64>() / n)
         };
-        merge_small(&mut cl, AIR_MIN_UNITS, &n_of, &cen);
-        for m in &cl {
+        let absorbed = merge_small(&mut cl, AIR_MIN_UNITS, &n_of, &cen);
+        for (m, &ab) in cl.iter().zip(&absorbed) {
             let (x, z) = cen(m);
             let r = m.iter().map(|&i| dist(zs[i].1.x, zs[i].1.z, x, z)).fold(0.0, f64::max).clamp(60.0, 200.0);
             let heavy = m.iter().max_by_key(|&&i| zs[i].1.n).map(|&i| zs[i].0.zone.clone()).unwrap_or_default();
@@ -417,6 +425,7 @@ pub fn air_groups(forces: &[ZoneForce], power: &Power) -> Vec<Group> {
                 r,
                 land: n_of(m),
                 free: n_of(m),
+                absorbed: ab,
                 role,
                 own,
                 near,
@@ -486,6 +495,8 @@ pub struct Tracker {
     power: Option<Power>,
     active: Vec<Active>,
     streak: HashMap<String, u32>,
+    /// groupes du relevé précédent : id → (unités, unités absorbées, x, z)
+    known: HashMap<String, (i64, i64, f64, f64)>,
     /// groupe dont le sim a refusé le repli → nombre d'unités libres à ce moment : pas reproposé tant qu'il ne change pas
     blocked: HashMap<String, i64>,
     starts: Vec<f64>,
@@ -500,10 +511,25 @@ pub struct Tracker {
     pub last: Vec<Eval>,
 }
 
+/// Changement d'existence d'un groupe d'un relevé au suivant. Pas de durée : c'est la comparaison des deux relevés.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Change {
+    pub id: String,
+    /// "formé", "fusion" (absorbe de petits amas, était déjà sans absorption) ou "disparu"
+    pub kind: &'static str,
+    /// unités du groupe (au dernier relevé où il existait pour « disparu »)
+    pub n: i64,
+    pub absorbed: i64,
+    pub x: f64,
+    pub z: f64,
+}
+
 /// Résultat d'un relevé : replis terminés, et transitions de déficit par groupe (pour d'autres déclencheurs).
 #[derive(Debug, Default, PartialEq)]
 pub struct Update {
     pub ends: Vec<End>,
+    /// formation, fusion de petits groupes, disparition : pour le journal (aucun effet sur les décisions)
+    pub changes: Vec<Change>,
     /// groupes passés de stable à déficit à ce relevé
     pub entered: Vec<String>,
     /// groupes sortis du déficit à ce relevé
@@ -671,6 +697,25 @@ impl Tracker {
                 self.general = None;
             }
         }
+        // existence des groupes : comparaison des deux derniers relevés, rien d'autre
+        let now_known: HashMap<String, (i64, i64, f64, f64)> = gs.iter().filter(|g| g.land >= self.min_units()).map(|g| (g.id.clone(), (g.land, g.absorbed, g.x, g.z))).collect();
+        for g in gs.iter().filter(|g| g.land >= self.min_units()) {
+            let prev = self.known.get(&g.id);
+            let kind = match prev {
+                None => Some("formé"),
+                Some(&(_, ab, _, _)) if g.absorbed > 0 && ab == 0 => Some("fusion"),
+                _ => None,
+            };
+            if let Some(kind) = kind {
+                up.changes.push(Change { id: g.id.clone(), kind, n: g.land, absorbed: g.absorbed, x: g.x, z: g.z });
+            }
+        }
+        let mut gone: Vec<_> = self.known.iter().filter(|(id, _)| !now_known.contains_key(*id)).collect();
+        gone.sort_by(|a, b| a.0.cmp(b.0));
+        for (id, &(n, absorbed, x, z)) in gone {
+            up.changes.push(Change { id: id.clone(), kind: "disparu", n, absorbed, x, z });
+        }
+        self.known = now_known;
         self.last = evals;
         up
     }
