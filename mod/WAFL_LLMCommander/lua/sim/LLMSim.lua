@@ -319,11 +319,16 @@ local function TeamIntel(i, brain, markBlobs)
     end
     for _, u in ipairs(units) do
         if scanned >= MAX_SCAN then break end
+        -- les armees civiles (structures et unites neutres de la carte) ne sont jamais des cibles ni des menaces
+        if not u.Dead and ArmyIsCivilian(u:GetArmy()) then
+            -- ignoree : ne compte ni dans les totaux, ni dans le carnet, ni dans le plafond de balayage
+        else
         scanned = scanned + 1
         if not u.Dead then
             local k = Kind(u)
             if total[k] then total[k] = total[k] + 1 end
             if TeamVisible(u, i, mates) then table.insert(visible, u) end
+        end
         end
     end
     if IntelStage < 3 then return EmptyIntel(i) end --#DEBUG
