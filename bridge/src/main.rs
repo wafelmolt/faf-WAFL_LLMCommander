@@ -2408,6 +2408,8 @@ le marqueur suit leur centre) :\n",
                 line.push_str(&format!(", ravitaillement {r} %"));
                 if r < DRY {
                     line.push_str(" (À SEC : ne peut ni se replier ni rejoindre seul)");
+                } else if r < CRITICAL {
+                    line.push_str(" (CRITIQUE : se retirer vers un relais maintenant)");
                 }
             }
             line.push_str(&format!(", danger {}", DANGER[lvl.min(4)]));
@@ -4586,8 +4588,11 @@ impl FeatTrack {
 }
 
 /// Réserve de ravitaillement (%) sous laquelle un groupe est « à sec » (Supply Network) :
-/// cadence 0,10 et vitesse 0,05, il ne peut plus se replier seul.
+/// vitesse < 0,27 et cadence au plancher 0,16, il ne peut plus se replier seul.
 const DRY: i64 = 5;
+/// Réserve (%) sous laquelle une unité est « critique » (marge de sécurité : il reste ~2 % à drain
+/// réduit avant la chute de vitesse sous 10 %) : se retirer maintenant.
+const CRITICAL: i64 = 12;
 /// Niveau de danger (0 à 4) à partir duquel un point clé compte comme menacé.
 const THREAT_LVL: u64 = 2;
 /// lignes d'arbitrage, groupes de points clés et cibles ennemies montrés au plus
@@ -4773,8 +4778,8 @@ fn arbitrage(team: &[Value], forces: &[Value], who: impl Fn(i64) -> String) -> S
     }
     s.push_str(
         "Règles d'arbitrage : l'ACU passe avant tout, puis le Centre logistique. Compare l'enjeu et la menace : \
-ne sacrifie pas un groupe plus précieux que ce qu'il protège. Un groupe à sec (ravitaillement < 5 %) tire à 10 % \
-et avance à 5 % de sa vitesse : il ne peut ni rejoindre ni se replier, n'engage que des groupes ravitaillés \
+ne sacrifie pas un groupe plus précieux que ce qu'il protège. Un groupe critique (ravitaillement < 12 %) doit se retirer vers un relais avant la chute de vitesse ; \
+un groupe à sec (< 5 %) tire à 16 % de sa cadence au mieux et avance à moins de 27 % de sa vitesse : il ne peut ni rejoindre ni se replier, n'engage que des groupes ravitaillés \
 ou déjà sur place. Choisis où intervenir et dis en une phrase ce que tu protèges et ce que tu laisses.\n",
     );
     s

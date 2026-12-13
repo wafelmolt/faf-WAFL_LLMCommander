@@ -25,11 +25,17 @@
 local CLASSES = { 'sol', 'air', 'aa' }
 
 -- Efficacite de cadence d'une unite selon sa reserve de ravitaillement (%), copie de
--- WAFL_SupplyNetwork SupplyConfig.Levels (rof). Remplacee par la vraie table si le mod
--- Supply est charge (SetLevels).
+-- WAFL_SupplyNetwork SupplyConfig.Levels v3 (rof, 38 niveaux, plancher 0,16). Remplacee par la
+-- vraie table si le mod Supply est charge (SetLevels).
 local Levels = {
-    { 75, 1.00 }, { 62.5, 0.70 }, { 50, 0.49 }, { 37.5, 0.34 },
-    { 25, 0.23 }, { 12.5, 0.16 }, { 0, 0.10 },
+    { 75, 1 }, { 72.5, 1 }, { 70, 1 }, { 67.5, 0.999 }, { 65, 0.999 },
+    { 62.5, 0.998 }, { 60, 0.997 }, { 57.5, 0.996 }, { 55, 0.995 }, { 52.5, 0.993 },
+    { 50, 0.99 }, { 47.5, 0.969 }, { 45, 0.93 }, { 42.5, 0.875 }, { 40, 0.8 },
+    { 37.5, 0.7 }, { 35, 0.5 }, { 32.5, 0.403 }, { 30, 0.34 }, { 27.5, 0.296 },
+    { 25, 0.26 }, { 22.5, 0.22 }, { 20, 0.19 }, { 17.5, 0.177 }, { 15, 0.17 },
+    { 12.5, 0.168 }, { 10, 0.165 }, { 9, 0.164 }, { 8, 0.163 }, { 7, 0.162 },
+    { 6, 0.161 }, { 5, 0.16 }, { 4, 0.16 }, { 3, 0.16 }, { 2, 0.16 },
+    { 1, 0.16 }, { 0.01, 0.16 }, { -1, 0.16 },
 }
 
 function SetLevels(levels)
