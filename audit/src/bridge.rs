@@ -40,6 +40,8 @@ pub struct Bridge {
     pub retreats: Vec<String>,
     pub models: BTreeMap<String, ModelStats>,
     pub ia_model: BTreeMap<String, BTreeSet<String>>,
+    /// Fournisseurs par IA (0.3 : la ligne « fini » porte le nom de l'IA ; vide pour un journal plus ancien).
+    pub ia_providers: BTreeMap<String, BTreeMap<String, i64>>,
     pub targets: Vec<Target>,
     pub sights: Vec<String>,
     /// versionPont, commit, branche (dernière bannière du journal entier).
@@ -84,9 +86,10 @@ fn norm(s: &str) -> String {
 }
 
 type Call = (String, (String, bool)); // (modèle, (type, réflexion))
+type Pending = (Call, String); // (appel, nom de l'IA)
 
 /// L'appel que ce « fini » termine : par le fournisseur (« Nom / vendeur/id-du-modèle »), sinon le plus ancien.
-fn pop_call(pending: &mut Vec<Call>, provider: Option<&str>) -> Option<Call> {
+fn pop_call(pending: &mut Vec<Pending>, provider: Option<&str>) -> Option<Pending> {
     if pending.is_empty() {
         return None;
     }
@@ -94,12 +97,12 @@ fn pop_call(pending: &mut Vec<Call>, provider: Option<&str>) -> Option<Call> {
         let tail = norm(p.rsplit('/').next().unwrap_or(""));
         let hit: BTreeSet<&String> = pending
             .iter()
-            .map(|(lab, _)| lab)
+            .map(|((lab, _), _)| lab)
             .filter(|lab| !lab.is_empty() && !tail.is_empty() && (tail.contains(&norm(lab)) || norm(lab).contains(&tail)))
             .collect();
         if hit.len() == 1 {
             let h = hit.into_iter().next().unwrap().clone();
-            let i = pending.iter().position(|(lab, _)| *lab == h).unwrap();
+            let i = pending.iter().position(|((lab, _), _)| *lab == h).unwrap();
             return Some(pending.remove(i));
         }
     }
@@ -130,14 +133,14 @@ pub fn parse_bridge(log: &str, gid: Option<&str>) -> Bridge {
     let think = rx(r"^\[llm\] (.+?)(?: \[([^\]]+)\])? réfléchit…(?: \((.+)\))?$");
     let prompt_rx = rx(r"^\[jetons\] prompt ≈(\d+)");
     let billed_rx = rx(r"^\[jetons\] facturés : (\d+) en entrée");
-    let done = rx(r"^\[llm\] fini \((.*?)\) : premier texte (\S+) ms, total (\d+) ms(?:, fournisseur (.+))?$");
+    let done = rx(r"^\[llm\] fini \((.*?)\) : premier texte (\S+) ms, total (\d+) ms(?:, IA (.+?))?(?:, fournisseur (.+))?$");
     let cost = rx(r"^\[llm\] coût ([\d.]+) \$");
     let ras = rx(r"^\[llm\] .+ : RAS$");
     let err = rx(r"^\[llm\] erreur : (?:HTTP (\d+)\s*:?\s*)?(.*)$");
     let said = rx(r"^\[llm\] (.+?) : (.+)$");
     let not_said = rx(r"\((?:point|promesse|coupé|alerte|signal)[^()]*\)$");
     let (mut cur, mut prompt, mut model): (Option<(String, bool)>, Option<i64>, String) = (None, None, String::new());
-    let mut pending: Vec<Call> = vec![];
+    let mut pending: Vec<Pending> = vec![];
     let mut pend_err: Option<(String, String)> = None;
     for l in lines {
         if let Some(m) = think.captures(l) {
@@ -162,7 +165,7 @@ pub fn parse_bridge(log: &str, gid: Option<&str>) -> Bridge {
             let c = (kind.to_string(), label.contains("réflexion"));
             cur = Some(c.clone());
             prompt = None;
-            pending.push((model.clone(), c.clone()));
+            pending.push(((model.clone(), c.clone()), m[1].to_string()));
             b.lat.entry(c).or_default();
             continue;
         }
@@ -177,9 +180,12 @@ pub fn parse_bridge(log: &str, gid: Option<&str>) -> Bridge {
             continue;
         }
         if let Some(m) = done.captures(l) {
-            let prov = m.get(4).map(|x| x.as_str());
-            let (fmodel, fcur) = match pop_call(&mut pending, prov) {
-                Some((mo, c)) => (mo, Some(c)),
+            let prov = m.get(5).map(|x| x.as_str());
+            let ia = m.get(4).map(|x| x.as_str());
+            // 0.3 : le nom de l'IA désigne l'appel exact ; journal plus ancien : par modèle (fournisseur), sinon le plus ancien
+            let by_ia = ia.and_then(|n| pending.iter().position(|(_, p)| p == n)).map(|i| pending.remove(i));
+            let (fmodel, fcur) = match by_ia.or_else(|| pop_call(&mut pending, prov)) {
+                Some(((mo, c), _)) => (mo, Some(c)),
                 None => (String::new(), None),
             };
             if fcur.is_some() {
@@ -217,6 +223,9 @@ pub fn parse_bridge(log: &str, gid: Option<&str>) -> Bridge {
             }
             if let Some(p) = prov {
                 *b.providers.entry(p.to_string()).or_default() += 1;
+                if let Some(n) = ia {
+                    *b.ia_providers.entry(n.to_string()).or_default().entry(p.to_string()).or_default() += 1;
+                }
             }
             continue;
         }
@@ -234,10 +243,10 @@ pub fn parse_bridge(log: &str, gid: Option<&str>) -> Bridge {
             }
         } else if l.contains("HTTP 429") {
             b.r429 += 1;
-            let who = pending.first().map_or(model.clone(), |p| p.0.clone());
+            let who = pending.first().map_or(model.clone(), |p| p.0 .0.clone());
             stats(&mut b, &who).retries += 1;
         } else if l.starts_with("[llm] serveur occupé (HTTP") {
-            let who = pending.first().map_or(model.clone(), |p| p.0.clone());
+            let who = pending.first().map_or(model.clone(), |p| p.0 .0.clone());
             stats(&mut b, &who).retries += 1;
         } else if l.starts_with("[alerte]") {
         } else if let Some(r) = l.strip_prefix("[repli]") {
@@ -261,4 +270,27 @@ pub fn parse_bridge(log: &str, gid: Option<&str>) -> Bridge {
 /// Médiane de premier texte, tous appels confondus.
 pub fn first_median(b: &Bridge) -> Option<i64> {
     (!b.first_ms.is_empty()).then(|| median_int(&b.first_ms))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn provider_per_ia_with_same_model() {
+        let log = "[llm] A [Haiku 5.5] réfléchit…\n[llm] B [Haiku 5.5] réfléchit…\n\
+                   [llm] fini (tool_calls) : premier texte 9 ms, total 9 ms, IA B, fournisseur P1 / anthropic/claude-haiku-5.5\n\
+                   [llm] fini (tool_calls) : premier texte 9 ms, total 9 ms, IA A, fournisseur P2 / anthropic/claude-haiku-5.5\n";
+        let b = parse_bridge(log, None);
+        assert_eq!(b.ia_providers["A"]["P2 / anthropic/claude-haiku-5.5"], 1);
+        assert_eq!(b.ia_providers["B"]["P1 / anthropic/claude-haiku-5.5"], 1);
+        assert_eq!(b.models["Haiku 5.5"].ok, 2);
+    }
+
+    #[test]
+    fn old_log_has_no_ia_providers() {
+        let b = parse_bridge("[llm] A [M] réfléchit…\n[llm] fini (stop) : premier texte 9 ms, total 9 ms, fournisseur P / m\n", None);
+        assert!(b.ia_providers.is_empty());
+        assert_eq!(b.providers["P / m"], 1);
+    }
 }

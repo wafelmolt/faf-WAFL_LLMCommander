@@ -72,6 +72,8 @@
                   <xs:attribute name="allies" type="xs:string" use="required"/>
                   <!-- 0.3 : modèle qui pilote l'armée (label du pont, sinon choix du lobby) -->
                   <xs:attribute name="modele" type="xs:string"/>
+                  <!-- 0.3 : fournisseurs réels des appels de cette armée (« Nom / modèle ×n | … ») ; absent pour un journal d'avant l'IA dans la ligne « fini » -->
+                  <xs:attribute name="fournisseur" type="xs:string"/>
                 </xs:complexType>
               </xs:element>
             </xs:sequence>

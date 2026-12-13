@@ -150,6 +150,9 @@ pub fn to_xml(a: &Audit, game_id: &str, now: &str) -> String {
         if !m.is_empty() {
             e.set("modele", m);
         }
+        if let Some(pv) = a.b.and_then(|b| b.ia_providers.get(&text(x, "nick"))) {
+            e.set("fournisseur", pv.iter().map(|(k, n)| format!("{k} ×{n}")).collect::<Vec<_>>().join(" | "));
+        }
         arm.add(e);
     }
     root.add(arm);
