@@ -1673,6 +1673,7 @@ local function AcuDied(e, how)
             window_s = ACU_DEATH_WINDOW, own_delta = Round(own_delta), base = Round(base), blast = Round(blast),
             foe_delta = Round(foe1 - foe0), net = Round(blast - rec.value_loss),
             foes_n = ctx.foes_n, foes_mass = ctx.foes_mass, push = rec.push, tick = GetGameTick(),
+            trace = rec.ring,
         })
         AcuWatch[e] = nil
     end)
@@ -1696,6 +1697,7 @@ local function AcuTick()
                     local old = AcuWatch[e]
                     snap.nick = AcuNote(brain)
                     snap.born = old and old.born or now
+                    snap.ring = old and old.ring   -- trajectoire (AcuCmdTick), issue #162
                     snap.reported = old and old.reported
                     snap.sig = tostring(snap.enh_n) .. ':' .. tostring(snap.cost)
                     local push = brain.WAFL_ACUPushUntil
@@ -1721,7 +1723,7 @@ local function AcuTick()
                         snap.reported = now
                         local out = {}
                         for k, v in pairs(snap) do out[k] = v end
-                        out.reported = nil; out.born = nil; out.sig = nil; out.dead = nil
+                        out.reported = nil; out.born = nil; out.sig = nil; out.dead = nil; out.ring = nil
                         out.t = Round(now); out.tick = GetGameTick(); out.why = not old and 'nouveau' or (old.sig ~= snap.sig and 'amelioration' or 'periodique')
                         Json.Emit('acu', out)
                     end
@@ -1790,6 +1792,16 @@ local function AcuCmdTick()
                         end
                         ord = table.concat(o, ' | ')
                         u.WAFL_OrderLog = nil
+                    end
+                    -- trajectoire des 60 dernieres secondes (PV %, ordre en tete, appelants M28), jointe a `acu_death`
+                    local watch = AcuWatch[e]
+                    local ring = watch and watch.ring
+                    if watch and not ring then ring = {}; watch.ring = ring end
+                    local mh = u:GetMaxHealth()
+                    if ring then
+                        table.insert(ring, { t = Round(now), hp = mh and mh > 0 and math.floor(u:GetHealth() / mh * 100) or nil,
+                            cmd = sig, ord = ord })
+                        if table.getn(ring) > 30 then table.remove(ring, 1) end
                     end
                     local old = AcuCmd[e]
                     if not old then
