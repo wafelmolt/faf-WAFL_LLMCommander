@@ -573,3 +573,50 @@ fn small_ground_groups_join_the_nearest_group() {
     assert_eq!(g[0].land, 14);
     assert_eq!(g[1].land, 7);
 }
+
+#[test]
+fn group_existence_changes_are_reported_once() {
+    let kinds = |u: &Update| u.changes.iter().map(|c| (c.id.clone(), c.kind, c.n, c.absorbed)).collect::<Vec<_>>();
+    let mut t = Tracker::default();
+    let up = feed(&mut t, 0.0, &intel(12.0, 0.0, 1.0), 0, 0);
+    assert_eq!(kinds(&up), vec![("NE".to_string(), "formé", 12, 0)]);
+    // même groupe au relevé suivant : rien à journaliser
+    assert!(feed(&mut t, 5.0, &intel(12.0, 0.0, 1.0), 0, 0).changes.is_empty());
+    // plus de terrestre : le groupe disparaît, avec ses dernières unités
+    let gone = json!({ "forces": [], "power": { "c": { "sol": 1.0 }, "zones": [] } });
+    assert_eq!(kinds(&feed(&mut t, 10.0, &gone, 0, 0)), vec![("NE".to_string(), "disparu", 12, 0)]);
+}
+
+#[test]
+fn small_group_absorbed_is_reported_as_fusion_once() {
+    let with_small = |small: i64| {
+        json!({
+            "forces": [
+                { "zone": "C", "land": 10, "x": 400.0, "z": 400.0, "gr": 15.0 },
+                { "zone": "SO", "land": small, "x": 100.0, "z": 900.0, "gr": 5.0 }
+            ],
+            "power": { "c": { "sol": 1.0 }, "zones": [] }
+        })
+    };
+    let mut t = Tracker::default();
+    feed(&mut t, 0.0, &with_small(0), 0, 0);
+    let up = feed(&mut t, 5.0, &with_small(4), 0, 0);
+    assert_eq!(up.changes.len(), 1);
+    assert_eq!((up.changes[0].id.as_str(), up.changes[0].kind, up.changes[0].n, up.changes[0].absorbed), ("C", "fusion", 14, 4));
+    assert!(feed(&mut t, 10.0, &with_small(4), 0, 0).changes.is_empty(), "l'absorption continue : pas de nouvelle ligne");
+}
+
+#[test]
+fn air_small_group_absorbed_is_reported() {
+    let v = json!({
+        "forces": [
+            { "zone": "C", "ac": 6, "acx": 400.0, "acz": 400.0 },
+            { "zone": "S", "ac": 2, "acx": 450.0, "acz": 900.0 }
+        ],
+        "power": { "c": { "sol": 1.0 }, "zones": [] }
+    });
+    let mut t = Tracker::new(true);
+    let up = air_feed(&mut t, 0.0, &v, 0, 0);
+    let c = up.changes.iter().find(|c| c.id == "CHASSE-C").expect("groupe formé");
+    assert_eq!((c.kind, c.n, c.absorbed), ("formé", 8, 2));
+}

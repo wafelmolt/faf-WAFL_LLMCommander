@@ -182,14 +182,18 @@ pub fn to_xml(a: &Audit, game_id: &str, now: &str) -> String {
     }
     let mut lv = El::new("leviers").at("marqueurs", g.levers.iter().filter(|l| py::truthy(get(l, "quiet"))).count().to_string());
     for l in g.levers.iter().filter(|l| !py::truthy(get(l, "quiet"))) {
-        lv.add(El::new("levier")
+        let mut el = El::new("levier")
             .at("t", int(l, "tick").to_string())
             .at("ia", py_str(get(l, "army")))
             .at("type", py_str(get(l, "type")))
             .at("arg", py_or_empty(get(l, "arg")))
             .at("cible", py_or_empty(get(l, "target")))
             .at("ok", flag(get(l, "ok")))
-            .at("raison", py_or_empty(get(l, "why"))));
+            .at("raison", py_or_empty(get(l, "why")));
+        if py::truthy(get(l, "group")) {
+            el = el.at("groupe", py_str(get(l, "group")));
+        }
+        lv.add(el);
     }
     root.add(lv);
     let mut dl = El::new("dialogue").at("messagesIA", a.ours.len().to_string());

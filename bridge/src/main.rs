@@ -141,6 +141,13 @@ struct Limits {
     cooldown: Duration,
 }
 
+/// Journal de l'existence d'un groupe (formation, fusion de petits amas, disparition) : lu par l'audit
+/// (`audit_repli`) pour juger la fusion des groupes. `air` = « aérien » ou vide.
+fn log_group_change(nick: &str, air: &str, c: &retreat::Change) {
+    let more = if c.kind == "fusion" { format!(", {} unités absorbées", c.absorbed) } else { String::new() };
+    println!("[repli] {nick} groupe {air}{} {} : {} unités ({:.0}, {:.0}){more}", c.id, c.kind, c.n, c.x, c.z);
+}
+
 fn home() -> PathBuf {
     std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
@@ -3137,6 +3144,9 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                     );
                 }
             }
+            for c in &up.changes {
+                log_group_change(&nick, "", c);
+            }
             for id in &up.left {
                 println!("[repli] {nick} groupe {id} sorti du déficit");
             }
@@ -3264,6 +3274,9 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                     e.ratio, e.th.enter, e.th.exit, e.land, e.est_n
                 );
             }
+        }
+        for c in &up.changes {
+            log_group_change(&nick, "aérien ", c);
         }
         for id in &up.left {
             println!("[repli] {nick} groupe aérien {id} sorti du déficit");

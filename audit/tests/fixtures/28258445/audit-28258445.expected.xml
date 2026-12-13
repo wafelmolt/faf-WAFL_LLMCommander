@@ -40,99 +40,99 @@
     <levier t="4771" ia="2" type="focus" arg="normal" cible="" ok="true" raison="fin" />
     <levier t="4851" ia="2" type="order" arg="strike" cible="" ok="false" raison="aucune force disponible" />
     <levier t="4871" ia="3" type="focus" arg="normal" cible="" ok="true" raison="fin" />
-    <levier t="5246" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (3, les autres sont en mission longue)" />
-    <levier t="5333" ia="3" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission longue)" />
-    <levier t="5795" ia="3" type="retreat" arg="start" cible="" ok="true" raison="21 unités vers la base, plafond 340 s" />
+    <levier t="5246" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (3, les autres sont en mission longue)" groupe="NE" />
+    <levier t="5333" ia="3" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission longue)" groupe="SO" />
+    <levier t="5795" ia="3" type="retreat" arg="start" cible="" ok="true" raison="21 unités vers la base, plafond 340 s" groupe="SO" />
     <levier t="6132" ia="3" type="focus" arg="air" cible="" ok="true" raison="5 min" />
-    <levier t="6322" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" />
-    <levier t="6455" ia="2" type="retreat" arg="start" cible="" ok="true" raison="8 unités vers la base, plafond 384 s" />
+    <levier t="6322" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="SO" />
+    <levier t="6455" ia="2" type="retreat" arg="start" cible="" ok="true" raison="8 unités vers la base, plafond 384 s" groupe="SE" />
     <levier t="6459" ia="2" type="order" arg="strike" cible="C" ok="true" raison="" />
     <levier t="6747" ia="2" type="order" arg="strike" cible="" ok="true" raison="" />
-    <levier t="6845" ia="2" type="retreat" arg="start" cible="" ok="true" raison="6 unités vers la base, plafond 492 s" />
-    <levier t="6924" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="6845" ia="2" type="retreat" arg="start" cible="" ok="true" raison="6 unités vers la base, plafond 492 s" groupe="NO" />
+    <levier t="6924" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="SE" />
     <levier t="7442" ia="2" type="order" arg="strike" cible="" ok="true" raison="" />
-    <levier t="7632" ia="3" type="retreat" arg="start" cible="" ok="true" raison="22 unités vers la base, plafond 900 s" />
-    <levier t="7822" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
-    <levier t="7822" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="7632" ia="3" type="retreat" arg="start" cible="" ok="true" raison="22 unités vers la base, plafond 900 s" groupe="O" />
+    <levier t="7822" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="NO" />
+    <levier t="7822" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="O" />
     <levier t="7827" ia="4" type="posture" arg="TECH" cible="" ok="true" raison="5 min" />
     <levier t="7827" ia="4" type="focus" arg="tech" cible="" ok="true" raison="5 min" />
     <levier t="7827" ia="4" type="eco" arg="on" cible="" ok="true" raison="5 min" />
-    <levier t="7827" ia="4" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (4, les autres sont en mission longue)" />
-    <levier t="7827" ia="4" type="retreat" arg="start" cible="" ok="true" raison="7 unités vers la base, plafond 180 s" />
+    <levier t="7827" ia="4" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (4, les autres sont en mission longue)" groupe="SE" />
+    <levier t="7827" ia="4" type="retreat" arg="start" cible="" ok="true" raison="7 unités vers la base, plafond 180 s" groupe="E" />
     <levier t="8332" ia="3" type="order" arg="strike" cible="" ok="true" raison="" />
-    <levier t="8423" ia="4" type="retreat" arg="end" cible="" ok="true" raison="fin" />
-    <levier t="8547" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission longue)" />
+    <levier t="8423" ia="4" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="E" />
+    <levier t="8547" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission longue)" groupe="NO" />
     <levier t="8938" ia="3" type="order" arg="strike" cible="" ok="true" raison="" />
-    <levier t="9161" ia="2" type="retreat" arg="start" cible="" ok="true" raison="9 unités vers la base, plafond 900 s" />
-    <levier t="9164" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (5, les autres sont en mission longue)" />
+    <levier t="9161" ia="2" type="retreat" arg="start" cible="" ok="true" raison="9 unités vers la base, plafond 900 s" groupe="SE" />
+    <levier t="9164" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (5, les autres sont en mission longue)" groupe="NO" />
     <levier t="9164" ia="2" type="order" arg="strike" cible="O" ok="true" raison="" />
     <levier t="9171" ia="3" type="focus" arg="normal" cible="" ok="true" raison="fin" />
     <levier t="9332" ia="3" type="order" arg="strike" cible="C" ok="true" raison="" />
-    <levier t="9622" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="9622" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="SE" />
     <levier t="9730" ia="3" type="order" arg="defend" cible="b1" ok="false" raison="aucun ennemi vu près de la cible : ton pilote DLAI défend seul" />
-    <levier t="9848" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (5, les autres sont en mission longue)" />
+    <levier t="9848" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (5, les autres sont en mission longue)" groupe="N" />
     <levier t="9851" ia="2" type="order" arg="strike" cible="S" ok="true" raison="" />
-    <levier t="9945" ia="3" type="retreat" arg="start" cible="" ok="true" raison="7 unités vers la base, plafond 900 s" />
-    <levier t="10113" ia="4" type="retreat" arg="start" cible="" ok="true" raison="10 unités vers la base, plafond 900 s" />
+    <levier t="9945" ia="3" type="retreat" arg="start" cible="" ok="true" raison="7 unités vers la base, plafond 900 s" groupe="SE" />
+    <levier t="10113" ia="4" type="retreat" arg="start" cible="" ok="true" raison="10 unités vers la base, plafond 900 s" groupe="SE" />
     <levier t="10116" ia="4" type="scout" arg="" cible="O" ok="true" raison="" />
-    <levier t="10522" ia="4" type="retreat" arg="end" cible="" ok="true" raison="fin" />
-    <levier t="10633" ia="3" type="retreat" arg="start" cible="" ok="true" raison="12 unités vers la base, plafond 900 s" />
+    <levier t="10522" ia="4" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="SE" />
+    <levier t="10633" ia="3" type="retreat" arg="start" cible="" ok="true" raison="12 unités vers la base, plafond 900 s" groupe="SO" />
     <levier t="10871" ia="4" type="focus" arg="normal" cible="" ok="true" raison="fin" />
-    <levier t="10940" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (3, les autres sont en mission longue)" />
-    <levier t="11034" ia="3" type="retreat" arg="start" cible="" ok="true" raison="9 unités vers la base, plafond 855 s" />
-    <levier t="11122" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" />
-    <levier t="11230" ia="3" type="retreat" arg="air" cible="" ok="true" raison="2 unités aériennes vers la base, plafond 900 s" />
+    <levier t="10940" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (3, les autres sont en mission longue)" groupe="NO" />
+    <levier t="11034" ia="3" type="retreat" arg="start" cible="" ok="true" raison="9 unités vers la base, plafond 855 s" groupe="O" />
+    <levier t="11122" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="O" />
+    <levier t="11230" ia="3" type="retreat" arg="air" cible="" ok="true" raison="2 unités aériennes vers la base, plafond 900 s" groupe="FRAPPE-SO" />
     <levier t="11342" ia="2" type="order" arg="strike" cible="S" ok="true" raison="" />
-    <levier t="11425" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" />
-    <levier t="11855" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (5, les autres sont en mission longue)" />
+    <levier t="11425" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="SE" />
+    <levier t="11855" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (5, les autres sont en mission longue)" groupe="NO" />
     <levier t="11860" ia="2" type="order" arg="strike" cible="S" ok="true" raison="" />
     <levier t="11941" ia="2" type="order" arg="strike" cible="" ok="true" raison="" />
-    <levier t="12024" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="12024" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="SO" />
     <levier t="12032" ia="3" type="posture" arg="TECH" cible="" ok="true" raison="5 min" />
     <levier t="12032" ia="3" type="focus" arg="tech" cible="" ok="true" raison="5 min" />
     <levier t="12032" ia="3" type="eco" arg="on" cible="" ok="true" raison="5 min" />
-    <levier t="12435" ia="3" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (4, les autres sont en mission longue)" />
+    <levier t="12435" ia="3" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (4, les autres sont en mission longue)" groupe="O" />
     <levier t="12543" ia="2" type="order" arg="strike" cible="" ok="true" raison="" />
-    <levier t="12729" ia="3" type="retreat" arg="start" cible="" ok="true" raison="21 unités vers la base, plafond 900 s" />
-    <levier t="12776" ia="3" type="retreat" arg="start" cible="" ok="true" raison="6 unités vers la base, plafond 900 s" />
-    <levier t="13033" ia="3" type="retreat" arg="air" cible="" ok="false" raison="aucune unité aérienne libre dans le groupe" />
-    <levier t="13224" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="12729" ia="3" type="retreat" arg="start" cible="" ok="true" raison="21 unités vers la base, plafond 900 s" groupe="SO" />
+    <levier t="12776" ia="3" type="retreat" arg="start" cible="" ok="true" raison="6 unités vers la base, plafond 900 s" groupe="SE" />
+    <levier t="13033" ia="3" type="retreat" arg="air" cible="" ok="false" raison="aucune unité aérienne libre dans le groupe" groupe="FRAPPE-O" />
+    <levier t="13224" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="SE" />
     <levier t="13550" ia="2" type="acu" arg="normal" cible="" ok="true" raison="normal" />
-    <levier t="14234" ia="3" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (5, les autres sont en mission longue)" />
-    <levier t="14425" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="14234" ia="3" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (5, les autres sont en mission longue)" groupe="S" />
+    <levier t="14425" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="SO" />
     <levier t="14436" ia="4" type="order" arg="strike" cible="" ok="true" raison="" />
     <levier t="14633" ia="3" type="focus" arg="defence" cible="" ok="true" raison="5 min" />
     <levier t="14831" ia="3" type="order" arg="strike" cible="" ok="false" raison="aucune force disponible" />
-    <levier t="14947" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission longue)" />
-    <levier t="15031" ia="3" type="retreat" arg="start" cible="" ok="true" raison="8 unités vers la base, plafond 840 s" />
+    <levier t="14947" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission longue)" groupe="NO" />
+    <levier t="15031" ia="3" type="retreat" arg="start" cible="" ok="true" raison="8 unités vers la base, plafond 840 s" groupe="S" />
     <levier t="15142" ia="2" type="order" arg="strike" cible="S" ok="true" raison="" />
-    <levier t="15235" ia="3" type="retreat" arg="start" cible="" ok="true" raison="22 unités vers la base, plafond 900 s" />
-    <levier t="15324" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="15235" ia="3" type="retreat" arg="start" cible="" ok="true" raison="22 unités vers la base, plafond 900 s" groupe="SO" />
+    <levier t="15324" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="FRAPPE-SO" />
     <levier t="16098" ia="4" type="order" arg="defend" cible="S" ok="true" raison="" />
-    <levier t="16522" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" />
-    <levier t="16653" ia="2" type="retreat" arg="start" cible="" ok="true" raison="6 unités vers la base, plafond 900 s" />
+    <levier t="16522" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="SO" />
+    <levier t="16653" ia="2" type="retreat" arg="start" cible="" ok="true" raison="6 unités vers la base, plafond 900 s" groupe="SE" />
     <levier t="16656" ia="4" type="order" arg="strike" cible="O" ok="true" raison="" />
-    <levier t="16822" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="16822" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="S" />
     <levier t="16931" ia="3" type="posture" arg="TECH" cible="" ok="true" raison="5 min" />
     <levier t="16931" ia="3" type="focus" arg="tech" cible="" ok="true" raison="5 min" />
     <levier t="16931" ia="3" type="eco" arg="on" cible="" ok="true" raison="5 min" />
-    <levier t="17123" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
-    <levier t="17235" ia="3" type="retreat" arg="start" cible="" ok="true" raison="29 unités vers la base, plafond 900 s" />
+    <levier t="17123" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="SE" />
+    <levier t="17235" ia="3" type="retreat" arg="start" cible="" ok="true" raison="29 unités vers la base, plafond 900 s" groupe="SO" />
     <levier t="18045" ia="2" type="order" arg="defend" cible="C" ok="false" raison="aucun ennemi vu près de la cible : ton pilote DLAI défend seul" />
-    <levier t="18151" ia="2" type="retreat" arg="air" cible="" ok="true" raison="3 unités aériennes vers la base, plafond 900 s" />
-    <levier t="18462" ia="2" type="retreat" arg="air" cible="" ok="true" raison="2 unités aériennes vers la base, plafond 317 s" />
-    <levier t="18926" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
-    <levier t="18926" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="18151" ia="2" type="retreat" arg="air" cible="" ok="true" raison="3 unités aériennes vers la base, plafond 900 s" groupe="FRAPPE-NE" />
+    <levier t="18462" ia="2" type="retreat" arg="air" cible="" ok="true" raison="2 unités aériennes vers la base, plafond 317 s" groupe="CHASSE-NE" />
+    <levier t="18926" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="CHASSE-NE" />
+    <levier t="18926" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="FRAPPE-NE" />
     <levier t="18928" ia="3" type="order" arg="strike" cible="" ok="true" raison="" />
-    <levier t="19524" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="19524" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="SO" />
     <levier t="19971" ia="3" type="focus" arg="normal" cible="" ok="true" raison="fin" />
-    <levier t="20231" ia="3" type="retreat" arg="start" cible="" ok="true" raison="19 unités vers la base, plafond 900 s" />
+    <levier t="20231" ia="3" type="retreat" arg="start" cible="" ok="true" raison="19 unités vers la base, plafond 900 s" groupe="SO" />
     <levier t="20340" ia="2" type="order" arg="strike" cible="" ok="true" raison="" />
     <levier t="20756" ia="3" type="give" arg="energy" cible="1" ok="true" raison="18939" />
     <levier t="21047" ia="2" type="order" arg="strike" cible="SO" ok="true" raison="" />
     <levier t="21641" ia="2" type="order" arg="strike" cible="" ok="true" raison="" />
-    <levier t="21728" ia="3" type="retreat" arg="air" cible="" ok="true" raison="1 unités aériennes vers la base, plafond 900 s" />
-    <levier t="22223" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="21728" ia="3" type="retreat" arg="air" cible="" ok="true" raison="1 unités aériennes vers la base, plafond 900 s" groupe="FRAPPE-SO" />
+    <levier t="22223" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="FRAPPE-SO" />
     <levier t="22240" ia="2" type="order" arg="strike" cible="" ok="true" raison="" />
     <levier t="22431" ia="3" type="order" arg="strike" cible="" ok="false" raison="forces trop faibles : 47 unités contre 149 ennemis vus (≈ 149 estimés d'après la part de renseignement, sous la moitié : pas d'offensive" />
     <levier t="22750" ia="2" type="acu" arg="normal" cible="" ok="true" raison="normal" />

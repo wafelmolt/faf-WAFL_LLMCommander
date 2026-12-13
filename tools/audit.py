@@ -210,6 +210,9 @@ RE_REPLI = [
     ('fin', re.compile(r'(?P<nick>.+?) groupe (?P<air>aérien )?(?P<id>\S+) : fin \((?P<raison>.+)\)$')),
     ('ordre', re.compile(r'(?P<nick>.+?) groupe (?P<id>\S+) : repli \((?P<via>[^)]+)\), R (?P<r>[\d.]+) < (?P<seuil>[\d.]+), '
                          r'sortie à (?P<sortie>[\d.]+)')),
+    ('formation', re.compile(r'(?P<nick>.+?) groupe (?P<air>aérien )?(?P<id>\S+) formé : (?P<n>\d+) unités')),
+    ('fusion', re.compile(r'(?P<nick>.+?) groupe (?P<air>aérien )?(?P<id>\S+) fusion : (?P<n>\d+) unités \(.*?\), (?P<raison>\d+ unités absorbées)')),
+    ('disparition', re.compile(r'(?P<nick>.+?) groupe (?P<air>aérien )?(?P<id>\S+) disparu : (?P<n>\d+) unités')),
     ('general_ordre', re.compile(r'(?P<nick>.+?) repli général \((?P<via>[^)]+)\) : (?P<part>\d+) % des unités en déficit')),
     ('general_fin', re.compile(r'(?P<nick>.+?) repli général : fin \((?P<raison>.+)\)$')),
 ]
@@ -942,9 +945,12 @@ def to_xml(a):
     for l in g.levers:
         if l.get('quiet'):
             continue
-        ET.SubElement(lv, q('levier'), {'t': str(l['tick']), 'ia': str(l.get('army')), 'type': str(l.get('type')),
-                                        'arg': str(l.get('arg') or ''), 'cible': str(l.get('target') or ''),
-                                        'ok': str(bool(l.get('ok'))).lower(), 'raison': str(l.get('why') or '')})
+        attrs = {'t': str(l['tick']), 'ia': str(l.get('army')), 'type': str(l.get('type')),
+                 'arg': str(l.get('arg') or ''), 'cible': str(l.get('target') or ''),
+                 'ok': str(bool(l.get('ok'))).lower(), 'raison': str(l.get('why') or '')}
+        if l.get('group'):
+            attrs['groupe'] = str(l['group'])
+        ET.SubElement(lv, q('levier'), attrs)
     dl = ET.SubElement(root, q('dialogue'), {'messagesIA': str(len(a.ours))})
     for m, r in a.requests:
         e = ET.SubElement(dl, q('demande'), {'t': str(m['tick']), 'joueur': m.get('from', '?'),
