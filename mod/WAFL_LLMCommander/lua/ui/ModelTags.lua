@@ -77,7 +77,24 @@ local function EnsureLayer()
                 pos = unit:GetPosition()
                 if pos then t.last = { pos[1], pos[2], pos[3] }; live = true end
             end
-            if not live and t.simSeen and t.last then pos, live = t.last, true end   -- vu d'apres le sim
+            if not live and t.simSeen and t.target then   -- vu d'apres le sim : releves a 1 s, on lisse
+                local now = GetGameTimeSeconds()
+                local ahead = now - t.targetAt
+                if ahead > 1.2 then ahead = 1.2 end   -- on extrapole au plus 1,2 s apres le dernier releve
+                local vx, vz = t.vel and t.vel[1] or 0, t.vel and t.vel[2] or 0
+                local dx, dz = t.target[1] + vx * ahead, t.target[3] + vz * ahead
+                local sh = t.shown
+                if not sh or math.abs(dx - sh[1]) + math.abs(dz - sh[3]) > 60 then   -- premier releve ou saut : pas de glissement
+                    sh = { dx, t.target[2], dz }
+                else
+                    local k = delta * 10
+                    if k > 1 then k = 1 end
+                    sh = { sh[1] + (dx - sh[1]) * k, t.target[2], sh[3] + (dz - sh[3]) * k }
+                end
+                t.shown = sh
+                t.last = sh
+                pos, live = sh, true
+            end
             pos = pos or t.last or t.spawn
             if pos then
                 if not t.ctrl then
@@ -138,7 +155,23 @@ end
 function Pos(e)
     local t = type(e) == 'table' and Tags[e.id]
     if not t or e.a ~= GetFocusArmy() then return end
-    if e.seen and e.x and e.z then t.last = { e.x, e.y or 0, e.z } end
+    if e.seen and e.x and e.z then
+        local now = GetGameTimeSeconds()
+        if t.simSeen and t.target and now > t.targetAt then   -- vitesse entre deux releves consecutifs, bornee
+            local dt = now - t.targetAt
+            local vx, vz = (e.x - t.target[1]) / dt, (e.z - t.target[3]) / dt
+            local sp = math.abs(vx) + math.abs(vz)
+            if sp > 12 then vx, vz = vx * 12 / sp, vz * 12 / sp end
+            t.vel = { vx, vz }
+        else
+            t.vel = nil
+        end
+        t.target, t.targetAt = { e.x, e.y or 0, e.z }, now
+        t.last = t.target
+    else
+        t.vel = nil
+        t.shown = nil
+    end
     local seen = e.seen and true or false
     if t.simSeen ~= seen then
         t.simSeen = seen
