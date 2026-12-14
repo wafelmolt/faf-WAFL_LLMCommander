@@ -68,6 +68,7 @@ local function EnsureLayer()
                 pos = unit:GetPosition()
                 if pos then t.last = { pos[1], pos[2], pos[3] }; live = true end
             end
+            if not live and t.simSeen and t.last then pos, live = t.last, true end   -- vu d'apres le sim
             pos = pos or t.last or t.spawn
             if pos then
                 if not t.ctrl then
@@ -121,6 +122,19 @@ local function WaitLayer()
         end
         Pending = false
     end)
+end
+
+--- e = { id, a = armee destinataire, seen, x, y, z } : etat « vu maintenant » d'un ACU envoye par le sim ;
+--- ignore si ce n'est pas pour l'armee de ce client. seen = false : l'ACU n'est plus vu, on garde la derniere position.
+function Pos(e)
+    local t = type(e) == 'table' and Tags[e.id]
+    if not t or e.a ~= GetFocusArmy() then return end
+    if e.seen and e.x and e.z then t.last = { e.x, e.y or 0, e.z } end
+    local seen = e.seen and true or false
+    if t.simSeen ~= seen then
+        t.simSeen = seen
+        LOG('[WAFL LLM] etiquettes ACU : ' .. tostring(e.id) .. (seen and ' vu par le sim' or ' plus vu par le sim'))
+    end
 end
 
 --- t = { army, id, label, icon, x, y, z (point d'apparition) } : un ACU a etiqueter.
