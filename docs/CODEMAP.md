@@ -50,7 +50,7 @@ Read this first, before opening source files. Everything below the "Where to cha
 
 ## Bridge (Rust, `bridge/src`)
 
-### `bridge/src/attack.rs` (318 lines)
+### `bridge/src/attack.rs`
 Group attack (issue #149): the offensive counterpart of `retreat`. Same group unit (`retreat::groups`), same linear Lanchester ratio, same thresholds family. No timers: a group moves through a state m…
 
 Public/module:
@@ -74,7 +74,7 @@ Public/module:
 
 Local: steps, Active
 
-### `bridge/src/follow.rs` (174 lines)
+### `bridge/src/follow.rs`
 Suivi du log de la partie : repère le log le plus récent (`game_*.log`), lit les nouvelles lignes au fur et à mesure et extrait les lignes `WAFLLLM {json}` écrites par le mod.
 
 Public/module:
@@ -83,7 +83,7 @@ Public/module:
 
 Local: decode_payload, newest_log
 
-### `bridge/src/inbox.rs` (169 lines)
+### `bridge/src/inbox.rs`
 Écriture des lots d'ordres dans `WAFL_LLMCommander/inbox/bNNNNNN.lua`. Le jeu lit ces fichiers avec `doscript` : on écrit donc une table Lua, que le moteur décode nativement, sans parseur à écrire côt…
 
 Public/module:
@@ -98,7 +98,7 @@ Public/module:
 
 Local: lua_str
 
-### `bridge/src/kb.rs` (549 lines)
+### `bridge/src/kb.rs`
 Base de connaissances du pont : glossaire, règles des mods et fiches d'unités, cherchés en plein texte (SQLite FTS5, classement bm25, sans accents). Rien n'entre dans le contexte de départ : le pont c…
 
 Public/module:
@@ -114,7 +114,7 @@ Public/module:
 
 Local: Kb::insert, Kb::tr, parse_xliff, tag, latin, ival, sections, terms
 
-### `bridge/src/launch.rs` (152 lines)
+### `bridge/src/launch.rs`
 Lancement côte à côte (« side launch ») : `wafl-llm-bridge [options] --jeu JEU [ARGS…]`. Le pont démarre en arrière-plan avec ses options, le jeu est lancé tel quel, et le pont est arrêté quand le jeu…
 
 Public/module:
@@ -124,7 +124,7 @@ Public/module:
 
 Local: stamp
 
-### `bridge/src/levers.rs` (952 lines)
+### `bridge/src/levers.rs`
 Leviers de l'IA (étape 3) : le modèle les demande par des balises `[[...]]` dans sa réponse. Le pont les retire du texte dit dans le chat, vérifie qu'elles sont permises dans ce contexte, et les tradu…
 
 Public/module:
@@ -143,7 +143,7 @@ Public/module:
 
 Local: minutes
 
-### `bridge/src/llm.rs` (877 lines)
+### `bridge/src/llm.rs`
 Appel au LLM en streaming (SSE), en HTTP direct, avec deux familles d'API : - `openai` : toute API compatible OpenAI `/chat/completions` (OpenAI, Ollama, llama.cpp server, vLLM, LM Studio, OpenRouter……
 
 Public/module:
@@ -167,12 +167,12 @@ Public/module:
 
 Local: Provider::endpoint, Provider::body, Provider::base_body, Provider::request, Provider::parse_event, Provider::read_usage, Event, is_daily_limit, short_error, take_sentence, stream_provider
 
-### `bridge/src/main.rs` (5618 lines)
+### `bridge/src/main.rs`
 wafl-llm-bridge : pont entre une partie FAF (mod [WAFL] LLM Commander) et un LLM.
 
 Local: Mode, Config, Alerts, Ask, Limits, log_group_change, home, default_logs, default_mods, num, parse_args, StrikeTrack, Ev, PendingPing, InFlight, Bridge, Bridge::army, Bridge::nick, Bridge::push_history, Bridge::push_history_to, Bridge::note, Bridge::team_of, Bridge::team_has_human, Bridge::shown_to_players, Bridge::render_history, Bridge::allied_ais, Bridge::ai_for, Bridge::queue, Bridge::announce_models, Bridge::say, Bridge::flush, Bridge::check_timeouts, Bridge::on_new_game, Bridge::on_line, Bridge::on_lever, Bridge::refuse_host, Bridge::on_consent, Bridge::redact, Bridge::on_event, Bridge::on_signal, Bridge::presence_zones, Bridge::observe_ping_reply, Bridge::poll_pings, Bridge::answer_ping, Bridge::read_aloud, Bridge::on_chat, Bridge::describe_state, Bridge::describe_ally_ais, Bridge::ai_team, Bridge::describe_roles, Bridge::auto_roles, Bridge::role_conflict, Bridge::apply_role, Bridge::ai_kind, Bridge::findings, Bridge::describe_levers, Bridge::team_intel, Bridge::describe_intel, Bridge::describe_arbitrage, Bridge::describe_blobs, Bridge::describe_poi, Bridge::over_limit, Bridge::cost_of, Bridge::ask_llm, Bridge::on_sentence, Bridge::repeats, Bridge::apply_team_tool, Bridge::apply_tag, Bridge::apply_tag_for, Bridge::update_vtargets, Bridge::update_retreats, Bridge::update_attack, Bridge::start_attack, Bridge::note_deficit_entries, Bridge::deficits_due, Bridge::update_air_retreat, Bridge::start_retreat, Bridge::start_general, Bridge::maintain_general, Bridge::describe_groups, Bridge::kills_losses, Bridge::team_duplicate, Bridge::team_order_mark, Bridge::mark_zones, Bridge::already_active, Bridge::posture_lock_s, Bridge::posture_of, Bridge::posture_locked, Bridge::at_capacity, Bridge::check_review, Bridge::team_ais, Bridge::team_target, Bridge::describe_team, Bridge::stale_strike, Bridge::sight_of, Bridge::update_sight, Bridge::period, Bridge::check_alerts, Bridge::check_poi_threats, Bridge::check_feats, Bridge::on_consigne, Bridge::on_llm, air_gap_finding, Role, Role::parse, Role::other, Role::label, FeatTrack, FeatTrack::update, poi_group_line, stake_rank, stake_label, poi_name, arbitrage, describe_projection, ival, fmt_age, redact_state, trend, eco_alerts, strip_own_name, persona_tone, promises_gift, drop_amounts, mask_numbers, totals_line, allies_of, real_ai_team, strike_check, run, main, describe_estimate
 
-### `bridge/src/packet.rs` (252 lines)
+### `bridge/src/packet.rs`
 Paquets d'état du sim : `WAFLLLM Y<type><schéma><seq : 2 lettres><lettres base 52>` (issue #76). type `F` = état complet, `D` = delta (patch) ; schéma `R` = JSON brut, `L` = LZ77 puis base 52 ; seq = …
 
 Public/module:
@@ -186,7 +186,7 @@ Public/module:
 
 Local: letter, maps_to_lists, Rebuilder::ask
 
-### `bridge/src/ping.rs` (169 lines)
+### `bridge/src/ping.rs`
 Réponse aux signaux (pings) des joueurs : logique pure, testable hors jeu (issue #122).
 
 Public/module:
@@ -201,7 +201,7 @@ Public/module:
 
 Local: pos
 
-### `bridge/src/pool.rs` (343 lines)
+### `bridge/src/pool.rs`
 Pool de modèles : un fournisseur par identifiant, choisi par IA depuis le lobby (option de joueur `WAFL_LLM`). Sources : `--model` répété, sinon `models.toml`, sinon le modèle par défaut. Le pont publ…
 
 Public/module:
@@ -216,7 +216,7 @@ Public/module:
 
 Local: model_key, guess_icon, pretty_label, id_ok
 
-### `bridge/src/retreat.rs` (912 lines)
+### `bridge/src/retreat.rs`
 Repli par groupe (issue #106) ; extension aux unités aériennes (issue #111, voir `air_groups`).
 
 Public/module:
@@ -225,7 +225,7 @@ Public/module:
 
 Local: Side::add, Side::scale
 
-### `bridge/src/sesslog.rs` (71 lines)
+### `bridge/src/sesslog.rs`
 Journal par partie : sous le lanceur (`--jeu`), `bridge.log` garde les messages généraux du pont (lancement, arrêt) et, dès que le pont a trouvé la partie en cours, stdout/stderr sont redirigés vers `…
 
 Public/module:
@@ -235,7 +235,7 @@ Public/module:
 
 Local: redirect, redirect
 
-### `bridge/src/sight.rs` (477 lines)
+### `bridge/src/sight.rs`
 Fraîcheur du renseignement d'équipe et éclairage automatique (issue « cibles vues »).
 
 Public/module:
@@ -262,7 +262,7 @@ Public/module:
 
 Local: ival, cell, dist, ZoneSeen, BlobSeen, Sight::nearest_fresh, Lighting::pick
 
-### `bridge/src/trade.rs` (198 lines)
+### `bridge/src/trade.rs`
 Bilan des échanges en direct : masse détruite contre masse perdue sur une fenêtre glissante, et diversité des cibles des ordres de combat (une IA qui s'acharne sur la même zone).
 
 Public/module:
@@ -274,7 +274,7 @@ Public/module:
 - `pub fn dominant_target(orders: &VecDeque<(Instant, String)>, now: Instant) -> Option<(String, usize, usize)>`
 - `pub fn diversity_line(target: &str, n: usize, total: usize) -> String`
 
-### `bridge/src/tts.rs` (451 lines)
+### `bridge/src/tts.rs`
 Synthèse vocale des messages des IA alliées, en local et sans coût par message.
 
 Public/module:
@@ -296,7 +296,7 @@ Public/module:
 
 Local: v, apply, sample_rate, pitch_factor, play, play
 
-### `bridge/src/vtarget.rs` (574 lines)
+### `bridge/src/vtarget.rs`
 Virtual targets, step A (issue #114): per-army registries, team view on read, lifecycle state machine.
 
 Public/module:
@@ -329,7 +329,7 @@ Local: dist, Registry::find, Registry::trim, rank
 
 ## Audit plugin (Rust → WASM, `audit/src`)
 
-### `audit/src/analyze.rs` (890 lines)
+### `audit/src/analyze.rs`
 Analyses de `Audit` (audit.py) : dialogue, cohérence, tactique, stratégie, renseignement, performances, économie, ACU, modèles, replis, cibles. L'ordre d'appel (`run`) fixe l'ordre des constats de mêm…
 
 Public/module:
@@ -353,7 +353,7 @@ Public/module:
 
 Local: word_cat, Bilan::v, Rx, rx, rxi, num_sum, Audit::is_ours, Audit::from_ai, Audit::dialogue, Audit::style, Audit::coherence, Audit::check_numbers, Audit::zone_enemies, Audit::gaps, Audit::tactics, Audit::strategy, Audit::intel_quality, Audit::performance, Audit::economy, Audit::acus, Audit::models, Audit::replis, Audit::cibles, Audit::vues, split_sentences, parse_repli, Rules
 
-### `audit/src/bridge.rs` (296 lines)
+### `audit/src/bridge.rs`
 Journal du pont (`bridge.log`, cumulatif entre parties) : section de la partie et statistiques (`parse_bridge`).
 
 Public/module:
@@ -368,7 +368,7 @@ Public/module:
 
 Local: banner, norm, Call, Pending, pop_call, stats
 
-### `audit/src/game.rs` (224 lines)
+### `audit/src/game.rs`
 Lecture du log du jeu (lignes `WAFLLLM`, relevés `Session time`, `JsonStats`) : `Game` d'audit.py.
 
 Public/module:
@@ -384,7 +384,7 @@ Public/module:
 
 Local: wafllm_json, hms, mb, Game::finish
 
-### `audit/src/lib.rs` (79 lines)
+### `audit/src/lib.rs`
 Audit d'une partie [WAFL] LLM Commander (port de `tools/audit.py`), sans appel au LLM.
 
 Public/module:
@@ -393,7 +393,7 @@ Public/module:
 
 Local: error, leak
 
-### `audit/src/py.rs` (184 lines)
+### `audit/src/py.rs`
 Petits outils pour lire les `serde_json::Value` comme le fait `audit.py` (Python) : valeur absente ou nulle = `None`/0, nombres entiers ou flottants gardés tels quels, `str()` de Python pour l'afficha…
 
 Public/module:
@@ -421,7 +421,7 @@ Public/module:
 - `pub fn median_int(v: &[i64]) -> i64`
 - `pub fn head(s: &str, n: usize) -> String`
 
-### `audit/src/xml.rs` (427 lines)
+### `audit/src/xml.rs`
 Document `audit-<id>.xml` (schéma `tools/audit-1.1.xsd`) : arbre minimal sérialisé comme `xml.etree.ElementTree` (`<a x="1" />` pour un élément vide, indentation de `ET.indent`), pour garder la même s…
 
 Public/module:
@@ -432,9 +432,9 @@ Local: El::new, El::at, El::txt, El::set, El::add, esc_text, esc_attr, blank, in
 
 ## Mod Lua (`mod/WAFL_LLMCommander/lua`)
 
-### `mod/WAFL_LLMCommander/lua/AI/LobbyOptions/lobbyoptions.lua` (67 lines)
+### `mod/WAFL_LLMCommander/lua/AI/LobbyOptions/lobbyoptions.lua`
 
-### `mod/WAFL_LLMCommander/lua/Json.lua` (223 lines)
+### `mod/WAFL_LLMCommander/lua/Json.lua`
 [WAFL] LLM Commander - encodeur JSON minimal (Lua 5.0, sim et UI). Sert uniquement a ecrire des lignes de log lisibles par le pont externe.
 
 Public/module:
@@ -448,10 +448,10 @@ Public/module:
 
 Local: EscapeChar, EncodeString, IsArray
 
-### `mod/WAFL_LLMCommander/lua/Version.lua` (3 lines)
+### `mod/WAFL_LLMCommander/lua/Version.lua`
 Version du mod, loguee au demarrage du sim et annoncee au pont (sim_hello) pour distinguer 0.2 et 0.3 dans les logs. A garder egale au fichier VERSION du depot (le pont signale tout ecart).
 
-### `mod/WAFL_LLMCommander/lua/sim/LLMPower.lua` (198 lines)
+### `mod/WAFL_LLMCommander/lua/sim/LLMPower.lua`
 [WAFL] LLM Commander - puissance de combat des groupes (issue #66, etape 1 : MESURE SEULE, aucune decision n'en depend).
 
 Public/module:
@@ -469,7 +469,7 @@ Public/module:
 
 Local: WeaponNumbers, AddTo, R
 
-### `mod/WAFL_LLMCommander/lua/sim/LLMSim.lua` (3479 lines)
+### `mod/WAFL_LLMCommander/lua/sim/LLMSim.lua`
 [WAFL] LLM Commander - partie simulation. 1) Toutes les STATE_PERIOD secondes, loggue un resume compact de chaque armee. 2) Recoit les lots d'ordres du pont (SimCallback 'WAFL_LLM') et les applique. C…
 
 Public/module:
@@ -525,7 +525,7 @@ Public/module:
 
 Local: SetCadence, Round, Memo, MapSize, ZoneOf, StartPos, Visible, TeamVisible, Kind, UpdateVisShare, ShareOut, IsGone, Production, Watched, FeatTag, UpdateKnown, EmptyIntel, TeamIntel, Reserve, Cat, Profile, Pct, Threats, BlobAim, Danger, FactoryCapacity, TeamArmies, PoiEntry, PowerZone, SupplyAcc, SupplyAdd, SupplyOut, CountUnits, LobbyLLM, ArmySummary, PilotedMode, DebugChat, TeamHasHuman, TalksToHumans, RecentProduction, AcuClass, KMassOf, AcuSnapshot, AcuNote, AcuDied, AcuTick, CmdField, AcuCmdTick, Size, SizeNested, Cycle, BenchLine, Bench5Line, DigitsFor, Enc, Bench6Test, BenchThread, StateThread, Text, BpSummary, FindAIBrain, OrderTokens, TryImport, Lever, ZoneCenter, ArmyIndexOf, SpawnPing, ZonePoint, EnemiesNear, FreeForce, ForceCentroid, StrikePush, EstimateEnemies, OffenseGuard, FreeScouts, RestoreFocus, DetectAiKind, OnEvent
 
-### `mod/WAFL_LLMCommander/lua/ui/Bridge.lua` (199 lines)
+### `mod/WAFL_LLMCommander/lua/ui/Bridge.lua`
 [WAFL] LLM Commander - partie interface (UI), propre a chaque PC. 1) Loggue chaque message de chat recu (joueurs et IA). 2) Surveille inbox/ : le pont externe y depose bNNNNNN.lua (un lot d'ordres). C…
 
 Public/module:
@@ -536,7 +536,7 @@ Public/module:
 
 Local: InboxPath, ReadBatch, CleanValue, SanitizeActions, BaseName, FindBatch, Poll, Diag, Run
 
-### `mod/WAFL_LLMCommander/lua/ui/Consent.lua` (130 lines)
+### `mod/WAFL_LLMCommander/lua/ui/Consent.lua`
 [WAFL] LLM Commander - avertissement de collecte des donnees (UI, chaque PC). En debut de partie, chaque joueur accepte ou refuse que ses donnees partent vers l'IA generative. Le choix est envoye au s…
 
 Public/module:
@@ -544,7 +544,7 @@ Public/module:
 
 Local: Remembered, Send, Wrap, Show
 
-### `mod/WAFL_LLMCommander/lua/ui/LobbyColumn.lua` (240 lines)
+### `mod/WAFL_LLMCommander/lua/ui/LobbyColumn.lua`
 Colonne « LLM » par slot IA du lobby : l'hote choisit, par clic, le modele qui pilote l'IA (clic gauche : suivant, clic droit : precedent ; le cycle commence par « aucun »). Cle d'option de joueur WAF…
 
 Public/module:
@@ -552,7 +552,7 @@ Public/module:
 
 Local: LoadModels, Position, LabelOf, IconOf, Cycle, Build, BuildHeader, Refresh, PatchLobby, PatchPlayerData
 
-### `mod/WAFL_LLMCommander/lua/ui/LobbyModal.lua` (207 lines)
+### `mod/WAFL_LLMCommander/lua/ui/LobbyModal.lua`
 Fenetre « LLM » du lobby : choisit en une fois le modele de plusieurs IA. Ouverte par le bouton « LLM » de l'en-tete de la colonne (voir LobbyColumn.lua), qui reste la vue de detail (un clic par slot)…
 
 Public/module:
@@ -560,7 +560,7 @@ Public/module:
 
 Local: TeamOf, Scan, Targets, Chosen
 
-### `mod/WAFL_LLMCommander/lua/ui/ModelTags.lua` (192 lines)
+### `mod/WAFL_LLMCommander/lua/ui/ModelTags.lua`
 [WAFL] LLM Commander - etiquette flottante au-dessus de l'ACU d'une IA pilotee : icone du fournisseur + nom lisible du modele. Le sim envoie l'identifiant de l'ACU (Sync.WAFL_ModelTags) avec son point…
 
 Public/module:
@@ -569,7 +569,7 @@ Public/module:
 
 Local: SideColor, MakeLabel, Edge, EnsureLayer, WaitLayer
 
-### `mod/WAFL_LLMCommander/lua/ui/POIMarks.lua` (146 lines)
+### `mod/WAFL_LLMCommander/lua/ui/POIMarks.lua`
 [WAFL] LLM Commander - marqueurs des cibles virtuelles (POI) dessines par l'UI (issue #147). Le sim publie la liste complete d'une armee (Sync.WAFL_POIMarks, { army, items = { {x, z, text} } }) ; l'UI…
 
 Public/module:
@@ -577,7 +577,7 @@ Public/module:
 
 Local: Now, Allowed, MakeLabel, EnsureLayer, WaitLayer, Clear
 
-### `mod/WAFL_LLMCommander/mod_info.lua` (34 lines)
+### `mod/WAFL_LLMCommander/mod_info.lua`
 
 ## Mod hooks (`mod/WAFL_LLMCommander/hook`)
 
