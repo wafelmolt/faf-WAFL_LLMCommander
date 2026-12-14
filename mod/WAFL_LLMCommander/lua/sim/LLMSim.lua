@@ -2240,6 +2240,60 @@ Actions.vmarks = function(a)
     return nil
 end
 
+-- Suivi des ACU etiquetes pour l'UI : GetUnitById ne rend l'ACU que s'il est « connu » du client (rien tant
+-- que le brouillard le cache, 28265575 et 28266701). Le sim sait, pour chaque joueur humain, si l'ACU est vu
+-- MAINTENANT (blip:IsSeenNow / IsOnOmni), ou allie de l'IA : il n'envoie la position qu'a ce moment-la, avec l'armee destinataire ; chaque
+-- client ne lit que l'entree de son armee. Rien n'est envoye pour un ACU non vu : pas de fuite de renseignement.
+-- Etat par (ACU, joueur) : « vu » / « non vu » ; message a chaque changement d'etat et, tant que vu, quand
+-- l'ACU a bouge de plus de 2 unites. La boucle echantillonne l'etat a 1 s (le sim n'a pas d'evenement de vision).
+-- (pas de local : le chunk du fichier est a la limite des 200 locales de Lua 5.0)
+TagPos = { units = {}, running = false }   -- global du module
+function TagPos.Thread()
+    while true do
+        WaitSeconds(1)
+        for id, rec in pairs(TagPos.units) do
+            local unit = rec.unit
+            if not unit or IsDestroyed(unit) or unit.Dead then
+                TagPos.units[id] = nil
+            else
+                local pos = unit:GetPosition()
+                for i, brain in ipairs(ArmyBrains) do
+                    if brain.BrainType == 'Human' and pos then
+                        -- allie de l'IA : il la voit toujours ; sinon il faut une vue directe ou omni (pas le radar : position floue)
+                        local seen = (i == rec.army) or IsAlly(i, rec.army)
+                        if not seen then
+                            local blip = unit:GetBlip(i)
+                            seen = blip and (blip:IsSeenNow(i) or blip:IsOnOmni(i)) and true or false
+                        end
+                        local st = rec.view[i]
+                        if seen then
+                            local moved = (not st) or (not st.seen)
+                                or math.abs(pos[1] - st.x) + math.abs(pos[3] - st.z) > 2
+                            if moved then
+                                rec.view[i] = { seen = true, x = pos[1], z = pos[3] }
+                                Sync.WAFL_ModelPos = Sync.WAFL_ModelPos or {}
+                                table.insert(Sync.WAFL_ModelPos, { id = id, a = i, seen = true, x = pos[1], y = pos[2], z = pos[3] })
+                            end
+                        elseif st and st.seen then
+                            rec.view[i] = { seen = false, x = st.x, z = st.z }
+                            Sync.WAFL_ModelPos = Sync.WAFL_ModelPos or {}
+                            table.insert(Sync.WAFL_ModelPos, { id = id, a = i, seen = false })
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+function TagPos.Track(acu, army)
+    TagPos.units[acu.EntityId] = { unit = acu, army = army, view = {} }
+    if not TagPos.running then
+        TagPos.running = true
+        ForkThread(TagPos.Thread)
+    end
+end
+
 -- Annonce du modele qui pilote une IA : chat « tous » visible de chaque joueur (0.3).
 -- Les noms d'IA ne sont jamais modifies ; l'etiquette sur l'ACU est une etape a part.
 Actions.announce = function(a)
@@ -2262,6 +2316,7 @@ Actions.announce = function(a)
                 table.insert(Sync.WAFL_ModelTags, { army = army, id = acu.EntityId, label = label, icon = icon,
                     x = pos and pos[1], y = pos and pos[2], z = pos and pos[3] })
                 LOG('[WAFL LLM] etiquette ACU : armee ' .. tostring(army) .. ' ACU ' .. tostring(acu.EntityId))
+                TagPos.Track(acu, army)
                 return
             end
             WaitSeconds(0.5)
