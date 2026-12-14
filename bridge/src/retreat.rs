@@ -496,7 +496,11 @@ pub struct Tracker {
     active: Vec<Active>,
     streak: HashMap<String, u32>,
     /// groupes du relevé précédent : id → (unités, unités absorbées, x, z)
-    known: HashMap<String, (i64, i64, f64, f64)>,
+    /// groupes connus au relevé précédent, par uid
+    known: HashMap<String, Known>,
+    /// nom courant → uid (groupes du dernier relevé, plus ceux disparus à ce relevé)
+    uids: HashMap<String, String>,
+    next_uid: u32,
     /// groupe dont le sim a refusé le repli → nombre d'unités libres à ce moment : pas reproposé tant qu'il ne change pas
     blocked: HashMap<String, i64>,
     starts: Vec<f64>,
@@ -511,10 +515,27 @@ pub struct Tracker {
     pub last: Vec<Eval>,
 }
 
+/// Un groupe au relevé précédent, pour lui rendre son uid au suivant (le nom, lui, change avec la zone).
+#[derive(Clone, Debug)]
+struct Known {
+    name: String,
+    role: &'static str,
+    absorbed: i64,
+    n: i64,
+    x: f64,
+    z: f64,
+}
+
 /// Changement d'existence d'un groupe d'un relevé au suivant. Pas de durée : c'est la comparaison des deux relevés.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Change {
     pub id: String,
+    /// identifiant stable du groupe (`G<n>` sol, `A<n>` air), inchangé tant que le groupe vit, même si son nom change
+    pub uid: String,
+    /// « formé » : uid des groupes disparus à ce relevé dont il est le successeur (lignée)
+    pub from: Vec<String>,
+    /// « disparu » : uid du successeur
+    pub successor_uid: Option<String>,
     /// "formé", "fusion" (absorbe de petits amas, était déjà sans absorption) ou "disparu"
     pub kind: &'static str,
     /// unités du groupe (au dernier relevé où il existait pour « disparu »)
@@ -699,36 +720,84 @@ impl Tracker {
                 self.general = None;
             }
         }
-        // existence des groupes : comparaison des deux derniers relevés, rien d'autre
-        let now_known: HashMap<String, (i64, i64, f64, f64)> = gs.iter().filter(|g| g.land >= self.min_units()).map(|g| (g.id.clone(), (g.land, g.absorbed, g.x, g.z))).collect();
-        for g in gs.iter().filter(|g| g.land >= self.min_units()) {
-            let prev = self.known.get(&g.id);
+        // existence des groupes : comparaison des deux derniers relevés. Un groupe garde son uid s'il est, au relevé suivant,
+        // le plus proche (même rôle, à moins de `merge_dist × 1,5`) d'un groupe connu : le nom, lui, suit la zone la plus lourde.
+        let cur: Vec<&Group> = gs.iter().filter(|g| g.land >= self.min_units()).collect();
+        let md = self.merge_dist() * 1.5;
+        let mut pairs: Vec<(f64, &String, usize)> = Vec::new();
+        for (uid, k) in &self.known {
+            for (i, g) in cur.iter().enumerate() {
+                let d = dist(k.x, k.z, g.x, g.z);
+                if k.role == g.role && d < md {
+                    pairs.push((d, uid, i));
+                }
+            }
+        }
+        pairs.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.1.cmp(b.1)));
+        let mut cur_uid: Vec<Option<String>> = vec![None; cur.len()];
+        let mut taken: Vec<&String> = Vec::new();
+        for (_, uid, i) in pairs {
+            if cur_uid[i].is_none() && !taken.contains(&uid) {
+                cur_uid[i] = Some(uid.clone());
+                taken.push(uid);
+            }
+        }
+        let prefix = if self.air { 'A' } else { 'G' };
+        for u in cur_uid.iter_mut() {
+            if u.is_none() {
+                self.next_uid += 1;
+                *u = Some(format!("{prefix}{}", self.next_uid));
+            }
+        }
+        let cur_uid: Vec<String> = cur_uid.into_iter().flatten().collect();
+        let mut gone: Vec<(&String, &Known)> = self.known.iter().filter(|(u, _)| !cur_uid.contains(u)).collect();
+        gone.sort_by(|a, b| a.0.cmp(b.0));
+        // successeur d'un disparu : groupe de même rôle encore présent à proximité (renommage, dispersion, absorption)
+        let succ: Vec<Option<usize>> = gone
+            .iter()
+            .map(|(_, k)| {
+                (0..cur.len())
+                    .filter(|&i| cur[i].role == k.role)
+                    .map(|i| (i, dist(k.x, k.z, cur[i].x, cur[i].z)))
+                    .filter(|(_, d)| *d < md)
+                    .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
+                    .map(|(i, _)| i)
+            })
+            .collect();
+        for (i, g) in cur.iter().enumerate() {
+            let prev = self.known.get(&cur_uid[i]);
             let kind = match prev {
                 None => Some("formé"),
-                Some(&(_, ab, _, _)) if g.absorbed > 0 && ab == 0 => Some("fusion"),
+                Some(k) if g.absorbed > 0 && k.absorbed == 0 => Some("fusion"),
                 _ => None,
             };
             if let Some(kind) = kind {
-                up.changes.push(Change { id: g.id.clone(), kind, n: g.land, absorbed: g.absorbed, x: g.x, z: g.z, successor: None });
+                let from = gone.iter().zip(&succ).filter(|(_, s)| **s == Some(i)).map(|((u, _), _)| (*u).clone()).collect();
+                up.changes.push(Change { id: g.id.clone(), uid: cur_uid[i].clone(), from, kind, n: g.land, absorbed: g.absorbed, x: g.x, z: g.z, successor: None, successor_uid: None });
             }
         }
-        let mut gone: Vec<_> = self.known.iter().filter(|(id, _)| !now_known.contains_key(*id)).collect();
-        gone.sort_by(|a, b| a.0.cmp(b.0));
-        for (id, &(n, absorbed, x, z)) in gone {
-            let role = id.split('-').next().filter(|_| self.air);
-            let md = self.merge_dist() * 1.5;
-            let successor = now_known
-                .iter()
-                .filter(|(o, _)| role == o.split('-').next().filter(|_| self.air))
-                .map(|(o, v)| (o, dist(x, z, v.2, v.3)))
-                .filter(|(_, d)| *d < md)
-                .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
-                .map(|(o, _)| o.clone());
-            up.changes.push(Change { id: id.clone(), kind: "disparu", n, absorbed, x, z, successor });
+        for ((uid, k), s) in gone.iter().zip(&succ) {
+            let (successor, successor_uid) = match s {
+                Some(i) => (Some(cur[*i].id.clone()), Some(cur_uid[*i].clone())),
+                None => (None, None),
+            };
+            up.changes.push(Change { id: k.name.clone(), uid: (*uid).clone(), from: Vec::new(), kind: "disparu", n: k.n, absorbed: k.absorbed, x: k.x, z: k.z, successor, successor_uid });
         }
+        let mut uids: HashMap<String, String> = gone.iter().map(|(u, k)| (k.name.clone(), (*u).clone())).collect();
+        for (g, u) in cur.iter().zip(&cur_uid) {
+            uids.insert(g.id.clone(), u.clone());
+        }
+        let now_known: HashMap<String, Known> =
+            cur.iter().zip(&cur_uid).map(|(g, u)| (u.clone(), Known { name: g.id.clone(), role: g.role, absorbed: g.absorbed, n: g.land, x: g.x, z: g.z })).collect();
+        self.uids = uids;
         self.known = now_known;
         self.last = evals;
         up
+    }
+
+    /// uid du groupe de ce nom (ou « ? » s'il n'est pas suivi) pour les lignes du journal.
+    pub fn uid(&self, name: &str) -> &str {
+        self.uids.get(name).map_or("?", |u| u.as_str())
     }
 
     pub fn general_active(&self) -> bool {

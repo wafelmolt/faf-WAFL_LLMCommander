@@ -47,6 +47,15 @@ local function MakeLabel(parent, t)
     return g
 end
 
+-- un ACU a la limite de la vue clignote : le meme etat au meme endroit revient des dizaines de fois (28268515).
+-- On ne journalise un etat que si son texte differe de la derniere ligne du meme etat.
+local function Edge(t, state, text)
+    t.logged = t.logged or {}
+    if t.logged[state] == text then return end
+    t.logged[state] = text
+    LOG(text)
+end
+
 local function EnsureLayer()
     if Layer and not IsDestroyed(Layer) then return Layer end
     local view = import('/lua/ui/game/worldview.lua').viewLeft
@@ -80,7 +89,7 @@ local function EnsureLayer()
                 t.ctrl.Top:Set(p.y - t.ctrl.Height())
                 if t.live ~= live then
                     -- une ligne par changement d'etat (vu <-> perdu), pas par image : sert a savoir si l'ACU est jamais vu
-                    LOG('[WAFL LLM] etiquettes ACU : ' .. tostring(id) .. (live and ' vu' or ' perdu') .. ' en '
+                    Edge(t, live and 'vu' or 'perdu', '[WAFL LLM] etiquettes ACU : ' .. tostring(id) .. (live and ' vu' or ' perdu') .. ' en '
                         .. math.floor(pos[1]) .. ',' .. math.floor(pos[3]) .. (t.spawn and (' (apparition '
                         .. math.floor(t.spawn[1]) .. ',' .. math.floor(t.spawn[3]) .. ')') or ''))
                     t.live = live
@@ -133,7 +142,9 @@ function Pos(e)
     local seen = e.seen and true or false
     if t.simSeen ~= seen then
         t.simSeen = seen
-        LOG('[WAFL LLM] etiquettes ACU : ' .. tostring(e.id) .. (seen and ' vu par le sim' or ' plus vu par le sim'))
+        local x, z = t.last and t.last[1] or 0, t.last and t.last[3] or 0
+        Edge(t, seen and 'simvu' or 'simperdu', '[WAFL LLM] etiquettes ACU : ' .. tostring(e.id) .. (seen and ' vu par le sim' or ' plus vu par le sim')
+            .. ' en ' .. math.floor(x) .. ',' .. math.floor(z))
     end
 end
 

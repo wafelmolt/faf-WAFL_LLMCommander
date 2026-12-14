@@ -150,7 +150,15 @@ fn log_group_change(now_s: f64, nick: &str, air: &str, c: &retreat::Change) {
         ("disparu", None) => ", sans successeur".into(),
         _ => String::new(),
     };
-    println!("[repli] t={now_s:.0} {nick} groupe {air}{} {} : {} unités ({:.0}, {:.0}){more}", c.id, c.kind, c.n, c.x, c.z);
+    // lignée en suffixe `clé=valeur` (les lecteurs existants s'arrêtent avant) : voir docs/group-log.md
+    let mut lineage = format!(" uid={}", c.uid);
+    if let Some(s) = &c.successor_uid {
+        lineage += &format!(" succ={s}");
+    }
+    if !c.from.is_empty() {
+        lineage += &format!(" from={}", c.from.join(","));
+    }
+    println!("[repli] t={now_s:.0} {nick} groupe {air}{} {} : {} unités ({:.0}, {:.0}){more}{lineage}", c.id, c.kind, c.n, c.x, c.z);
 }
 
 fn home() -> PathBuf {
@@ -3144,8 +3152,8 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             for id in &up.entered {
                 if let Some(e) = tr.last.iter().find(|e| &e.id == id) {
                     println!(
-                        "[repli] t={now_s:.0} {nick} groupe {id} en déficit : R {:.2} < seuil {:.2} (sortie {:.2}), {} unités contre ≈ {:.0} estimées",
-                        e.ratio, e.th.enter, e.th.exit, e.land, e.est_n
+                        "[repli] t={now_s:.0} {nick} groupe {id} en déficit : R {:.2} < seuil {:.2} (sortie {:.2}), {} unités contre ≈ {:.0} estimées uid={}",
+                        e.ratio, e.th.enter, e.th.exit, e.land, e.est_n, tr.uid(id)
                     );
                 }
             }
@@ -3153,10 +3161,10 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 log_group_change(now_s, &nick, "", c);
             }
             for id in &up.left {
-                println!("[repli] t={now_s:.0} {nick} groupe {id} sorti du déficit");
+                println!("[repli] t={now_s:.0} {nick} groupe {id} sorti du déficit uid={}", tr.uid(id));
             }
             for end in up.ends {
-                println!("[repli] t={now_s:.0} {nick} groupe {} : fin ({})", end.id, end.reason);
+                println!("[repli] t={now_s:.0} {nick} groupe {} : fin ({}) uid={}", end.id, end.reason, self.retreat[&army].uid(&end.id));
                 self.queue(
                     Action::Lever {
                         army,
@@ -3275,8 +3283,8 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         for id in &up.entered {
             if let Some(e) = self.retreat_air[&army].last.iter().find(|e| &e.id == id) {
                 println!(
-                    "[repli] t={now_s:.0} {nick} groupe aérien {id} en déficit : R {:.2} < seuil {:.2} (sortie {:.2}), {} unités contre ≈ {:.0} anti-air estimés",
-                    e.ratio, e.th.enter, e.th.exit, e.land, e.est_n
+                    "[repli] t={now_s:.0} {nick} groupe aérien {id} en déficit : R {:.2} < seuil {:.2} (sortie {:.2}), {} unités contre ≈ {:.0} anti-air estimés uid={}",
+                    e.ratio, e.th.enter, e.th.exit, e.land, e.est_n, self.retreat_air[&army].uid(id)
                 );
             }
         }
@@ -3284,10 +3292,10 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             log_group_change(now_s, &nick, "aérien ", c);
         }
         for id in &up.left {
-            println!("[repli] t={now_s:.0} {nick} groupe aérien {id} sorti du déficit");
+            println!("[repli] t={now_s:.0} {nick} groupe aérien {id} sorti du déficit uid={}", self.retreat_air[&army].uid(id));
         }
         for end in up.ends {
-            println!("[repli] t={now_s:.0} {nick} groupe aérien {} : fin ({})", end.id, end.reason);
+            println!("[repli] t={now_s:.0} {nick} groupe aérien {} : fin ({}) uid={}", end.id, end.reason, self.retreat_air[&army].uid(&end.id));
             self.queue(Action::Lever { army, kind: "retreat", fields: vec![("mode", "end".into()), ("group", end.id)] }, None);
         }
         let failing = self.llm_fail.get(&army).is_some_and(|t| t.elapsed() < LLM_FAIL_WINDOW)
@@ -3317,8 +3325,8 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         let e = tr.start(now_s, id)?;
         let cap = tr.cap_of(&e.id).unwrap_or(retreat::CAP_MAX_S);
         println!(
-            "[repli] t={now_s:.0} {nick} groupe {} : repli ({via}), R {:.2} < {:.2}, sortie à {:.2}, plafond {:.0} s, centre ({:.0}, {:.0}) rayon {:.0}",
-            e.id, e.ratio, e.th.enter, e.th.exit, cap, e.x, e.z, e.r
+            "[repli] t={now_s:.0} {nick} groupe {} : repli ({via}), R {:.2} < {:.2}, sortie à {:.2}, plafond {:.0} s, centre ({:.0}, {:.0}) rayon {:.0} uid={}",
+            e.id, e.ratio, e.th.enter, e.th.exit, cap, e.x, e.z, e.r, tr.uid(&e.id)
         );
         let mut fields = vec![
             ("mode", "start".into()),

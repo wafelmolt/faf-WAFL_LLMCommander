@@ -410,7 +410,7 @@ fn replis(a: &Audit) -> El {
         if let Some(t) = ev.field("t") {
             e.set("s", t);
         }
-        for k in ["r", "seuil", "sortie", "via", "raison", "part", "n", "est"] {
+        for k in ["r", "seuil", "sortie", "via", "raison", "part", "n", "est", "uid", "succ", "from"] {
             if let Some(v) = ev.field(k) {
                 e.set(k, v);
             }
