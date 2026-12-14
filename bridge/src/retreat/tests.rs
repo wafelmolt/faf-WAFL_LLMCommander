@@ -620,3 +620,25 @@ fn air_small_group_absorbed_is_reported() {
     let c = up.changes.iter().find(|c| c.id == "CHASSE-C").expect("groupe formé");
     assert_eq!((c.kind, c.n, c.absorbed), ("formé", 8, 2));
 }
+
+#[test]
+fn vanished_group_names_its_successor_or_none() {
+    // FRAPPE-C (5 unités) disparaît ; FRAPPE-NE (6) est plus loin que merge_dist × 1,5 → aucun successeur
+    let v = |zones: &[(&str, i64, f64, f64)]| {
+        json!({
+            "forces": zones.iter().map(|(z, n, x, zz)| json!({ "zone": z, "af": n, "afx": x, "afz": zz })).collect::<Vec<_>>(),
+            "power": { "c": { "sol": 1.0 }, "zones": [] }
+        })
+    };
+    let mut t = Tracker::new(true);
+    air_feed(&mut t, 0.0, &v(&[("C", 5, 400.0, 400.0), ("NE", 6, 900.0, 100.0)]), 0, 0);
+    let up = air_feed(&mut t, 5.0, &v(&[("NE", 6, 900.0, 100.0)]), 0, 0);
+    let c = up.changes.iter().find(|c| c.kind == "disparu").expect("disparu");
+    assert_eq!((c.id.as_str(), c.successor.clone()), ("FRAPPE-C", None));
+    // renommage : même position, autre zone la plus lourde → successeur
+    let mut t = Tracker::new(true);
+    air_feed(&mut t, 0.0, &v(&[("C", 5, 400.0, 400.0)]), 0, 0);
+    let up = air_feed(&mut t, 5.0, &v(&[("E", 5, 410.0, 400.0)]), 0, 0);
+    let c = up.changes.iter().find(|c| c.kind == "disparu").expect("disparu");
+    assert_eq!(c.successor.as_deref(), Some("FRAPPE-E"));
+}

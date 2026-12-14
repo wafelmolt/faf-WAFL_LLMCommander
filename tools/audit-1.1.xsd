@@ -445,6 +445,8 @@
                   <xs:attribute name="nom" type="xs:string" use="required"/>
                   <xs:attribute name="groupe" type="xs:string" use="required"/>
                   <xs:attribute name="ia" type="xs:integer"/>
+                  <!-- secondes de jeu de la ligne (préfixe `t=` du pont, absent des journaux avant 0.3 tardif) -->
+                  <xs:attribute name="s" type="xs:nonNegativeInteger"/>
                   <xs:attribute name="r" type="xs:decimal"/>
                   <xs:attribute name="seuil" type="xs:decimal"/>
                   <xs:attribute name="sortie" type="xs:decimal"/>

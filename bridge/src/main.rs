@@ -143,9 +143,14 @@ struct Limits {
 
 /// Journal de l'existence d'un groupe (formation, fusion de petits amas, disparition) : lu par l'audit
 /// (`audit_repli`) pour juger la fusion des groupes. `air` = « aérien » ou vide.
-fn log_group_change(nick: &str, air: &str, c: &retreat::Change) {
-    let more = if c.kind == "fusion" { format!(", {} unités absorbées", c.absorbed) } else { String::new() };
-    println!("[repli] {nick} groupe {air}{} {} : {} unités ({:.0}, {:.0}){more}", c.id, c.kind, c.n, c.x, c.z);
+fn log_group_change(now_s: f64, nick: &str, air: &str, c: &retreat::Change) {
+    let more = match (c.kind, &c.successor) {
+        ("fusion", _) => format!(", {} unités absorbées", c.absorbed),
+        ("disparu", Some(s)) => format!(", successeur {s}"),
+        ("disparu", None) => ", sans successeur".into(),
+        _ => String::new(),
+    };
+    println!("[repli] t={now_s:.0} {nick} groupe {air}{} {} : {} unités ({:.0}, {:.0}){more}", c.id, c.kind, c.n, c.x, c.z);
 }
 
 fn home() -> PathBuf {
@@ -3139,19 +3144,19 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             for id in &up.entered {
                 if let Some(e) = tr.last.iter().find(|e| &e.id == id) {
                     println!(
-                        "[repli] {nick} groupe {id} en déficit : R {:.2} < seuil {:.2} (sortie {:.2}), {} unités contre ≈ {:.0} estimées",
+                        "[repli] t={now_s:.0} {nick} groupe {id} en déficit : R {:.2} < seuil {:.2} (sortie {:.2}), {} unités contre ≈ {:.0} estimées",
                         e.ratio, e.th.enter, e.th.exit, e.land, e.est_n
                     );
                 }
             }
             for c in &up.changes {
-                log_group_change(&nick, "", c);
+                log_group_change(now_s, &nick, "", c);
             }
             for id in &up.left {
-                println!("[repli] {nick} groupe {id} sorti du déficit");
+                println!("[repli] t={now_s:.0} {nick} groupe {id} sorti du déficit");
             }
             for end in up.ends {
-                println!("[repli] {nick} groupe {} : fin ({})", end.id, end.reason);
+                println!("[repli] t={now_s:.0} {nick} groupe {} : fin ({})", end.id, end.reason);
                 self.queue(
                     Action::Lever {
                         army,
@@ -3162,7 +3167,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 );
             }
             if let Some(why) = up.general_end {
-                println!("[repli] {nick} repli général : fin ({why})");
+                println!("[repli] t={now_s:.0} {nick} repli général : fin ({why})");
                 self.queue(
                     Action::Lever { army, kind: "posture", fields: vec![("phase", "NORMAL".into()), ("minutes", "1".into())] },
                     None,
@@ -3270,19 +3275,19 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         for id in &up.entered {
             if let Some(e) = self.retreat_air[&army].last.iter().find(|e| &e.id == id) {
                 println!(
-                    "[repli] {nick} groupe aérien {id} en déficit : R {:.2} < seuil {:.2} (sortie {:.2}), {} unités contre ≈ {:.0} anti-air estimés",
+                    "[repli] t={now_s:.0} {nick} groupe aérien {id} en déficit : R {:.2} < seuil {:.2} (sortie {:.2}), {} unités contre ≈ {:.0} anti-air estimés",
                     e.ratio, e.th.enter, e.th.exit, e.land, e.est_n
                 );
             }
         }
         for c in &up.changes {
-            log_group_change(&nick, "aérien ", c);
+            log_group_change(now_s, &nick, "aérien ", c);
         }
         for id in &up.left {
-            println!("[repli] {nick} groupe aérien {id} sorti du déficit");
+            println!("[repli] t={now_s:.0} {nick} groupe aérien {id} sorti du déficit");
         }
         for end in up.ends {
-            println!("[repli] {nick} groupe aérien {} : fin ({})", end.id, end.reason);
+            println!("[repli] t={now_s:.0} {nick} groupe aérien {} : fin ({})", end.id, end.reason);
             self.queue(Action::Lever { army, kind: "retreat", fields: vec![("mode", "end".into()), ("group", end.id)] }, None);
         }
         let failing = self.llm_fail.get(&army).is_some_and(|t| t.elapsed() < LLM_FAIL_WINDOW)
@@ -3312,7 +3317,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         let e = tr.start(now_s, id)?;
         let cap = tr.cap_of(&e.id).unwrap_or(retreat::CAP_MAX_S);
         println!(
-            "[repli] {nick} groupe {} : repli ({via}), R {:.2} < {:.2}, sortie à {:.2}, plafond {:.0} s, centre ({:.0}, {:.0}) rayon {:.0}",
+            "[repli] t={now_s:.0} {nick} groupe {} : repli ({via}), R {:.2} < {:.2}, sortie à {:.2}, plafond {:.0} s, centre ({:.0}, {:.0}) rayon {:.0}",
             e.id, e.ratio, e.th.enter, e.th.exit, cap, e.x, e.z, e.r
         );
         let mut fields = vec![
@@ -3338,7 +3343,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         let tr = self.retreat.get_mut(&army).ok_or("aucun groupe terrestre suivi")?;
         tr.start_general(now_s)?;
         println!(
-            "[repli] {nick} repli général ({via}) : {:.0} % des unités en déficit, seuil d'entrée {:.0} %, de sortie {:.0} %",
+            "[repli] t={now_s:.0} {nick} repli général ({via}) : {:.0} % des unités en déficit, seuil d'entrée {:.0} %, de sortie {:.0} %",
             100.0 * tr.share,
             100.0 * tr.share_in,
             100.0 * tr.share_out

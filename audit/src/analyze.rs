@@ -827,18 +827,29 @@ fn parse_repli(body: &str) -> Option<Repli> {
             ("ordre", rx(r"^(?P<nick>.+?) groupe (?P<id>\S+) : repli \((?P<via>[^)]+)\), R (?P<r>[\d.]+) < (?P<seuil>[\d.]+), sortie à (?P<sortie>[\d.]+)")),
             ("formation", rx(r"^(?P<nick>.+?) groupe (?P<air>aérien )?(?P<id>\S+) formé : (?P<n>\d+) unités")),
             ("fusion", rx(r"^(?P<nick>.+?) groupe (?P<air>aérien )?(?P<id>\S+) fusion : (?P<n>\d+) unités \(.*?\), (?P<raison>\d+ unités absorbées)")),
-            ("disparition", rx(r"^(?P<nick>.+?) groupe (?P<air>aérien )?(?P<id>\S+) disparu : (?P<n>\d+) unités")),
+            ("disparition", rx(r"^(?P<nick>.+?) groupe (?P<air>aérien )?(?P<id>\S+) disparu : (?P<n>\d+) unités \(.*?\)(?:, (?P<raison>successeur \S+|sans successeur))?")),
             ("general_ordre", rx(r"^(?P<nick>.+?) repli général \((?P<via>[^)]+)\) : (?P<part>\d+) % des unités en déficit")),
             ("general_fin", rx(r"^(?P<nick>.+?) repli général : fin \((?P<raison>.+)\)$")),
         ]
     });
-    let body = body.trim();
+    let mut body = body.trim();
+    let mut t = None;
+    if let Some(rest) = body.strip_prefix("t=") {
+        let n = rest.bytes().take_while(u8::is_ascii_digit).count();
+        if n > 0 && rest[n..].starts_with(' ') {
+            t = Some(rest[..n].to_string());
+            body = rest[n + 1..].trim_start();
+        }
+    }
     for (evt, r) in rules {
         let Some(m) = r.captures(body) else { continue };
         let id = m.name("id").map_or("", |x| x.as_str());
         let air = m.name("air").is_some() || id.to_uppercase().starts_with("CHASSE-") || id.to_uppercase().starts_with("FRAPPE-");
         let nature = if evt.starts_with("general") { "general" } else if air { "air" } else { "terre" };
         let mut fields = vec![];
+        if let Some(t) = &t {
+            fields.push(("t", t.clone()));
+        }
         for k in ["r", "seuil", "sortie", "via", "raison", "part", "n", "est"] {
             if let Some(v) = m.name(k).filter(|v| !v.as_str().is_empty()) {
                 fields.push((k, v.as_str().to_string()));
@@ -859,7 +870,9 @@ mod tests {
         assert_eq!((f.evt.as_str(), f.nature, f.groupe.as_str(), f.field("n")), ("formation", "terre", "Z3", Some("12")));
         let m = parse_repli("IA4 groupe aérien CHASSE-Z1 fusion : 8 unités (1, 2), 2 unités absorbées").unwrap();
         assert_eq!((m.evt.as_str(), m.nature, m.field("raison")), ("fusion", "air", Some("2 unités absorbées")));
-        let d = parse_repli("IA4 groupe FRAPPE-C disparu : 9 unités (3, 4)").unwrap();
-        assert_eq!((d.evt.as_str(), d.nature, d.field("n")), ("disparition", "air", Some("9")));
+        let d = parse_repli("t=1300 IA4 groupe FRAPPE-C disparu : 9 unités (3, 4), successeur FRAPPE-N").unwrap();
+        assert_eq!((d.evt.as_str(), d.nature, d.field("n"), d.field("t"), d.field("raison")), ("disparition", "air", Some("9"), Some("1300"), Some("successeur FRAPPE-N")));
+        let g = parse_repli("IA4 groupe Z3 disparu : 9 unités (3, 4)").unwrap();
+        assert_eq!((g.field("t"), g.field("raison")), (None, None));
     }
 }

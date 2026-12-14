@@ -522,6 +522,8 @@ pub struct Change {
     pub absorbed: i64,
     pub x: f64,
     pub z: f64,
+    /// « disparu » : groupe de même rôle encore présent à moins de `merge_dist × 1,5` (renommage, dispersion), sinon aucun
+    pub successor: Option<String>,
 }
 
 /// Résultat d'un relevé : replis terminés, et transitions de déficit par groupe (pour d'autres déclencheurs).
@@ -707,13 +709,22 @@ impl Tracker {
                 _ => None,
             };
             if let Some(kind) = kind {
-                up.changes.push(Change { id: g.id.clone(), kind, n: g.land, absorbed: g.absorbed, x: g.x, z: g.z });
+                up.changes.push(Change { id: g.id.clone(), kind, n: g.land, absorbed: g.absorbed, x: g.x, z: g.z, successor: None });
             }
         }
         let mut gone: Vec<_> = self.known.iter().filter(|(id, _)| !now_known.contains_key(*id)).collect();
         gone.sort_by(|a, b| a.0.cmp(b.0));
         for (id, &(n, absorbed, x, z)) in gone {
-            up.changes.push(Change { id: id.clone(), kind: "disparu", n, absorbed, x, z });
+            let role = id.split('-').next().filter(|_| self.air);
+            let md = self.merge_dist() * 1.5;
+            let successor = now_known
+                .iter()
+                .filter(|(o, _)| role == o.split('-').next().filter(|_| self.air))
+                .map(|(o, v)| (o, dist(x, z, v.2, v.3)))
+                .filter(|(_, d)| *d < md)
+                .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
+                .map(|(o, _)| o.clone());
+            up.changes.push(Change { id: id.clone(), kind: "disparu", n, absorbed, x, z, successor });
         }
         self.known = now_known;
         self.last = evals;

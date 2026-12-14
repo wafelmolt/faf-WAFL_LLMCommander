@@ -212,7 +212,7 @@ RE_REPLI = [
                          r'sortie à (?P<sortie>[\d.]+)')),
     ('formation', re.compile(r'(?P<nick>.+?) groupe (?P<air>aérien )?(?P<id>\S+) formé : (?P<n>\d+) unités')),
     ('fusion', re.compile(r'(?P<nick>.+?) groupe (?P<air>aérien )?(?P<id>\S+) fusion : (?P<n>\d+) unités \(.*?\), (?P<raison>\d+ unités absorbées)')),
-    ('disparition', re.compile(r'(?P<nick>.+?) groupe (?P<air>aérien )?(?P<id>\S+) disparu : (?P<n>\d+) unités')),
+    ('disparition', re.compile(r'(?P<nick>.+?) groupe (?P<air>aérien )?(?P<id>\S+) disparu : (?P<n>\d+) unités \(.*?\)(?:, (?P<raison>successeur \S+|sans successeur))?')),
     ('general_ordre', re.compile(r'(?P<nick>.+?) repli général \((?P<via>[^)]+)\) : (?P<part>\d+) % des unités en déficit')),
     ('general_fin', re.compile(r'(?P<nick>.+?) repli général : fin \((?P<raison>.+)\)$')),
 ]
@@ -222,6 +222,9 @@ def parse_repli(line):
     """Une ligne `[repli] …` du pont → événement structuré, ou None. Les groupes aériens sont reconnus au mot
     « aérien » ou au préfixe CHASSE-/FRAPPE- (la ligne de départ ne dit pas « aérien »)."""
     body = line[len('[repli]'):].strip()
+    mt = re.match(r't=(\d+) ', body)
+    if mt:
+        body = body[mt.end():]
     for evt, rx in RE_REPLI:
         m = rx.match(body)
         if m:
@@ -229,7 +232,8 @@ def parse_repli(line):
             gid = d.get('id') or ''
             air = bool(d.get('air')) or gid.upper().startswith(('CHASSE-', 'FRAPPE-'))
             return {'evt': evt, 'nature': 'general' if evt.startswith('general') else 'air' if air else 'terre',
-                    'nick': d['nick'], 'groupe': gid, **{k: v for k, v in d.items() if k in ('r', 'seuil', 'sortie', 'raison', 'via', 'part', 'n', 'est') and v}}
+                    'nick': d['nick'], 'groupe': gid, **({'t': mt[1]} if mt else {}),
+                    **{k: v for k, v in d.items() if k in ('r', 'seuil', 'sortie', 'raison', 'via', 'part', 'n', 'est') and v}}
     return None
 
 
@@ -1029,6 +1033,7 @@ def to_xml(a):
             ET.SubElement(rp, q('evenement'), {
                 'nature': e['nature'], 'evt': e['evt'], 'nom': e['nick'], 'groupe': e['groupe'],
                 **({'ia': str(e['ia'])} if e.get('ia') else {}),
+                **({'s': e['t']} if 't' in e else {}),
                 **{k: e[k] for k in ('r', 'seuil', 'sortie', 'via', 'raison', 'part', 'n', 'est') if k in e}})
         for l, after, before in a.retreat_sim:
             at = {'t': str(l['tick']), 'ia': str(l['army']), 'ok': str(bool(l.get('ok'))).lower(), 'raison': str(l.get('why') or '')}
