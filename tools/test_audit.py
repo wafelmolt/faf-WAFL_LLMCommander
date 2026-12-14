@@ -62,7 +62,8 @@ BRIDGE = """[WAFL] pont LLM v0.3.0 — auteur Wafèlmolt
 [repli] IA4 (AI: Gong Adaptive) repli général : fin (forces reconstituées)
 [repli] IA4 (AI: Gong Adaptive) groupe Z3 formé : 12 unités (10, 20)
 [repli] IA4 (AI: Gong Adaptive) groupe aérien CHASSE-Z1 fusion : 8 unités (1, 2), 2 unités absorbées
-[repli] IA4 (AI: Gong Adaptive) groupe Z3 disparu : 9 unités (10, 20)
+[repli] t=1234 IA4 (AI: Gong Adaptive) groupe Z3 disparu : 9 unités (10, 20), successeur Z4
+[repli] t=1300 IA4 (AI: Gong Adaptive) groupe aérien FRAPPE-C disparu : 5 unités (3, 4), sans successeur
 [vue] IA4 (AI: Gong Adaptive) → frapper le blob 7 : refusé (blob 7 absent du dernier relevé d'équipe (disparu ou plus vu) ; à la place : zone SE (3 mobile(s) vus : terre 3, air 0, mer 0))
 [vue] IA4 (AI: Gong Adaptive) éclairage de la zone E : part vue de l'air 20 % < seuil 45 %
 [vue] IA4 (AI: Gong Adaptive) éclairage de la zone E : fin (part vue rétablie)
@@ -103,6 +104,8 @@ def main():
         assert (rp.get('retreatOk'), rp.get('retreatRefuse'), rp.get('ecoGuard'), rp.get('turtle')) == ('1', '1', '1', '1'), rp.attrib
         ev = {(e.get('evt'), e.get('nature')): e for e in r.iter(NS + 'evenement')}
         assert ev[('formation', 'terre')].get('n') == '12' and ev[('disparition', 'terre')].get('n') == '9', ev.keys()
+        assert ev[('disparition', 'terre')].get('s') == '1234' and ev[('disparition', 'terre')].get('raison') == 'successeur Z4'
+        assert ev[('disparition', 'air')].get('raison') == 'sans successeur', ev[('disparition', 'air')].attrib
         assert ev[('fusion', 'air')].get('raison') == '2 unités absorbées' and ev[('fusion', 'air')].get('groupe') == 'CHASSE-Z1'
         codes = {c.get('code') for c in r.iter(NS + 'constat')}
         assert {'erreurs_http', 'repli_bilan', 'repli_groupe_perdu', 'repli_refuse_par_le_jeu', 'cibles_virtuelles', 'cibles_perimees'} <= codes, codes

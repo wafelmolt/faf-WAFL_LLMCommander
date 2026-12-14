@@ -407,6 +407,9 @@ fn replis(a: &Audit) -> El {
         if let Some(ia) = ev.ia.filter(|i| *i != 0) {
             e.set("ia", ia.to_string());
         }
+        if let Some(t) = ev.field("t") {
+            e.set("s", t);
+        }
         for k in ["r", "seuil", "sortie", "via", "raison", "part", "n", "est"] {
             if let Some(v) = ev.field(k) {
                 e.set(k, v);
