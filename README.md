@@ -1,11 +1,11 @@
-# [WAFL] LLM Commander — 0.2.0-preview
+# [WAFL] LLM Commander — 0.3.0-preview
 
 🇫🇷 [Version française](README.fr.md)
 
 Bridge between a FAF game and an LLM. An allied AI answers in chat and drives its levers
 (group orders, gifts, production, posture, ACU, economy, research, roles) through tool calls.
-Current version: `VERSION` file (`0.2.0-preview` "Colossus", pre-release;
-`version = 0.2` in `mod_info.lua`). History: [`CHANGELOG.md`](CHANGELOG.md).
+Current version: `VERSION` file (`0.3.0-preview` "Ythotha", pre-release;
+`version = 0.3` in `mod_info.lua`). History: [`CHANGELOG.md`](CHANGELOG.md).
 
 > Note: the in-game keywords the AI and players use (`ordre`, `don`, `production`, `posture`, `acu`, `eco`,
 > `recherche`, `role`, `dire`, `[[defendre ZONE]]`, `ia ping`…) are kept in French, as they are in the code.
