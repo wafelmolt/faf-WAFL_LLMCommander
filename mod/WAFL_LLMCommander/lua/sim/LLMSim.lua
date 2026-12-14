@@ -185,6 +185,31 @@ local function FeatTag(u)
     return nil
 end
 
+--- Sites ennemis (issue #114) : categorie d'une structure, pour les cibles virtuelles.
+--- eco = production de masse/energie, def = defense (tourelles, DCA, boucliers, torpilles),
+--- lr = longue portee (artillerie, lance-missiles). Calcule une fois, a la decouverte de la fiche.
+WAFL_LLMSite = { CELL = 60, MAX = 12 }
+WAFL_LLMSite.TAGS = {
+    { 'lr', function() return Memo('site_lr', function() return categories.STRUCTURE * (categories.ARTILLERY + categories.NUKE * categories.SILO + categories.TACTICALMISSILEPLATFORM) end) end },
+    { 'eco', function() return Memo('site_eco', function() return categories.STRUCTURE * (categories.MASSEXTRACTION + categories.MASSFABRICATION + categories.HYDROCARBON + categories.ENERGYPRODUCTION) end) end },
+    { 'def', function() return Memo('site_def', function() return categories.STRUCTURE * (categories.DEFENSE + categories.SHIELD) end) end },
+}
+function WAFL_LLMSite.Tag(u)
+    for _, t in ipairs(WAFL_LLMSite.TAGS) do
+        local ok, yes = pcall(function() return EntityCategoryContains(t[2](), u) end)
+        if ok and yes then return t[1] end
+    end
+    return false
+end
+
+--- Cout en masse d'une unite (blueprint) : poids d'un site.
+function WAFL_LLMSite.Cost(u)
+    local ok, bp = pcall(u.GetBlueprint, u)
+    local eco = ok and bp and bp.Economy
+    return eco and eco.BuildCostMass or 0
+end
+
+
 local function UpdateKnown(i, brain, visibleUnits, now, prevTick)
     local book = Known[i]
     if not book then book = {}; Known[i] = book end
@@ -194,6 +219,7 @@ local function UpdateKnown(i, brain, visibleUnits, now, prevTick)
         if not f then
             local m, e = Production(u)
             f = { unit = u, army = u:GetArmy(), kind = Kind(u), m = m, e = e }
+            if f.kind == 'struct' then f.site, f.cost = WAFL_LLMSite.Tag(u), WAFL_LLMSite.Cost(u) end
             book[id] = f
         end
         -- position du releve precedent : sert a savoir si l'unite se rapproche d'un point
@@ -293,11 +319,16 @@ local function TeamIntel(i, brain, markBlobs)
     end
     for _, u in ipairs(units) do
         if scanned >= MAX_SCAN then break end
+        -- les armees civiles (structures et unites neutres de la carte) ne sont jamais des cibles ni des menaces
+        if not u.Dead and ArmyIsCivilian(u:GetArmy()) then
+            -- ignoree : ne compte ni dans les totaux, ni dans le carnet, ni dans le plafond de balayage
+        else
         scanned = scanned + 1
         if not u.Dead then
             local k = Kind(u)
             if total[k] then total[k] = total[k] + 1 end
             if TeamVisible(u, i, mates) then table.insert(visible, u) end
+        end
         end
     end
     if IntelStage < 3 then return EmptyIntel(i) end --#DEBUG
@@ -389,6 +420,8 @@ local function TeamIntel(i, brain, markBlobs)
     if IntelStage < 6 then return { army = i, zones = out, near = near, enemies = seen, levers = lv, blobs = blobs, poi = poi } end --#DEBUG
     local okf, forces = pcall(Forces, i)
     if not okf then Json.Emit('err', { where = 'forces', msg = tostring(forces) }); forces = nil end
+    local oks, sites = pcall(Sites, i)
+    if not oks then Json.Emit('err', { where = 'sites', msg = tostring(sites) }); sites = nil end
     local feats = PendingFeats[i]
     PendingFeats[i] = nil
     if IntelStage < 7 then markBlobs = false end --#DEBUG
@@ -400,9 +433,39 @@ local function TeamIntel(i, brain, markBlobs)
     local okw, power = pcall(PowerIntel, i, now)
     if not okw then Json.Emit('err', { where = 'power', msg = tostring(power) }); power = nil end
     return { army = i, zones = out, near = near, enemies = seen, levers = lv, poi = poi, forces = forces,
-        feats = feats, blobs = blobs, share = ShareOut(i), power = power }
+        feats = feats, blobs = blobs, share = ShareOut(i), power = power, sites = sites }
 end
 
+
+--- Amas de structures ennemies connues par categorie (eco, def, lr), pour les cibles virtuelles
+--- (issue #114). Une structure n'est retiree du carnet que si sa destruction a ete vue : un amas
+--- qui disparait est donc bien detruit. Grille de WAFL_LLMSite.CELL ; les plus lourds d'abord, WAFL_LLMSite.MAX au plus.
+function Sites(i)
+    local cells = {}
+    for _, f in pairs(Known[i] or {}) do
+        if f.kind == 'struct' and f.site and f.pos then
+            local key = f.site .. ':' .. math.floor(f.pos[1] / WAFL_LLMSite.CELL) .. ':' .. math.floor(f.pos[3] / WAFL_LLMSite.CELL)
+            local c = cells[key]
+            if not c then
+                c = { k = f.site, n = 0, sx = 0, sz = 0, m = 0, o = f.army, key = key }
+                cells[key] = c
+            end
+            c.n = c.n + 1
+            c.sx = c.sx + f.pos[1]
+            c.sz = c.sz + f.pos[3]
+            c.m = c.m + (f.cost or 0)
+        end
+    end
+    local list = {}
+    for _, c in pairs(cells) do table.insert(list, c) end
+    table.sort(list, function(a, b) if a.m ~= b.m then return a.m > b.m end return a.key < b.key end)
+    local out = {}
+    for n = 1, math.min(table.getn(list), WAFL_LLMSite.MAX) do
+        local c = list[n]
+        table.insert(out, { k = c.k, x = Round(c.sx / c.n), z = Round(c.sz / c.n), n = c.n, m = Round(c.m), o = c.o })
+    end
+    return out
+end
 
 --------------------------------------------------------------------------------
 -- Points cles : ACU, SACU, experimentaux, defenses antimissiles, lance-missiles
@@ -863,6 +926,17 @@ end
 
 --- Groupes de combat mobiles de l'armee i, par zone : nombre, masse, reserve moyenne de
 --- ravitaillement et unites a sec. Sert au tableau d'arbitrage du pont.
+-- Roles aeriens du repli par groupe (issue #111) : chasse = anti-air, frappe = bombardiers, canonnieres, torpilleurs.
+-- Globale (limite de 200 locales par fonction en Lua 5.0).
+function AirCat(role)
+    return Memo('air_' .. role, function()
+        if role == 'chasse' then
+            return categories.AIR * categories.ANTIAIR - categories.BOMBER - categories.GROUNDATTACK - categories.EXPERIMENTAL
+        end
+        return categories.AIR * (categories.BOMBER + categories.GROUNDATTACK) - categories.EXPERIMENTAL
+    end)
+end
+
 function Forces(i)
     local brain = ArmyBrains[i]
     local cat = Memo('combat_nosacu', function()
@@ -871,6 +945,7 @@ function Forces(i)
     end)
     local units = brain:GetListOfUnits(cat, false) or {}
     local zones, order = {}, {}
+    local nowS = GetGameTimeSeconds()
     for n, u in ipairs(units) do
         if n > MAX_FORCES then break end
         if not u.Dead then
@@ -878,7 +953,7 @@ function Forces(i)
             local zn = ZoneOf(pos[1], pos[3])
             local g = zones[zn]
             if not g then
-                g = { zone = zn, n = 0, m = 0, x = 0, z = 0, air = 0, rn = 0, rs = 0, dry = 0 }
+                g = { zone = zn, n = 0, m = 0, x = 0, z = 0, air = 0, rn = 0, rs = 0, dry = 0, land = 0, lfree = 0, lx = 0, lz = 0, l2 = 0, ac = 0, acx = 0, acz = 0, af = 0, afx = 0, afz = 0 }
                 zones[zn] = g
                 table.insert(order, zn)
             end
@@ -886,7 +961,27 @@ function Forces(i)
             g.m = g.m + Profile(u).m
             g.x = g.x + pos[1]
             g.z = g.z + pos[3]
-            if EntityCategoryContains(categories.AIR, u) then g.air = g.air + 1 end
+            if EntityCategoryContains(categories.AIR, u) then
+                g.air = g.air + 1
+                -- roles aeriens (repli par groupe, issue #111) : chasse (anti-air) et frappe (bombardiers, canonnieres, torpilleurs) ; sommes seulement
+                if EntityCategoryContains(AirCat('chasse'), u) then
+                    g.ac = g.ac + 1; g.acx = g.acx + pos[1]; g.acz = g.acz + pos[3]
+                elseif EntityCategoryContains(AirCat('frappe'), u) then
+                    g.af = g.af + 1; g.afx = g.afx + pos[1]; g.afz = g.afz + pos[3]
+                end
+            end
+
+            -- terrestres seulement : centre et dispersion (repli par groupe, issue #106) ; sommes, aucune liste gardee
+            if EntityCategoryContains(Memo('land_only', function() return categories.LAND end), u) then
+                g.land = g.land + 1
+                g.lx = g.lx + pos[1]
+                g.lz = g.lz + pos[3]
+                g.l2 = g.l2 + pos[1] * pos[1] + pos[3] * pos[3]
+                -- prenables par un repli : meme categorie que l'ordre, terminees, hors mission longue (compte seulement)
+                if LLMRetreat.LandCat() and EntityCategoryContains(LLMRetreat.LandCat(), u) and u:GetFractionComplete() >= 1 and not LLMRetreat.Busy(u, nowS) then
+                    g.lfree = g.lfree + 1
+                end
+            end
             local res = Reserve(u)
             if res then
                 g.rn = g.rn + 1
@@ -900,6 +995,16 @@ function Forces(i)
         local g = zones[zn]
         local e = { zone = zn, n = g.n, m = Round(g.m), x = Round(g.x / g.n), z = Round(g.z / g.n), air = g.air }
         if g.rn > 0 then e.res = Round(g.rs / g.rn); e.dry = g.dry end
+        if g.land > 0 then
+            local cx, cz = g.lx / g.land, g.lz / g.land
+            e.land = g.land
+            e.lfree = g.lfree
+            e.lx = Round(cx)
+            e.lz = Round(cz)
+            e.gr = Round(math.sqrt(math.max(0, g.l2 / g.land - cx * cx - cz * cz)))  -- rayon quadratique moyen
+        end
+        if g.ac > 0 then e.ac = g.ac; e.acx = Round(g.acx / g.ac); e.acz = Round(g.acz / g.ac) end
+        if g.af > 0 then e.af = g.af; e.afx = Round(g.afx / g.af); e.afz = Round(g.afz / g.af) end
         table.insert(out, e)
     end
     table.sort(out, function(a, b) return a.m > b.m end)
@@ -974,7 +1079,13 @@ function PowerIntel(i, now)
                         local air = EntityCategoryContains(categories.AIR, u)
                         local pos = u:GetPosition()
                         Power.AddUnit(own, p, okh and hp or p.hp, alpha, air, true)
-                        Power.AddUnit(PowerZone(zones, ZoneOf(pos[1], pos[3])).own, p, okh and hp or p.hp, alpha, air, true)
+                        local pz = PowerZone(zones, ZoneOf(pos[1], pos[3]))
+                        Power.AddUnit(pz.own, p, okh and hp or p.hp, alpha, air, true)
+                        -- chasse : nos unites aeriennes anti-air seules (classe aa de pz.ach), pour le repli par groupe air
+                        if air and p.da > 0 then
+                            pz.ach = pz.ach or Power.NewSide()
+                            Power.AddUnit(pz.ach, p, okh and hp or p.hp, alpha, true, true)
+                        end
                     end
                 end
             end
@@ -1031,6 +1142,9 @@ function PowerIntel(i, now)
                 e[k] = { o = Power.Out(z.own[k]), e = Power.Out(z.en[k]) }
             end
         end
+        -- anti-air ennemi vu (mobiles) et notre chasse : adversaire et force du repli par groupe air
+        if z.en.aa.n > 0 then e.aae = Power.Out(z.en.aa); any = true end
+        if z.ach then e.ach = Power.Out(z.ach.aa); any = true end
         if any then table.insert(zout, e) end
     end
     table.sort(zout, function(a, b) return a.z < b.z end)
@@ -1170,6 +1284,15 @@ function LobbyTeam(brain)
     return setup and setup.Team and (setup.Team - 1) or 0
 end
 
+--- Choix du lobby pour une IA (option de joueur WAFL_LLM) : identifiant de modele (chaine),
+--- 'default' pour l'ancienne case cochee (true, PR #86), nil si non pilotee.
+local function LobbyLLM(setup)
+    local v = setup and setup.WAFL_LLM
+    if v == true then return 'default' end
+    if type(v) == 'string' and v ~= '' then return v end
+    return nil
+end
+
 local function ArmySummary(i, brain)
     local s = {
         i = i,
@@ -1184,6 +1307,8 @@ local function ArmySummary(i, brain)
         local ok, pers = pcall(function() return rawget(brain, 'M28ChatPers') end)
         if ok and type(pers) == 'number' then s.pers = pers end
     end
+    local setup = ScenarioInfo and ScenarioInfo.ArmySetup and ScenarioInfo.ArmySetup[brain.Name]
+    s.llm = LobbyLLM(setup)   -- modele choisi dans le lobby ; le pont prend le defaut si absent ou inconnu
     s.allies = {}
     for j, other in ipairs(ArmyBrains) do
         if j ~= i and not ArmyIsCivilian(j) and IsAlly(i, j) then
@@ -1224,7 +1349,7 @@ end
 local function PilotedMode()
     local o = ScenarioInfo and ScenarioInfo.Options and ScenarioInfo.Options.WAFL_LLM_Piloted
     if o == 'none' or o == 'all' then return o end
-    if type(o) == 'string' and string.find(o, '^team[1-8]$') then return o end
+    if o == 'slots' or (type(o) == 'string' and string.find(o, '^team[1-8]$')) then return o end
     return 'allies'
 end
 
@@ -1261,6 +1386,10 @@ local function TalksToHumans(i, brain)
     local mode = PilotedMode()
     if mode == 'none' then return false end
     if mode == 'all' then return true end
+    if mode == 'slots' then
+        local setup = ScenarioInfo and ScenarioInfo.ArmySetup and ScenarioInfo.ArmySetup[brain.Name]
+        return LobbyLLM(setup) ~= nil
+    end
     local n = tonumber(string.sub(mode, 5))   -- 'teamN' : equipe N du lobby
     if string.sub(mode, 1, 4) == 'team' and n then return InLobbyTeam(i, brain, n) end
     return TeamHasHuman(i)
@@ -1411,11 +1540,22 @@ local ACU_BASE_MASS = 4000       -- masse de base d'un ACU (hors ameliorations) 
 local ACU_VICTORY_MULT = 3       -- majoration de la valeur de perte si la victoire depend de l'ACU (Victory = demoralization)
 -- { motif Lua sur le nom d'amelioration (insensible a la casse), classe, coefficient de valeur tactique par masse }
 local ACU_CLASSES = {
+    -- ordre : le premier motif qui colle gagne ('nuke' avant 'missile' : TacticalNukeMissile est strategique)
+    { 'nuke', 'strategique', 1.0 },
     { 'cannon', 'dps', 1.2 }, { 'rateoffire', 'dps', 1.2 }, { 'cooling', 'dps', 1.2 },
     { 'laser', 'dps', 1.2 }, { 'blast', 'dps', 1.2 }, { 'overcharge', 'dps', 1.0 }, { 'missile', 'dps', 1.0 },
-    { 'nuke', 'strategique', 1.0 }, { 'shield', 'survie', 1.0 }, { 'stabli', 'survie', 1.0 }, { 'repair', 'survie', 1.0 },
-    { 'regen', 'survie', 1.0 }, { 'barrier', 'survie', 1.0 }, { 'tele', 'mobilite', 0.6 }, { 'speed', 'mobilite', 0.6 },
+    -- Legacy ACU : armes (Left/Right comptent chacune), bonus de degats/portee/rayon, torpilles, AA, orbital, stun
+    { 'plasma', 'dps', 1.2 }, { 'minigun', 'dps', 1.2 }, { 'ripper', 'dps', 1.2 }, { 'megacanon', 'dps', 1.2 },
+    { 'powerup', 'dps', 1.0 }, { 'highrange', 'dps', 1.0 }, { 'ordnance', 'dps', 1.0 }, { 'orbital', 'dps', 1.0 },
+    { 'torpedo', 'dps', 1.0 }, { 'stunfield', 'dps', 1.0 }, { 'antiair', 'dps', 1.0 },
+    { 'shield', 'survie', 1.0 }, { 'stabli', 'survie', 1.0 }, { 'stabil', 'survie', 1.0 }, { 'repair', 'survie', 1.0 },
+    { 'regen', 'survie', 1.0 }, { 'barrier', 'survie', 1.0 },
+    { 'armor', 'survie', 1.0 }, { 'health', 'survie', 1.0 }, { 'hunker', 'survie', 1.0 }, { 'integrity', 'survie', 1.0 },
+    -- Necro : ressuscite chaque unite une fois (Thibaud, 12/12) ; Recovery : bouton de retour (a etalonner)
+    { 'necro', 'soutien', 1.0 }, { 'recovery', 'soutien', 0.5 },
+    { 'tele', 'mobilite', 0.6 }, { 'speed', 'mobilite', 0.6 },
     { 'resourceall', 'eco', 0.4 }, { 'engineering', 'build', 0.3 }, { 'pod', 'build', 0.3 },
+    { 'snbattery', 'logistique', 0.3 }, { 'snrelay', 'logistique', 0.3 },
     { 'stealth', 'intel', 0.2 }, { 'cloak', 'intel', 0.2 }, { 'sensor', 'intel', 0.2 }, { 'radar', 'intel', 0.2 },
     { 'jammer', 'intel', 0.2 }, { 'intel', 'intel', 0.2 },
 }
@@ -1538,6 +1678,7 @@ local function AcuDied(e, how)
             window_s = ACU_DEATH_WINDOW, own_delta = Round(own_delta), base = Round(base), blast = Round(blast),
             foe_delta = Round(foe1 - foe0), net = Round(blast - rec.value_loss),
             foes_n = ctx.foes_n, foes_mass = ctx.foes_mass, push = rec.push, tick = GetGameTick(),
+            trace = rec.ring,
         })
         AcuWatch[e] = nil
     end)
@@ -1561,6 +1702,7 @@ local function AcuTick()
                     local old = AcuWatch[e]
                     snap.nick = AcuNote(brain)
                     snap.born = old and old.born or now
+                    snap.ring = old and old.ring   -- trajectoire (AcuCmdTick), issue #162
                     snap.reported = old and old.reported
                     snap.sig = tostring(snap.enh_n) .. ':' .. tostring(snap.cost)
                     local push = brain.WAFL_ACUPushUntil
@@ -1586,7 +1728,7 @@ local function AcuTick()
                         snap.reported = now
                         local out = {}
                         for k, v in pairs(snap) do out[k] = v end
-                        out.reported = nil; out.born = nil; out.sig = nil; out.dead = nil
+                        out.reported = nil; out.born = nil; out.sig = nil; out.dead = nil; out.ring = nil
                         out.t = Round(now); out.tick = GetGameTick(); out.why = not old and 'nouveau' or (old.sig ~= snap.sig and 'amelioration' or 'periodique')
                         Json.Emit('acu', out)
                     end
@@ -1655,6 +1797,16 @@ local function AcuCmdTick()
                         end
                         ord = table.concat(o, ' | ')
                         u.WAFL_OrderLog = nil
+                    end
+                    -- trajectoire des 60 dernieres secondes (PV %, ordre en tete, appelants M28), jointe a `acu_death`
+                    local watch = AcuWatch[e]
+                    local ring = watch and watch.ring
+                    if watch and not ring then ring = {}; watch.ring = ring end
+                    local mh = u:GetMaxHealth()
+                    if ring then
+                        table.insert(ring, { t = Round(now), hp = mh and mh > 0 and math.floor(u:GetHealth() / mh * 100) or nil,
+                            cmd = sig, ord = ord })
+                        if table.getn(ring) > 30 then table.remove(ring, 1) end
                     end
                     local old = AcuCmd[e]
                     if not old then
@@ -1909,7 +2061,9 @@ end
 local function StateThread()
     WaitSeconds(2)
     SetCadence(ScenarioInfo and ScenarioInfo.Options and ScenarioInfo.Options.WAFL_LLM_StatePeriod)
-    Json.Emit('sim_hello', { proto = PROTOCOL, tick = GetGameTick(), state_period = Cad.secs, trend_secs = Cad.trend })
+    local modVersion = import('/mods/WAFL_LLMCommander/lua/Version.lua').VERSION
+    LOG('[WAFL] LLM Commander mod ' .. modVersion)
+    Json.Emit('sim_hello', { mod = modVersion, proto = PROTOCOL, tick = GetGameTick(), state_period = Cad.secs, trend_secs = Cad.trend })
     --#DEBUG-BEGIN
     -- Bissection de la memoire (mesure) : WAFL_LLM_Bisect = full (tout), state (etat + sonde, sans leviers ni
     -- releves ACU), etapes (comme state, avec le renseignement active par paliers de 4 min) ou probe (sonde seule). Defaut full : comportement inchange.
@@ -2063,6 +2217,121 @@ Actions.say = function(a)
     return nil
 end
 
+-- Marqueurs des cibles virtuelles (issues #114, #147) : le pont envoie la liste COMPLETE a afficher pour une
+-- armee (liste vide = tout retirer). Le sim ne pose plus de ping (SimPing : 1 ping/s/armee, 15 marqueurs/armee,
+-- le surplus est jete en silence) : il publie la liste dans Sync.WAFL_POIMarks et l'UI de chaque client la dessine
+-- (lua/ui/POIMarks.lua) pour les allies de l'armee et les observateurs.
+WAFL_LLMVMarks = { MAX = 8, own = {} }
+Actions.vmarks = function(a)
+    if not FindAIBrain(a.army) then return 'armee inconnue' end
+    local want = {}
+    for n, it in ipairs(type(a.items) == 'table' and a.items or {}) do
+        if n > WAFL_LLMVMarks.MAX then break end
+        local x, z = tonumber(it.x), tonumber(it.z)
+        if x and z and type(it.text) == 'string' then table.insert(want, { x = x, y = GetSurfaceHeight(x, z), z = z, text = string.sub(it.text, 1, 40) }) end
+    end
+    if type(a.items) ~= 'table' then LOG('[WAFL LLM] marqueurs POI : armee ' .. tostring(a.army) .. ' champ items de type ' .. type(a.items)) end
+    local old = WAFL_LLMVMarks.own[a.army] or {}
+    WAFL_LLMVMarks.own[a.army] = want
+    Sync.WAFL_POIMarks = Sync.WAFL_POIMarks or {}
+    table.insert(Sync.WAFL_POIMarks, { army = a.army, items = want })
+    LOG('[WAFL LLM] marqueurs POI : armee ' .. tostring(a.army) .. ' ' .. table.getn(old) .. ' -> ' .. table.getn(want)
+        .. ' a ' .. string.format('%.0f', GetGameTimeSeconds()) .. ' s')
+    return nil
+end
+
+-- Suivi des ACU etiquetes pour l'UI : GetUnitById ne rend l'ACU que s'il est « connu » du client (rien tant
+-- que le brouillard le cache, 28265575 et 28266701). Le sim sait, pour chaque joueur humain, si l'ACU est vu
+-- MAINTENANT (blip:IsSeenNow / IsOnOmni), ou allie de l'IA : il n'envoie la position qu'a ce moment-la, avec l'armee destinataire ; chaque
+-- client ne lit que l'entree de son armee. Rien n'est envoye pour un ACU non vu : pas de fuite de renseignement.
+-- Etat par (ACU, joueur) : « vu » / « non vu » ; message a chaque changement d'etat et, tant que vu, quand
+-- l'ACU a bouge de plus de 2 unites. La boucle echantillonne l'etat a 1 s (le sim n'a pas d'evenement de vision).
+-- (pas de local : le chunk du fichier est a la limite des 200 locales de Lua 5.0)
+TagPos = { units = {}, running = false }   -- global du module
+function TagPos.Thread()
+    while true do
+        WaitSeconds(1)
+        for id, rec in pairs(TagPos.units) do
+            local unit = rec.unit
+            if not unit or IsDestroyed(unit) or unit.Dead then
+                TagPos.units[id] = nil
+            else
+                local pos = unit:GetPosition()
+                for i, brain in ipairs(ArmyBrains) do
+                    if brain.BrainType == 'Human' and pos then
+                        -- allie de l'IA : il la voit toujours ; sinon il faut une vue directe ou omni (pas le radar : position floue)
+                        local seen = (i == rec.army) or IsAlly(i, rec.army)
+                        if not seen then
+                            local blip = unit:GetBlip(i)
+                            seen = blip and (blip:IsSeenNow(i) or blip:IsOnOmni(i)) and true or false
+                        end
+                        local st = rec.view[i]
+                        if seen then
+                            if st then st.miss = 0 end
+                            local moved = (not st) or (not st.seen)
+                                or math.abs(pos[1] - st.x) + math.abs(pos[3] - st.z) > 2
+                            if moved then
+                                rec.view[i] = { seen = true, x = pos[1], z = pos[3] }
+                                Sync.WAFL_ModelPos = Sync.WAFL_ModelPos or {}
+                                table.insert(Sync.WAFL_ModelPos, { id = id, a = i, seen = true, x = pos[1], y = pos[2], z = pos[3] })
+                            end
+                        elseif st and st.seen then
+                            -- hysteresis : un ACU a la limite de la vue clignote ; il faut 3 releves de suite sans le voir
+                            -- (compteur, pas un delai) pour le declarer perdu
+                            st.miss = (st.miss or 0) + 1
+                            if st.miss >= 3 then
+                                rec.view[i] = { seen = false, x = st.x, z = st.z }
+                                Sync.WAFL_ModelPos = Sync.WAFL_ModelPos or {}
+                                table.insert(Sync.WAFL_ModelPos, { id = id, a = i, seen = false })
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+function TagPos.Track(acu, army)
+    TagPos.units[acu.EntityId] = { unit = acu, army = army, view = {} }
+    if not TagPos.running then
+        TagPos.running = true
+        ForkThread(TagPos.Thread)
+    end
+end
+
+-- Annonce du modele qui pilote une IA : chat « tous » visible de chaque joueur (0.3).
+-- Les noms d'IA ne sont jamais modifies ; l'etiquette sur l'ACU est une etape a part.
+Actions.announce = function(a)
+    local brain = FindAIBrain(a.army)
+    if not brain then return 'armee inconnue' end
+    if type(a.label) ~= 'string' or a.label == '' then return 'modele vide' end
+    local text = type(a.text) == 'string' and a.text or a.label
+    if string.len(text) > MAX_TEXT then text = string.sub(text, 1, MAX_TEXT) end
+    import('/lua/SimSyncUtils.lua').SyncAIChat({ group = 'all', text = text, sender = brain.Nickname })
+    -- etiquette flottante sur l'ACU (dessinee par l'UI de chaque client, lue dans Sync.WAFL_ModelTags) ;
+    -- l'ACU peut ne pas exister encore a l'annonce : on le cherche pendant 30 s
+    local army, label, icon = a.army, a.label, a.icon
+    ForkThread(function()
+        for _ = 1, 60 do
+            local acus = brain:GetListOfUnits(categories.COMMAND, false)
+            local acu = acus and acus[1]
+            if acu and acu.EntityId then
+                Sync.WAFL_ModelTags = Sync.WAFL_ModelTags or {}
+                local pos = acu:GetPosition()
+                table.insert(Sync.WAFL_ModelTags, { army = army, id = acu.EntityId, label = label, icon = icon,
+                    x = pos and pos[1], y = pos and pos[2], z = pos and pos[3] })
+                LOG('[WAFL LLM] etiquette ACU : armee ' .. tostring(army) .. ' ACU ' .. tostring(acu.EntityId))
+                TagPos.Track(acu, army)
+                return
+            end
+            WaitSeconds(0.5)
+        end
+        LOG('[WAFL LLM] etiquette ACU : pas d\'ACU trouve pour l\'armee ' .. tostring(army))
+    end)
+    return nil
+end
+
 -- Mesure du temps aller-retour : le pont compare le tick de reception au sien.
 Actions.ping = function(a)
     Json.Emit('pong', { tick = GetGameTick(), id = a.id })
@@ -2133,7 +2402,7 @@ end
 
 local function Lever(a, ok, why, quiet)
     Json.Emit('lever', { army = a.army, type = a.type, arg = a.kind or a.focus or a.phase or a.res or a.mode,
-        target = a.zone or a.to or (a.base and ('b' .. a.base)), ok = ok and true or false, why = why or '',
+        target = a.zone or a.to or (a.base and ('b' .. a.base)), group = a.group, ok = ok and true or false, why = why or '',
         quiet = quiet or nil, tick = GetGameTick() })
     if ok then return nil end
     return why
@@ -2692,6 +2961,12 @@ Actions.posture = function(a)
     if not brain then return Lever(a, false, 'armee inconnue') end
     local B = TryImport(DLAI .. 'DLAIBrain.lua')
     if not B or not B.WAFL_SetPhase then return Lever(a, false, 'DarkLegacyAI absent') end
+    if a.phase == 'NORMAL' then
+        -- fin d'une posture imposee (repli general) : DLAI reprend la main
+        if B.WAFL_ReleasePhase then pcall(B.WAFL_ReleasePhase, brain) end
+        Posture[ArmyIndexOf(brain)] = nil
+        return Lever(a, true, 'normal')
+    end
     if a.phase == 'RUSH' then
         local okg, whyg = OffenseGuard(ArmyIndexOf(brain), brain)
         if not okg then return Lever(a, false, whyg) end
@@ -2773,17 +3048,200 @@ Actions.eco = function(a)
     local i = ArmyIndexOf(brain)
     if a.mode == 'normal' then
         brain.WAFL_EcoUntil = nil
+        local guard = Eco[i] and Eco[i].guard
         Eco[i] = nil
-        RestoreFocus(i)
+        if not guard then RestoreFocus(i) end   -- la garde ne touche pas l'orientation
         return Lever(a, true, 'normal')
     end
     local minutes = math.max(1, math.min(MAX_MINUTES, tonumber(a.minutes) or 5))
+    if a.mode == 'guard' then
+        -- repli general (issue #115) : seulement le drapeau, sans posture TECH ni orientation tech
+        -- (ils contrediraient tortue + production defense). Pose/renouvele par le pont, retire a la sortie.
+        brain.WAFL_EcoUntil = GetGameTimeSeconds() + minutes * 60
+        Eco[i] = { untilTick = GetGameTick() + minutes * 600, guard = true }
+        return Lever(a, true, 'garde ' .. minutes .. ' min', true)
+    end
     local err = Actions.posture({ army = a.army, type = 'posture', phase = 'TECH', minutes = minutes, quiet = true })
     -- Actions.posture a deja emis son propre evenement ; on emet celui d'eco ensuite
     local f = Actions.focus({ army = a.army, type = 'focus', focus = 'tech', minutes = minutes })
     brain.WAFL_EcoUntil = GetGameTimeSeconds() + minutes * 60
     Eco[i] = { untilTick = GetGameTick() + minutes * 600 }
     return Lever(a, true, minutes .. ' min')
+end
+
+-- Repli d'un groupe terrestre (issue #106). Le pont calcule le groupe (centre, rayon) et decide de la fin :
+-- le sim ne fait qu'une recherche ponctuelle des unites a l'ordre, puis DLAIPlatoons.MarchAsPlatoon (DLAI
+-- n'est pas modifie) vers la base. Aucune liste n'est gardee hors de l'enregistrement du repli en cours.
+-- Parametres : army, mode ('start'|'end'), group (nom), x, z, r (groupe), cap (s, plafond de securite du pont).
+-- Les unites deja en mission (drapeau de micro de M28 actif, comme le poing) ne sont pas prises.
+-- shortcut: « fin » avant l'arrivee laisse la marche finir ; la retenue apres arrivee est levee au releve suivant.
+-- Table globale (limite de 200 locales par fonction en Lua 5.0, atteinte dans ce fichier) : constantes et fonctions dedans.
+LLMRetreat = {
+    by = {},                       -- army -> { [groupe] = { units, start (tick), timeout (s), cap (s), release } }
+    KEY = 'M28UnitSpecialMicroActive', RESET = 'M28UnitTimeToResetMicro',
+    MIN_UNITS = 6,                 -- DLAIPlatoons.MarchAsPlatoon refuse moins de 6 unites vivantes
+    SPEED = 1.5,                   -- u/s : borne basse de la vitesse, pour le delai de marche
+    -- Mission longue = drapeau de micro encore actif pour plus de LONG_S secondes. Le poing et les marches de DLAI
+    -- (MarchWatch) le reposent toutes les 5 s sur 15 s (reste 10 a 15 s) ; la micro de combat de M28 (esquive) le
+    -- pose pour 1 a 5 s. Seule une mission longue exclut une unite du repli (partie 28254878 : un groupe qui perd est
+    -- au combat, donc souvent en micro courte ; l'exclure vidait le repli).
+    LONG_S = 8,
+}
+
+function LLMRetreat.Busy(u, now)
+    return u[LLMRetreat.KEY] and (u[LLMRetreat.RESET] or 0) - now > LLMRetreat.LONG_S
+end
+
+-- Unites terrestres de combat que le repli peut prendre (meme categorie pour le compte du releve et pour l'ordre).
+function LLMRetreat.LandCat()
+    return Memo('retreat_land', function()
+        return categories.LAND * categories.MOBILE * (categories.DIRECTFIRE + categories.INDIRECTFIRE) - categories.COMMAND - categories.ENGINEER
+    end)
+end
+
+function LLMRetreat.Unflag(units)
+    local now = GetGameTimeSeconds()
+    for _, u in ipairs(units) do
+        if u and not u.Dead then
+            u[LLMRetreat.KEY] = false
+            u[LLMRetreat.RESET] = now
+        end
+    end
+end
+
+function LLMRetreat.Flag(units, now)
+    for _, u in ipairs(units) do
+        if u and not u.Dead then
+            u[LLMRetreat.KEY] = true
+            u[LLMRetreat.RESET] = now + 15
+        end
+    end
+end
+
+Actions.retreat = function(a)
+    local brain = FindAIBrain(a.army)
+    if not brain then return Lever(a, false, 'armee inconnue') end
+    local i = ArmyIndexOf(brain)
+    LLMRetreat.by[i] = LLMRetreat.by[i] or {}
+    if a.mode == 'end' then
+        local rec = LLMRetreat.by[i][a.group or '']
+        if rec then rec.release = true; LLMRetreat.Unflag(rec.units) end
+        return Lever(a, true, 'fin')
+    end
+    local air = a.kind == 'air'
+    local P = TryImport(DLAI .. 'DLAIPlatoons.lua')
+    if not air and (not P or not P.MarchAsPlatoon) then return Lever(a, false, 'DarkLegacyAI absent') end
+    local x, z = tonumber(a.x), tonumber(a.z)
+    local bx, bz = StartPos(brain)
+    if not x or not z or not bx then return Lever(a, false, 'centre ou base inconnus') end
+    local r = math.max(30, math.min(air and 200 or 100, tonumber(a.r) or 60))
+    local cap = math.max(60, math.min(900, tonumber(a.cap) or 900))
+    local now = GetGameTimeSeconds()
+    local cat = LLMRetreat.LandCat()
+    if air then cat = AirCat(a.role == 'chasse' and 'chasse' or 'frappe') end
+    local units = {}
+    local ok, near = pcall(brain.GetUnitsAroundPoint, brain, cat, { x, GetSurfaceHeight(x, z), z }, r, 'Ally')
+    for _, u in ipairs(ok and near or {}) do
+        local busy = LLMRetreat.Busy(u, now)
+        if not u.Dead and u:GetAIBrain() == brain and u:GetFractionComplete() >= 1 and not busy then
+            table.insert(units, u)
+        end
+    end
+    local n = table.getn(units)
+    if air then
+        -- ordres directs par unite (pas de peloton : une formation ralentit les bombardiers) ; le drapeau de micro de M28
+        -- est repose a chaque releve (LLMRetreat.Tick) tant que le pont ne termine pas le repli
+        if n < 1 then return Lever(a, false, 'aucune unité aérienne libre dans le groupe') end
+        IssueClearCommands(units)
+        IssueMove(units, { bx, GetSurfaceHeight(bx, bz), bz })
+        LLMRetreat.Flag(units, now)
+        LLMRetreat.by[i][a.group or ''] = { units = units, start = GetGameTick(), timeout = 0, cap = cap, air = true }
+        return Lever(a, true, n .. ' unités aériennes vers la base, plafond ' .. cap .. ' s')
+    end
+    if n < LLMRetreat.MIN_UNITS then
+        return Lever(a, false, 'moins de ' .. LLMRetreat.MIN_UNITS .. ' unités libres dans le groupe (' .. n .. ', les autres sont en mission longue)')
+    end
+    local dist = math.sqrt((bx - x) * (bx - x) + (bz - z) * (bz - z))
+    local timeout = math.max(60, math.min(300, math.ceil(dist / LLMRetreat.SPEED)))
+    local okm, marched = pcall(P.MarchAsPlatoon, brain, units, { bx, GetSurfaceHeight(bx, bz), bz }, false, timeout, cap)
+    if not okm or not marched then return Lever(a, false, 'DLAI a refusé la marche : ' .. tostring(marched)) end
+    LLMRetreat.by[i][a.group or ''] = { units = units, start = GetGameTick(), timeout = timeout, cap = cap }
+    return Lever(a, true, n .. ' unités vers la base, plafond ' .. cap .. ' s')
+end
+
+-- Attaque d'un groupe terrestre (issue #149). Meme voie d'execution que le repli : recherche ponctuelle des unites
+-- a l'ordre, puis DLAIPlatoons.MarchAsPlatoon en marche AGRESSIVE vers le barycentre ennemi de la zone cible.
+-- Le pont decide du depart et de la fin (etat Engage / Au contact / Libere) ; le sim n'attend aucun delai.
+-- Parametres : army, mode ('start'|'end'), group, x, z, r (groupe), zone (cible), cap (s, plafond de securite).
+-- Les unites en mission longue (meme regle que le repli) ne sont pas prises. Fin : retenue levee, DLAI reprend la main.
+LLMRetreat.atk = {}            -- army -> { [groupe] = { units, start (tick), cap (s), release } }
+Actions.attack = function(a)
+    local brain = FindAIBrain(a.army)
+    if not brain then return Lever(a, false, 'armee inconnue') end
+    local i = ArmyIndexOf(brain)
+    LLMRetreat.atk[i] = LLMRetreat.atk[i] or {}
+    if a.mode == 'end' then
+        local rec = LLMRetreat.atk[i][a.group or '']
+        if rec then rec.release = true; LLMRetreat.Unflag(rec.units) end
+        return Lever(a, true, 'fin')
+    end
+    local P = TryImport(DLAI .. 'DLAIPlatoons.lua')
+    if not P or not P.MarchAsPlatoon then return Lever(a, false, 'DarkLegacyAI absent') end
+    local x, z = tonumber(a.x), tonumber(a.z)
+    if not x or not z then return Lever(a, false, 'centre du groupe inconnu') end
+    local tx, tz
+    local c = Centroid[i] and Centroid[i][a.zone]
+    if c then tx, tz = c[1], c[2] else tx, tz = ZoneCenter(a.zone) end
+    if not tx then return Lever(a, false, 'cible inconnue') end
+    local r = math.max(30, math.min(100, tonumber(a.r) or 60))
+    local cap = math.max(60, math.min(900, tonumber(a.cap) or 900))
+    local now = GetGameTimeSeconds()
+    local units = {}
+    local ok, near = pcall(brain.GetUnitsAroundPoint, brain, LLMRetreat.LandCat(), { x, GetSurfaceHeight(x, z), z }, r, 'Ally')
+    for _, u in ipairs(ok and near or {}) do
+        if not u.Dead and u:GetAIBrain() == brain and u:GetFractionComplete() >= 1 and not LLMRetreat.Busy(u, now) then
+            table.insert(units, u)
+        end
+    end
+    local n = table.getn(units)
+    if n < LLMRetreat.MIN_UNITS then
+        return Lever(a, false, 'moins de ' .. LLMRetreat.MIN_UNITS .. ' unités libres dans le groupe (' .. n .. ', les autres sont en mission longue)')
+    end
+    local dist = math.sqrt((tx - x) * (tx - x) + (tz - z) * (tz - z))
+    local timeout = math.max(60, math.min(300, math.ceil(dist / LLMRetreat.SPEED)))
+    local okm, marched = pcall(P.MarchAsPlatoon, brain, units, { tx, GetSurfaceHeight(tx, tz), tz }, true, timeout, cap)
+    if not okm or not marched then return Lever(a, false, 'DLAI a refusé la marche : ' .. tostring(marched)) end
+    LLMRetreat.atk[i][a.group or ''] = { units = units, start = GetGameTick(), timeout = timeout, cap = cap }
+    return Lever(a, true, n .. ' unités à l\'attaque vers ' .. tostring(a.zone) .. ', plafond ' .. cap .. ' s')
+end
+
+-- Releve : retire la retenue des replis termines (jusqu'a la fin de la marche, qui la repose a l'arrivee)
+-- et oublie les enregistrements echus.
+function LLMRetreat.Tick()
+    local now = GetGameTick()
+    -- attaques : enregistrement oublie une fois la fin donnee (marche DLAI) ou le plafond depasse
+    for _, groups in pairs(LLMRetreat.atk) do
+        for id, rec in pairs(groups) do
+            if now >= rec.start + (rec.timeout + 15 + rec.cap) * 10 then groups[id] = nil end
+        end
+    end
+    for _, groups in pairs(LLMRetreat.by) do
+        for id, rec in pairs(groups) do
+            if rec.air then
+                -- air : drapeau repose tant que le repli dure ; fin = ordre du pont ou plafond de securite
+                if rec.release or now >= rec.start + rec.cap * 10 then
+                    LLMRetreat.Unflag(rec.units)
+                    groups[id] = nil
+                else
+                    LLMRetreat.Flag(rec.units, GetGameTimeSeconds())
+                end
+            else
+            if rec.release then LLMRetreat.Unflag(rec.units) end
+            local span = rec.timeout + 15 + (rec.release and 0 or rec.cap)
+            if now >= rec.start + span * 10 then groups[id] = nil end
+            end
+        end
+    end
 end
 
 -- Recherche Research Mode (RM) : met en file UN niveau d'une recherche de points de vie pour l'IA.
@@ -2918,6 +3376,7 @@ function EmitMem() MemProbe() end
 
 LeverTick = function()
     local now = GetGameTick()
+    LLMRetreat.Tick()
     for i = 1, table.getn(ArmyBrains) do
         local f = Focus[i]
         if f and (now >= f.untilTick or ArmyBrains[i]:IsDefeated()) then RestoreFocus(i) end

@@ -1,0 +1,894 @@
+<?xml version='1.0' encoding='utf-8'?>
+<audit xmlns="urn:wafl:llmcommander:audit:1" schemaVersion="1.1" partie="28254878" genere="2026-12-12T00:00:00Z">
+  <source log="game_28254878.log" pont="oui" versionMod="0.3.0-preview" versionPont="0.3.0-preview" commit="e78d80e" branche="release/0.3.0-preview" />
+  <armees>
+    <armee i="1" nom="Wafls" humain="true" llm="false" allies="3" />
+    <armee i="2" nom="Oum-Uyal (AI: Gong Adaptive)" humain="false" llm="true" allies="4" modele="Gemini 3.5 Flash-Lite" />
+    <armee i="3" nom="Tyo (AI: Gong Adaptive)" humain="false" llm="true" allies="1" modele="Haiku 5.5" />
+    <armee i="4" nom="Zan-Iavow (AI: Gong Adaptive)" humain="false" llm="true" allies="2" modele="DeepSeek V4 Flash" />
+  </armees>
+  <performance duree="2251" heapFinal="1089" heapMax="1089" fin="inconnue">
+    <echantillon jeu="302" vitesse="0.94" heap="736" />
+    <echantillon jeu="608" vitesse="0.95" heap="768" />
+    <echantillon jeu="909" vitesse="0.93" heap="864" />
+    <echantillon jeu="1212" vitesse="0.94" heap="960" />
+    <echantillon jeu="1513" vitesse="0.92" heap="960" />
+    <echantillon jeu="1824" vitesse="0.90" heap="1024" />
+    <echantillon jeu="2128" vitesse="0.88" heap="1056" />
+  </performance>
+  <pont lots="148" appliques="148" refuses="0" erreursLua="0" latenceMoyenne="0.5" />
+  <llm appels="112" ras="0" promessesRetirees="3" refus429="0" cout="0.1871" premierTexteMedian="831" fournisseur="Baidu / deepseek/deepseek-v4-flash ×5 | Claude Platform on AWS / anthropic/claude-haiku-5.5 ×36 | DeepInfra / deepseek/deepseek-v4-flash ×4 | Google / google/gemini-3.5-flash-lite ×62 | Relace / deepseek/deepseek-v4-flash ×4 | StreamLake / deepseek/deepseek-v4-flash ×1">
+    <appel type="alerte" n="6" premierTexteMedian="803" premierTexteMax="998" jetonsPromptMedian="3754" jetonsEntreeMedian="5733" />
+    <appel type="fait" n="7" premierTexteMedian="1037" premierTexteMax="2323" jetonsPromptMedian="2795" jetonsEntreeMedian="3549" />
+    <appel type="point" n="60" premierTexteMedian="799" premierTexteMax="17704" jetonsPromptMedian="6300" jetonsEntreeMedian="7687" />
+    <appel type="point" n="32" reflexion="true" premierTexteMedian="1133" premierTexteMax="15590" jetonsPromptMedian="6327" jetonsEntreeMedian="7830" />
+    <appel type="signal" n="1" premierTexteMedian="673" premierTexteMax="673" jetonsPromptMedian="4139" jetonsEntreeMedian="7813" />
+    <modele nom="DeepSeek V4 Flash" appels="14" reussites="14" erreursHttp="0" reessais="0" fournisseur="Baidu | DeepInfra | Relace | StreamLake" />
+    <modele nom="Gemini 3.5 Flash-Lite" appels="62" reussites="62" erreursHttp="0" reessais="0" fournisseur="Google" />
+    <modele nom="Haiku 5.5" appels="36" reussites="36" erreursHttp="0" reessais="0" fournisseur="Claude Platform on AWS" />
+  </llm>
+  <leviers marqueurs="28">
+    <levier t="1865" ia="3" type="focus" arg="land" cible="" ok="true" raison="5 min" />
+    <levier t="3646" ia="3" type="posture" arg="TECH" cible="" ok="true" raison="5 min" />
+    <levier t="3646" ia="3" type="focus" arg="tech" cible="" ok="true" raison="5 min" />
+    <levier t="3646" ia="3" type="eco" arg="on" cible="" ok="true" raison="5 min" />
+    <levier t="3751" ia="3" type="order" arg="strike" cible="C" ok="true" raison="" />
+    <levier t="4433" ia="2" type="order" arg="strike" cible="" ok="true" raison="" />
+    <levier t="4938" ia="3" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission)" />
+    <levier t="5023" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="5871" ia="3" type="order" arg="strike" cible="E" ok="true" raison="" />
+    <levier t="6671" ia="3" type="focus" arg="normal" cible="" ok="true" raison="fin" />
+    <levier t="6741" ia="2" type="retreat" arg="air" cible="" ok="true" raison="1 unités aériennes vers la base, plafond 900 s" />
+    <levier t="6932" ia="2" type="retreat" arg="air" cible="" ok="true" raison="2 unités aériennes vers la base, plafond 193 s" />
+    <levier t="6995" ia="2" type="order" arg="strike" cible="C" ok="true" raison="" />
+    <levier t="7051" ia="3" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (0, les autres sont en mission)" />
+    <levier t="7057" ia="3" type="focus" arg="land" cible="" ok="true" raison="5 min" />
+    <levier t="7057" ia="3" type="posture" arg="TECH" cible="" ok="true" raison="5 min" />
+    <levier t="7057" ia="3" type="focus" arg="tech" cible="" ok="true" raison="5 min" />
+    <levier t="7057" ia="3" type="eco" arg="on" cible="" ok="true" raison="5 min" />
+    <levier t="7221" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="7221" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="7323" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="7563" ia="3" type="order" arg="strike" cible="E" ok="true" raison="" />
+    <levier t="7731" ia="2" type="posture" arg="TECH" cible="" ok="true" raison="5 min" />
+    <levier t="7731" ia="2" type="focus" arg="tech" cible="" ok="true" raison="5 min" />
+    <levier t="7731" ia="2" type="eco" arg="on" cible="" ok="true" raison="5 min" />
+    <levier t="8037" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (4, les autres sont en mission)" />
+    <levier t="8222" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="8258" ia="3" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission)" />
+    <levier t="8264" ia="3" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission)" />
+    <levier t="8326" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="8329" ia="2" type="order" arg="defend" cible="NE" ok="false" raison="aucun ennemi vu près de la cible : ton pilote DLAI défend seul" />
+    <levier t="8649" ia="3" type="retreat" arg="air" cible="" ok="true" raison="6 unités aériennes vers la base, plafond 475 s" />
+    <levier t="8760" ia="3" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (0, les autres sont en mission)" />
+    <levier t="8763" ia="3" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (4, les autres sont en mission)" />
+    <levier t="9033" ia="2" type="posture" arg="TECH" cible="" ok="true" raison="5 min" />
+    <levier t="9033" ia="2" type="focus" arg="tech" cible="" ok="true" raison="5 min" />
+    <levier t="9033" ia="2" type="eco" arg="on" cible="" ok="true" raison="5 min" />
+    <levier t="9126" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="9126" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="9126" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="9132" ia="2" type="retreat" arg="air" cible="" ok="true" raison="3 unités aériennes vers la base, plafond 900 s" />
+    <levier t="9222" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="9242" ia="3" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (4, les autres sont en mission)" />
+    <levier t="9325" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="9343" ia="3" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (0, les autres sont en mission)" />
+    <levier t="9645" ia="3" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (1, les autres sont en mission)" />
+    <levier t="9648" ia="3" type="posture" arg="TECH" cible="" ok="true" raison="5 min" />
+    <levier t="9648" ia="3" type="focus" arg="tech" cible="" ok="true" raison="5 min" />
+    <levier t="9648" ia="3" type="eco" arg="on" cible="" ok="true" raison="5 min" />
+    <levier t="9724" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="9724" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="10032" ia="2" type="order" arg="strike" cible="C" ok="true" raison="" />
+    <levier t="10222" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="10337" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission)" />
+    <levier t="10340" ia="2" type="retreat" arg="start" cible="" ok="true" raison="7 unités vers la base, plafond 233 s" />
+    <levier t="10422" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="10526" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="10734" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission)" />
+    <levier t="10825" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="10935" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission)" />
+    <levier t="11024" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="11335" ia="4" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission)" />
+    <levier t="11423" ia="4" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="11548" ia="3" type="order" arg="strike" cible="S" ok="true" raison="" />
+    <levier t="11832" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (5, les autres sont en mission)" />
+    <levier t="11926" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="12071" ia="2" type="focus" arg="normal" cible="" ok="true" raison="fin" />
+    <levier t="12133" ia="2" type="order" arg="strike" cible="S" ok="true" raison="" />
+    <levier t="12237" ia="4" type="focus" arg="defence" cible="" ok="true" raison="5 min" />
+    <levier t="12333" ia="2" type="order" arg="strike" cible="O" ok="true" raison="" />
+    <levier t="12671" ia="3" type="focus" arg="normal" cible="" ok="true" raison="fin" />
+    <levier t="12931" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (3, les autres sont en mission)" />
+    <levier t="13135" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (4, les autres sont en mission)" />
+    <levier t="13140" ia="4" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (3, les autres sont en mission)" />
+    <levier t="13224" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="13265" ia="3" type="order" arg="strike" cible="C" ok="true" raison="" />
+    <levier t="13324" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="13522" ia="4" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="13933" ia="2" type="order" arg="strike" cible="" ok="true" raison="" />
+    <levier t="14030" ia="2" type="order" arg="strike" cible="S" ok="true" raison="" />
+    <levier t="14131" ia="2" type="order" arg="strike" cible="" ok="true" raison="" />
+    <levier t="14335" ia="2" type="order" arg="strike" cible="NO" ok="true" raison="" />
+    <levier t="14433" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission)" />
+    <levier t="14522" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="14649" ia="3" type="retreat" arg="air" cible="" ok="true" raison="9 unités aériennes vers la base, plafond 900 s" />
+    <levier t="14825" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="14837" ia="4" type="retreat" arg="start" cible="" ok="true" raison="6 unités vers la base, plafond 900 s" />
+    <levier t="14926" ia="4" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="14932" ia="2" type="retreat" arg="start" cible="" ok="true" raison="25 unités vers la base, plafond 900 s" />
+    <levier t="15027" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="15271" ia="4" type="focus" arg="normal" cible="" ok="true" raison="fin" />
+    <levier t="15413" ia="4" type="retreat" arg="air" cible="" ok="true" raison="2 unités aériennes vers la base, plafond 346 s" />
+    <levier t="15418" ia="4" type="posture" arg="TURTLE" cible="" ok="true" raison="5 min" />
+    <levier t="15418" ia="2" type="order" arg="strike" cible="" ok="true" raison="" />
+    <levier t="15429" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission)" />
+    <levier t="15531" ia="2" type="retreat" arg="air" cible="" ok="true" raison="9 unités aériennes vers la base, plafond 900 s" />
+    <levier t="15624" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="15624" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="15624" ia="4" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="15645" ia="3" type="posture" arg="TECH" cible="" ok="true" raison="5 min" />
+    <levier t="15645" ia="3" type="focus" arg="tech" cible="" ok="true" raison="5 min" />
+    <levier t="15645" ia="3" type="eco" arg="on" cible="" ok="true" raison="5 min" />
+    <levier t="16346" ia="3" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission)" />
+    <levier t="17536" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission)" />
+    <levier t="18038" ia="2" type="order" arg="strike" cible="S" ok="true" raison="" />
+    <levier t="18161" ia="3" type="retreat" arg="air" cible="" ok="true" raison="10 unités aériennes vers la base, plafond 900 s" />
+    <levier t="18226" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="18423" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="18671" ia="3" type="focus" arg="normal" cible="" ok="true" raison="fin" />
+    <levier t="18730" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (3, les autres sont en mission)" />
+    <levier t="18824" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="18832" ia="2" type="retreat" arg="air" cible="" ok="false" raison="aucune unité aérienne libre dans le groupe" />
+    <levier t="18924" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="19126" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="19344" ia="3" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (0, les autres sont en mission)" />
+    <levier t="19350" ia="3" type="posture" arg="TECH" cible="" ok="true" raison="6 min" />
+    <levier t="19350" ia="3" type="focus" arg="tech" cible="" ok="true" raison="6 min" />
+    <levier t="19350" ia="3" type="eco" arg="on" cible="" ok="true" raison="6 min" />
+    <levier t="19634" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (1, les autres sont en mission)" />
+    <levier t="19724" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="19796" ia="2" type="order" arg="strike" cible="" ok="true" raison="" />
+    <levier t="19843" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (4, les autres sont en mission)" />
+    <levier t="19938" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission)" />
+    <levier t="20026" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="20026" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="20540" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (4, les autres sont en mission)" />
+    <levier t="20626" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="20634" ia="2" type="retreat" arg="air" cible="" ok="true" raison="6 unités aériennes vers la base, plafond 900 s" />
+    <levier t="20639" ia="4" type="retreat" arg="air" cible="" ok="true" raison="5 unités aériennes vers la base, plafond 309 s" />
+    <levier t="20639" ia="2" type="posture" arg="TECH" cible="" ok="true" raison="5 min" />
+    <levier t="20639" ia="2" type="focus" arg="tech" cible="" ok="true" raison="5 min" />
+    <levier t="20639" ia="2" type="eco" arg="on" cible="" ok="true" raison="5 min" />
+    <levier t="20722" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="20722" ia="4" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="20948" ia="3" type="retreat" arg="air" cible="" ok="true" raison="10 unités aériennes vers la base, plafond 900 s" />
+    <levier t="21148" ia="3" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (3, les autres sont en mission)" />
+    <levier t="21533" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (3, les autres sont en mission)" />
+    <levier t="21538" ia="2" type="retreat" arg="air" cible="" ok="true" raison="1 unités aériennes vers la base, plafond 689 s" />
+    <levier t="21538" ia="4" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission)" />
+    <levier t="21623" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="21623" ia="4" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="21727" ia="2" type="order" arg="strike" cible="" ok="true" raison="" />
+    <levier t="21827" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" />
+    <levier t="21935" ia="2" type="order" arg="strike" cible="" ok="true" raison="" />
+  </leviers>
+  <dialogue messagesIA="9">
+    <demande t="385" joueur="Wafls" repondu="true" delai="1.1">ia ping<reponse>pong</reponse>
+    </demande>
+    <signal t="17375" joueur="Wafls" type="alert" zone="S" commente="true" />
+  </dialogue>
+  <tactique>
+    <ordre t="3751" ia="3" type="strike" zone="C" ennemisAvant="8" ennemis60s="11" ennemis120s="7" faible="false" pertesNous="890" pertesAdversaire="1892" pertesNousAvant="1007" pertesAdversaireAvant="613" />
+    <ordre t="5871" ia="3" type="strike" zone="E" ennemisAvant="11" ennemis60s="12" ennemis120s="15" faible="false" pertesNous="3541" pertesAdversaire="4792" pertesNousAvant="723" pertesAdversaireAvant="2148" />
+    <ordre t="6995" ia="2" type="strike" zone="C" ennemisAvant="32" ennemis60s="29" ennemis120s="15" faible="false" pertesNous="8983" pertesAdversaire="41083" pertesNousAvant="3366" pertesAdversaireAvant="2568" />
+    <ordre t="7563" ia="3" type="strike" zone="E" ennemisAvant="18" ennemis60s="35" ennemis120s="72" faible="false" pertesNous="42480" pertesAdversaire="10022" pertesNousAvant="3358" pertesAdversaireAvant="4237" />
+    <ordre t="10032" ia="2" type="strike" zone="C" ennemisAvant="20" ennemis60s="0" ennemis120s="1" faible="false" pertesNous="5355" pertesAdversaire="7679" pertesNousAvant="9120" pertesAdversaireAvant="42873" />
+    <ordre t="11548" ia="3" type="strike" zone="S" ennemisAvant="19" ennemis60s="4" ennemis120s="3" faible="false" pertesNous="10769" pertesAdversaire="10879" pertesNousAvant="6290" pertesAdversaireAvant="4363" />
+    <ordre t="12133" ia="2" type="strike" zone="S" ennemisAvant="75" ennemis60s="26" ennemis120s="1" faible="false" pertesNous="11697" pertesAdversaire="12335" pertesNousAvant="5932" pertesAdversaireAvant="8005" />
+    <ordre t="12333" ia="2" type="strike" zone="O" ennemisAvant="35" ennemis60s="9" ennemis120s="5" faible="false" pertesNous="11773" pertesAdversaire="12515" pertesNousAvant="7285" pertesAdversaireAvant="8408" />
+    <ordre t="13265" ia="3" type="strike" zone="C" ennemisAvant="13" ennemis60s="5" ennemis120s="1" faible="false" pertesNous="14775" pertesAdversaire="11769" pertesNousAvant="10575" pertesAdversaireAvant="11221" />
+    <ordre t="14030" ia="2" type="strike" zone="S" ennemisAvant="61" ennemis60s="70" ennemis120s="35" faible="false" pertesNous="9602" pertesAdversaire="12298" pertesNousAvant="11544" pertesAdversaireAvant="12768" />
+    <ordre t="14335" ia="2" type="strike" zone="NO" ennemisAvant="5" ennemis60s="1" ennemis120s="0" faible="false" pertesNous="7868" pertesAdversaire="10085" pertesNousAvant="11735" pertesAdversaireAvant="13855" />
+    <ordre t="18038" ia="2" type="strike" zone="S" ennemisAvant="2" ennemis60s="7" ennemis120s="111" faible="false" pertesNous="8663" pertesAdversaire="9891" pertesNousAvant="10314" pertesAdversaireAvant="11183" />
+    <creux ia="3" debut="13265" fin="22521" duree="925" pertesNous="102730" pertesAdversaire="50886" />
+    <creux ia="4" debut="0" fin="22521" duree="2252" pertesNous="75089" pertesAdversaire="168881" />
+  </tactique>
+  <strategie>
+    <decision t="1865" ia="3" type="focus" valeur="land">
+      <force categorie="land" nous="11" ennemisVus="0" ennemisReels="0" nousApres3min="63" ennemisReelsApres3min="26" />
+      <force categorie="air" nous="1" ennemisVus="0" ennemisReels="1" nousApres3min="2" ennemisReelsApres3min="10" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="23" ennemisVus="8" ennemisReels="33" nousApres3min="46" ennemisReelsApres3min="88" />
+      <force categorie="struct" nous="33" ennemisVus="12" ennemisReels="39" nousApres3min="88" ennemisReelsApres3min="102" />
+    </decision>
+    <decision t="3646" ia="3" type="posture" valeur="TECH">
+      <force categorie="land" nous="63" ennemisVus="12" ennemisReels="26" nousApres3min="120" ennemisReelsApres3min="100" />
+      <force categorie="air" nous="2" ennemisVus="4" ennemisReels="10" nousApres3min="5" ennemisReelsApres3min="22" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="46" ennemisVus="9" ennemisReels="88" nousApres3min="85" ennemisReelsApres3min="121" />
+      <force categorie="struct" nous="88" ennemisVus="23" ennemisReels="102" nousApres3min="142" ennemisReelsApres3min="120" />
+    </decision>
+    <decision t="3646" ia="3" type="focus" valeur="tech">
+      <force categorie="land" nous="63" ennemisVus="12" ennemisReels="26" nousApres3min="120" ennemisReelsApres3min="100" />
+      <force categorie="air" nous="2" ennemisVus="4" ennemisReels="10" nousApres3min="5" ennemisReelsApres3min="22" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="46" ennemisVus="9" ennemisReels="88" nousApres3min="85" ennemisReelsApres3min="121" />
+      <force categorie="struct" nous="88" ennemisVus="23" ennemisReels="102" nousApres3min="142" ennemisReelsApres3min="120" />
+    </decision>
+    <decision t="6671" ia="3" type="focus" valeur="normal">
+      <force categorie="land" nous="142" ennemisVus="23" ennemisReels="147" nousApres3min="138" ennemisReelsApres3min="205" />
+      <force categorie="air" nous="7" ennemisVus="8" ennemisReels="20" nousApres3min="9" ennemisReelsApres3min="22" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="91" ennemisVus="32" ennemisReels="113" nousApres3min="60" ennemisReelsApres3min="66" />
+      <force categorie="struct" nous="163" ennemisVus="26" ennemisReels="117" nousApres3min="163" ennemisReelsApres3min="144" />
+    </decision>
+    <decision t="7057" ia="3" type="focus" valeur="land">
+      <force categorie="land" nous="146" ennemisVus="20" ennemisReels="159" nousApres3min="118" ennemisReelsApres3min="190" />
+      <force categorie="air" nous="8" ennemisVus="9" ennemisReels="21" nousApres3min="10" ennemisReelsApres3min="19" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="88" ennemisVus="28" ennemisReels="106" nousApres3min="59" ennemisReelsApres3min="60" />
+      <force categorie="struct" nous="170" ennemisVus="28" ennemisReels="119" nousApres3min="164" ennemisReelsApres3min="155" />
+    </decision>
+    <decision t="7057" ia="3" type="posture" valeur="TECH">
+      <force categorie="land" nous="146" ennemisVus="20" ennemisReels="159" nousApres3min="118" ennemisReelsApres3min="190" />
+      <force categorie="air" nous="8" ennemisVus="9" ennemisReels="21" nousApres3min="10" ennemisReelsApres3min="19" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="88" ennemisVus="28" ennemisReels="106" nousApres3min="59" ennemisReelsApres3min="60" />
+      <force categorie="struct" nous="170" ennemisVus="28" ennemisReels="119" nousApres3min="164" ennemisReelsApres3min="155" />
+    </decision>
+    <decision t="7057" ia="3" type="focus" valeur="tech">
+      <force categorie="land" nous="146" ennemisVus="20" ennemisReels="159" nousApres3min="118" ennemisReelsApres3min="190" />
+      <force categorie="air" nous="8" ennemisVus="9" ennemisReels="21" nousApres3min="10" ennemisReelsApres3min="19" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="88" ennemisVus="28" ennemisReels="106" nousApres3min="59" ennemisReelsApres3min="60" />
+      <force categorie="struct" nous="170" ennemisVus="28" ennemisReels="119" nousApres3min="164" ennemisReelsApres3min="155" />
+    </decision>
+    <decision t="7731" ia="2" type="posture" valeur="TECH">
+      <force categorie="land" nous="186" ennemisVus="65" ennemisReels="148" nousApres3min="199" ennemisReelsApres3min="131" />
+      <force categorie="air" nous="15" ennemisVus="3" ennemisReels="9" nousApres3min="23" ennemisReelsApres3min="9" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="87" ennemisVus="29" ennemisReels="63" nousApres3min="67" ennemisReelsApres3min="54" />
+      <force categorie="struct" nous="129" ennemisVus="30" ennemisReels="158" nousApres3min="176" ennemisReelsApres3min="165" />
+    </decision>
+    <decision t="7731" ia="2" type="focus" valeur="tech">
+      <force categorie="land" nous="186" ennemisVus="65" ennemisReels="148" nousApres3min="199" ennemisReelsApres3min="131" />
+      <force categorie="air" nous="15" ennemisVus="3" ennemisReels="9" nousApres3min="23" ennemisReelsApres3min="9" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="87" ennemisVus="29" ennemisReels="63" nousApres3min="67" ennemisReelsApres3min="54" />
+      <force categorie="struct" nous="129" ennemisVus="30" ennemisReels="158" nousApres3min="176" ennemisReelsApres3min="165" />
+    </decision>
+    <decision t="9033" ia="2" type="posture" valeur="TECH">
+      <force categorie="land" nous="185" ennemisVus="30" ennemisReels="119" nousApres3min="223" ennemisReelsApres3min="200" />
+      <force categorie="air" nous="18" ennemisVus="4" ennemisReels="10" nousApres3min="19" ennemisReelsApres3min="12" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="61" ennemisVus="21" ennemisReels="58" nousApres3min="122" ennemisReelsApres3min="50" />
+      <force categorie="struct" nous="163" ennemisVus="36" ennemisReels="160" nousApres3min="228" ennemisReelsApres3min="179" />
+    </decision>
+    <decision t="9033" ia="2" type="focus" valeur="tech">
+      <force categorie="land" nous="185" ennemisVus="30" ennemisReels="119" nousApres3min="223" ennemisReelsApres3min="200" />
+      <force categorie="air" nous="18" ennemisVus="4" ennemisReels="10" nousApres3min="19" ennemisReelsApres3min="12" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="61" ennemisVus="21" ennemisReels="58" nousApres3min="122" ennemisReelsApres3min="50" />
+      <force categorie="struct" nous="163" ennemisVus="36" ennemisReels="160" nousApres3min="228" ennemisReelsApres3min="179" />
+    </decision>
+    <decision t="9648" ia="3" type="posture" valeur="TECH">
+      <force categorie="land" nous="135" ennemisVus="115" ennemisReels="202" nousApres3min="231" ennemisReelsApres3min="250" />
+      <force categorie="air" nous="9" ennemisVus="1" ennemisReels="24" nousApres3min="13" ennemisReelsApres3min="17" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="55" ennemisVus="31" ennemisReels="71" nousApres3min="47" ennemisReelsApres3min="125" />
+      <force categorie="struct" nous="170" ennemisVus="22" ennemisReels="180" nousApres3min="178" ennemisReelsApres3min="238" />
+    </decision>
+    <decision t="9648" ia="3" type="focus" valeur="tech">
+      <force categorie="land" nous="135" ennemisVus="115" ennemisReels="202" nousApres3min="231" ennemisReelsApres3min="250" />
+      <force categorie="air" nous="9" ennemisVus="1" ennemisReels="24" nousApres3min="13" ennemisReelsApres3min="17" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="55" ennemisVus="31" ennemisReels="71" nousApres3min="47" ennemisReelsApres3min="125" />
+      <force categorie="struct" nous="170" ennemisVus="22" ennemisReels="180" nousApres3min="178" ennemisReelsApres3min="238" />
+    </decision>
+    <decision t="12071" ia="2" type="focus" valeur="normal">
+      <force categorie="land" nous="280" ennemisVus="121" ennemisReels="250" nousApres3min="365" ennemisReelsApres3min="289" />
+      <force categorie="air" nous="25" ennemisVus="1" ennemisReels="13" nousApres3min="29" ennemisReelsApres3min="13" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="123" ennemisVus="16" ennemisReels="45" nousApres3min="128" ennemisReelsApres3min="38" />
+      <force categorie="struct" nous="261" ennemisVus="14" ennemisReels="185" nousApres3min="313" ennemisReelsApres3min="193" />
+    </decision>
+    <decision t="12237" ia="4" type="focus" valeur="defence">
+      <force categorie="land" nous="291" ennemisVus="134" ennemisReels="257" nousApres3min="363" ennemisReelsApres3min="288" />
+      <force categorie="air" nous="24" ennemisVus="0" ennemisReels="12" nousApres3min="26" ennemisReelsApres3min="13" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="123" ennemisVus="19" ennemisReels="44" nousApres3min="128" ennemisReelsApres3min="38" />
+      <force categorie="struct" nous="268" ennemisVus="11" ennemisReels="188" nousApres3min="315" ennemisReelsApres3min="195" />
+    </decision>
+    <decision t="12671" ia="3" type="focus" valeur="normal">
+      <force categorie="land" nous="263" ennemisVus="61" ennemisReels="310" nousApres3min="282" ennemisReelsApres3min="346" />
+      <force categorie="air" nous="13" ennemisVus="1" ennemisReels="18" nousApres3min="12" ennemisReelsApres3min="34" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="42" ennemisVus="6" ennemisReels="121" nousApres3min="38" ennemisReelsApres3min="132" />
+      <force categorie="struct" nous="190" ennemisVus="26" ennemisReels="283" nousApres3min="199" ennemisReelsApres3min="322" />
+    </decision>
+    <decision t="15271" ia="4" type="focus" valeur="normal">
+      <force categorie="land" nous="353" ennemisVus="145" ennemisReels="292" nousApres3min="372" ennemisReelsApres3min="288" />
+      <force categorie="air" nous="33" ennemisVus="2" ennemisReels="13" nousApres3min="27" ennemisReelsApres3min="13" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="133" ennemisVus="19" ennemisReels="36" nousApres3min="131" ennemisReelsApres3min="33" />
+      <force categorie="struct" nous="330" ennemisVus="42" ennemisReels="200" nousApres3min="341" ennemisReelsApres3min="223" />
+    </decision>
+    <decision t="15418" ia="4" type="posture" valeur="TURTLE">
+      <force categorie="land" nous="355" ennemisVus="145" ennemisReels="292" nousApres3min="374" ennemisReelsApres3min="284" />
+      <force categorie="air" nous="22" ennemisVus="2" ennemisReels="13" nousApres3min="31" ennemisReelsApres3min="13" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="133" ennemisVus="18" ennemisReels="36" nousApres3min="131" ennemisReelsApres3min="33" />
+      <force categorie="struct" nous="334" ennemisVus="41" ennemisReels="200" nousApres3min="339" ennemisReelsApres3min="227" />
+    </decision>
+    <decision t="15645" ia="3" type="posture" valeur="TECH">
+      <force categorie="land" nous="296" ennemisVus="85" ennemisReels="350" nousApres3min="284" ennemisReelsApres3min="372" />
+      <force categorie="air" nous="12" ennemisVus="1" ennemisReels="25" nousApres3min="13" ennemisReelsApres3min="33" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="34" ennemisVus="24" ennemisReels="134" nousApres3min="33" ennemisReelsApres3min="131" />
+      <force categorie="struct" nous="205" ennemisVus="20" ennemisReels="337" nousApres3min="226" ennemisReelsApres3min="340" />
+    </decision>
+    <decision t="15645" ia="3" type="focus" valeur="tech">
+      <force categorie="land" nous="296" ennemisVus="85" ennemisReels="350" nousApres3min="284" ennemisReelsApres3min="372" />
+      <force categorie="air" nous="12" ennemisVus="1" ennemisReels="25" nousApres3min="13" ennemisReelsApres3min="33" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="34" ennemisVus="24" ennemisReels="134" nousApres3min="33" ennemisReelsApres3min="131" />
+      <force categorie="struct" nous="205" ennemisVus="20" ennemisReels="337" nousApres3min="226" ennemisReelsApres3min="340" />
+    </decision>
+    <decision t="18671" ia="3" type="focus" valeur="normal">
+      <force categorie="land" nous="356" ennemisVus="132" ennemisReels="410" nousApres3min="390" ennemisReelsApres3min="471" />
+      <force categorie="air" nous="12" ennemisVus="1" ennemisReels="31" nousApres3min="12" ennemisReelsApres3min="45" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="39" ennemisVus="28" ennemisReels="125" nousApres3min="51" ennemisReelsApres3min="116" />
+      <force categorie="struct" nous="233" ennemisVus="30" ennemisReels="345" nousApres3min="243" ennemisReelsApres3min="357" />
+    </decision>
+    <decision t="19350" ia="3" type="posture" valeur="TECH">
+      <force categorie="land" nous="386" ennemisVus="139" ennemisReels="434" nousApres3min="351" ennemisReelsApres3min="489" />
+      <force categorie="air" nous="12" ennemisVus="0" ennemisReels="34" nousApres3min="12" ennemisReelsApres3min="47" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="41" ennemisVus="22" ennemisReels="120" nousApres3min="56" ennemisReelsApres3min="129" />
+      <force categorie="struct" nous="233" ennemisVus="28" ennemisReels="349" nousApres3min="251" ennemisReelsApres3min="358" />
+    </decision>
+    <decision t="19350" ia="3" type="focus" valeur="tech">
+      <force categorie="land" nous="386" ennemisVus="139" ennemisReels="434" nousApres3min="351" ennemisReelsApres3min="489" />
+      <force categorie="air" nous="12" ennemisVus="0" ennemisReels="34" nousApres3min="12" ennemisReelsApres3min="47" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="41" ennemisVus="22" ennemisReels="120" nousApres3min="56" ennemisReelsApres3min="129" />
+      <force categorie="struct" nous="233" ennemisVus="28" ennemisReels="349" nousApres3min="251" ennemisReelsApres3min="358" />
+    </decision>
+    <decision t="20639" ia="2" type="posture" valeur="TECH">
+      <force categorie="land" nous="476" ennemisVus="218" ennemisReels="379" nousApres3min="490" ennemisReelsApres3min="223" />
+      <force categorie="air" nous="35" ennemisVus="1" ennemisReels="12" nousApres3min="49" ennemisReelsApres3min="11" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="118" ennemisVus="22" ennemisReels="51" nousApres3min="142" ennemisReelsApres3min="22" />
+      <force categorie="struct" nous="360" ennemisVus="79" ennemisReels="245" nousApres3min="411" ennemisReelsApres3min="113" />
+    </decision>
+    <decision t="20639" ia="2" type="focus" valeur="tech">
+      <force categorie="land" nous="476" ennemisVus="218" ennemisReels="379" nousApres3min="490" ennemisReelsApres3min="223" />
+      <force categorie="air" nous="35" ennemisVus="1" ennemisReels="12" nousApres3min="49" ennemisReelsApres3min="11" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="118" ennemisVus="22" ennemisReels="51" nousApres3min="142" ennemisReelsApres3min="22" />
+      <force categorie="struct" nous="360" ennemisVus="79" ennemisReels="245" nousApres3min="411" ennemisReelsApres3min="113" />
+    </decision>
+  </strategie>
+  <renseignement>
+    <ia i="2">
+      <vu categorie="land" part="0.42" />
+      <vu categorie="air" part="0.26" />
+      <vu categorie="eng" part="0.31" />
+      <vu categorie="struct" part="0.15" />
+    </ia>
+    <ia i="3">
+      <vu categorie="land" part="0.31" />
+      <vu categorie="air" part="0.13" />
+      <vu categorie="eng" part="0.18" />
+      <vu categorie="struct" part="0.16" />
+    </ia>
+    <ia i="4">
+      <vu categorie="land" part="0.41" />
+      <vu categorie="air" part="0.23" />
+      <vu categorie="eng" part="0.31" />
+      <vu categorie="struct" part="0.14" />
+    </ia>
+  </renseignement>
+  <acus>
+    <acu e="0" ia="1" nom="Wafls" blueprint="gal0001" legacy="true" coutAmeliorations="2050" valeurTactique="560" pv="10000" pvMax="10000" dps="5475" s="7399" valeurPerte="6050" victoire="domination" t="8121">
+      <amelioration nom="EnhancedSensors" masse="550" classe="intel" />
+      <amelioration nom="SNBattery1" masse="1500" classe="logistique" />
+    </acu>
+    <acu e="1048576" ia="2" nom="Oum-Uyal (AI: Gong Adaptive)" blueprint="gsl0001" legacy="true" coutAmeliorations="7000" valeurTactique="7400" pv="11000" pvMax="11000" dps="7510" s="9089" valeurPerte="11000" victoire="domination" t="22371">
+      <amelioration nom="RateOfFire" masse="2000" classe="dps" />
+      <amelioration nom="Shield" masse="5000" classe="survie" />
+    </acu>
+    <acu e="2097152" ia="3" nom="Tyo (AI: Gong Adaptive)" blueprint="grl0001" legacy="true" coutAmeliorations="10000" valeurTactique="8400" pv="53963" pvMax="60000" dps="30706" s="42922" valeurPerte="14000" victoire="domination" t="21371">
+      <amelioration nom="BigArmor" masse="8000" classe="survie" />
+      <amelioration nom="StealthGenerator" masse="2000" classe="intel" />
+    </acu>
+    <acu e="3145728" ia="4" nom="Zan-Iavow (AI: Gong Adaptive)" blueprint="gsl0001" legacy="true" coutAmeliorations="15250" valeurTactique="14810" pv="60000" pvMax="60000" dps="7510" s="21227" valeurPerte="19250" victoire="domination" t="22121">
+      <amelioration nom="DamageStabilization" masse="5200" classe="survie" />
+      <amelioration nom="DamageStabilizationAdvanced" masse="4500" classe="survie" />
+      <amelioration nom="EnhancedSensors" masse="550" classe="intel" />
+      <amelioration nom="Shield" masse="5000" classe="survie" />
+    </acu>
+    <mort t="8619" ia="1" nom="Wafls" blueprint="gal0001" legacy="true" ameliorations="2" coutAmeliorations="2050" s="7399" pvPourcent="0" zone="C" valeurPerte="6050" critique="false" detruiteFenetre="2811" rythmeNormal="308" explosion="2503" bilan="-3547" ennemisProches="24" masseEnnemisProches="2811" poussee="false" detection="callback" />
+    <mort t="22008" ia="3" nom="Tyo (AI: Gong Adaptive)" blueprint="grl0001" legacy="true" ameliorations="2" coutAmeliorations="10000" s="42922" pvPourcent="0" zone="O" valeurPerte="14000" critique="false" detruiteFenetre="12230" rythmeNormal="930" explosion="11300" bilan="-2700" ennemisProches="51" masseEnnemisProches="14142" poussee="false" detection="callback" />
+  </acus>
+  <replis retreatOk="3" retreatRefuse="31" ecoGuard="0" ecoGuardRefuse="0" turtle="1" normal="0">
+    <bilan nature="terre" entrees="88" sortis="33" ordres="34" viaLLM="34" sansLLM="0" fins="32" finForce="5" finMenace="0" finBilan="22" finPlafond="0" finDisparu="5" />
+    <bilan nature="air" entrees="86" sortis="33" ordres="13" viaLLM="13" sansLLM="0" fins="12" finForce="3" finMenace="0" finBilan="4" finPlafond="0" finDisparu="5" />
+    <bilan nature="general" entrees="0" sortis="0" ordres="0" viaLLM="0" sansLLM="0" fins="0" finForce="0" finMenace="0" finBilan="0" finPlafond="0" finDisparu="0" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-C" ia="2" r="1.18" seuil="1.20" sortie="1.40" n="4" est="6" />
+    <evenement nature="air" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-C" ia="2" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="C" ia="3" r="0.85" seuil="0.93" sortie="1.13" n="17" est="11" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="O" ia="3" r="0.85" seuil="0.93" sortie="1.13" n="17" est="11" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="C" ia="3" r="0.85" seuil="0.97" sortie="1.17" n="16" est="11" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-C" ia="2" r="0.07" seuil="0.90" sortie="1.10" n="6" est="13" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-S" ia="4" r="0.34" seuil="0.90" sortie="1.10" n="4" est="13" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="O" ia="3" r="0.00" seuil="0.90" sortie="1.10" n="9" est="2" />
+    <evenement nature="terre" evt="ordre" nom="Tyo (AI: Gong Adaptive)" groupe="O" ia="3" r="0.00" seuil="0.90" sortie="1.10" via="LLM" />
+    <evenement nature="air" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="CHASSE-C" ia="3" r="0.19" seuil="0.90" sortie="1.10" n="4" est="2" />
+    <evenement nature="terre" evt="fin" nom="Tyo (AI: Gong Adaptive)" groupe="O" ia="3" raison="bilan renversé" />
+    <evenement nature="terre" evt="sorti" nom="Tyo (AI: Gong Adaptive)" groupe="O" ia="3" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.00" seuil="0.90" sortie="1.20" n="9" est="1" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="NO" ia="3" r="0.18" seuil="0.90" sortie="1.20" n="6" est="2" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-C" ia="4" r="0.17" seuil="1.07" sortie="1.27" n="4" est="13" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-E" ia="2" r="0.18" seuil="0.96" sortie="1.16" n="7" est="13" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-E" ia="4" r="0.30" seuil="0.96" sortie="1.16" n="6" est="13" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="4" r="0.00" seuil="0.95" sortie="1.15" n="6" est="13" />
+    <evenement nature="air" evt="ordre" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-E" ia="2" r="0.18" seuil="0.95" sortie="1.15" via="LLM" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" r="0.18" seuil="0.94" sortie="1.24" n="6" est="13" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-E" ia="4" r="0.00" seuil="0.94" sortie="1.14" n="4" est="13" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="O" ia="3" r="0.77" seuil="0.90" sortie="1.20" n="21" est="7" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="E" ia="3" r="0.76" seuil="0.90" sortie="1.20" n="18" est="7" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.00" seuil="0.90" sortie="1.20" n="6" est="1" />
+    <evenement nature="air" evt="sorti" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-E" ia="4" />
+    <evenement nature="air" evt="ordre" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" r="0.80" seuil="0.93" sortie="1.23" via="LLM" />
+    <evenement nature="terre" evt="ordre" nom="Tyo (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.00" seuil="0.90" sortie="1.20" via="LLM" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="SE" ia="3" r="0.44" seuil="0.90" sortie="1.30" n="10" est="4" />
+    <evenement nature="air" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" />
+    <evenement nature="air" evt="fin" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" raison="groupe disparu" />
+    <evenement nature="terre" evt="sorti" nom="Tyo (AI: Gong Adaptive)" groupe="E" ia="3" />
+    <evenement nature="terre" evt="fin" nom="Tyo (AI: Gong Adaptive)" groupe="SO" ia="3" raison="bilan renversé" />
+    <evenement nature="air" evt="fin" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-E" ia="2" raison="force reconstituée" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="NO" ia="3" r="0.02" seuil="0.90" sortie="1.30" n="8" est="7" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" r="0.90" seuil="0.92" sortie="1.32" n="4" est="14" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-SE" ia="2" r="0.79" seuil="0.94" sortie="1.34" n="5" est="16" />
+    <evenement nature="air" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="SE" ia="3" r="0.76" seuil="0.90" sortie="1.30" n="8" est="10" />
+    <evenement nature="terre" evt="sorti" nom="Tyo (AI: Gong Adaptive)" groupe="SE" ia="3" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="NO" ia="2" r="0.39" seuil="0.95" sortie="1.15" n="6" est="10" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="NO" ia="3" r="0.10" seuil="0.90" sortie="1.30" n="7" est="3" />
+    <evenement nature="terre" evt="ordre" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="NO" ia="2" r="0.39" seuil="0.94" sortie="1.14" via="LLM" />
+    <evenement nature="terre" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="NO" ia="2" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="C" ia="3" r="0.33" seuil="0.90" sortie="1.30" n="21" est="40" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="SE" ia="3" r="0.04" seuil="0.90" sortie="1.30" n="13" est="39" />
+    <evenement nature="terre" evt="fin" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="NO" ia="2" raison="force reconstituée" />
+    <evenement nature="terre" evt="ordre" nom="Tyo (AI: Gong Adaptive)" groupe="C" ia="3" r="0.33" seuil="0.90" sortie="1.30" via="LLM" />
+    <evenement nature="terre" evt="ordre" nom="Tyo (AI: Gong Adaptive)" groupe="SE" ia="3" r="0.04" seuil="0.90" sortie="1.30" via="LLM" />
+    <evenement nature="terre" evt="fin" nom="Tyo (AI: Gong Adaptive)" groupe="SE" ia="3" raison="groupe disparu" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.20" seuil="0.90" sortie="1.50" n="27" est="95" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="NO" ia="3" r="0.00" seuil="0.90" sortie="1.50" n="7" est="47" />
+    <evenement nature="air" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="CHASSE-S" ia="3" r="0.00" seuil="0.90" sortie="1.10" n="7" est="2" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="O" ia="3" r="0.34" seuil="1.09" sortie="1.69" n="18" est="47" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.27" seuil="1.09" sortie="1.69" n="11" est="36" />
+    <evenement nature="air" evt="ordre" nom="Tyo (AI: Gong Adaptive)" groupe="CHASSE-S" ia="3" r="0.56" seuil="1.09" sortie="1.29" via="LLM" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-SE" ia="2" r="0.81" seuil="0.90" sortie="1.30" n="4" est="7" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="NO" ia="2" r="0.25" seuil="0.90" sortie="1.20" n="6" est="5" />
+    <evenement nature="air" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="CHASSE-SE" ia="3" r="0.29" seuil="1.10" sortie="1.40" n="9" est="8" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="4" r="0.51" seuil="0.90" sortie="1.10" n="4" est="7" />
+    <evenement nature="terre" evt="ordre" nom="Tyo (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.23" seuil="1.10" sortie="1.70" via="LLM" />
+    <evenement nature="terre" evt="ordre" nom="Tyo (AI: Gong Adaptive)" groupe="O" ia="3" r="0.53" seuil="1.10" sortie="1.70" via="LLM" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" r="0.66" seuil="0.90" sortie="1.30" n="8" est="7" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="SE" ia="3" r="0.09" seuil="1.09" sortie="1.69" n="15" est="89" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-N" ia="2" r="0.81" seuil="0.90" sortie="1.30" n="4" est="7" />
+    <evenement nature="air" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="CHASSE-SO" ia="3" r="0.02" seuil="1.09" sortie="1.39" n="9" est="8" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-N" ia="4" r="0.38" seuil="0.90" sortie="1.10" n="4" est="3" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" r="0.84" seuil="0.90" sortie="1.30" n="7" est="8" />
+    <evenement nature="air" evt="sorti" nom="Tyo (AI: Gong Adaptive)" groupe="CHASSE-SO" ia="3" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="S" ia="3" r="0.90" seuil="1.09" sortie="1.69" n="51" est="39" />
+    <evenement nature="terre" evt="sorti" nom="Tyo (AI: Gong Adaptive)" groupe="O" ia="3" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-E" ia="4" r="0.53" seuil="0.90" sortie="1.10" n="5" est="8" />
+    <evenement nature="air" evt="fin" nom="Tyo (AI: Gong Adaptive)" groupe="CHASSE-S" ia="3" raison="groupe disparu" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="C" ia="3" r="0.65" seuil="1.09" sortie="1.69" n="34" est="39" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="SE" ia="3" r="0.31" seuil="1.09" sortie="1.69" n="21" est="38" />
+    <evenement nature="terre" evt="fin" nom="Tyo (AI: Gong Adaptive)" groupe="O" ia="3" raison="groupe disparu" />
+    <evenement nature="terre" evt="fin" nom="Tyo (AI: Gong Adaptive)" groupe="SO" ia="3" raison="groupe disparu" />
+    <evenement nature="air" evt="ordre" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" r="0.18" seuil="0.90" sortie="1.30" via="LLM" />
+    <evenement nature="air" evt="fin" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" raison="groupe disparu" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.57" seuil="1.08" sortie="1.68" n="8" est="22" />
+    <evenement nature="terre" evt="ordre" nom="Tyo (AI: Gong Adaptive)" groupe="SE" ia="3" r="0.31" seuil="1.08" sortie="1.68" via="LLM" />
+    <evenement nature="terre" evt="sorti" nom="Tyo (AI: Gong Adaptive)" groupe="SE" ia="3" />
+    <evenement nature="terre" evt="fin" nom="Tyo (AI: Gong Adaptive)" groupe="SE" ia="3" raison="groupe disparu" />
+    <evenement nature="terre" evt="ordre" nom="Tyo (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.69" seuil="1.09" sortie="1.69" via="LLM" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="SE" ia="3" r="0.43" seuil="1.09" sortie="1.69" n="22" est="32" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="C" ia="3" r="0.09" seuil="1.09" sortie="1.69" n="14" est="34" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="NO" ia="3" r="0.02" seuil="1.10" sortie="1.70" n="6" est="27" />
+    <evenement nature="terre" evt="sorti" nom="Tyo (AI: Gong Adaptive)" groupe="SE" ia="3" />
+    <evenement nature="terre" evt="ordre" nom="Tyo (AI: Gong Adaptive)" groupe="NO" ia="3" r="0.01" seuil="1.10" sortie="1.70" via="LLM" />
+    <evenement nature="terre" evt="fin" nom="Tyo (AI: Gong Adaptive)" groupe="C" ia="3" raison="force reconstituée" />
+    <evenement nature="terre" evt="fin" nom="Tyo (AI: Gong Adaptive)" groupe="NO" ia="3" raison="groupe disparu" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="S" ia="3" r="1.02" seuil="1.10" sortie="1.70" n="23" est="33" />
+    <evenement nature="terre" evt="sorti" nom="Tyo (AI: Gong Adaptive)" groupe="S" ia="3" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="N" ia="2" r="0.87" seuil="0.90" sortie="1.20" n="11" est="8" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="O" ia="2" r="0.33" seuil="0.90" sortie="1.20" n="9" est="11" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="SE" ia="3" r="1.05" seuil="1.09" sortie="1.69" n="19" est="33" />
+    <evenement nature="terre" evt="fin" nom="Tyo (AI: Gong Adaptive)" groupe="SO" ia="3" raison="force reconstituée" />
+    <evenement nature="terre" evt="sorti" nom="Tyo (AI: Gong Adaptive)" groupe="SO" ia="3" />
+    <evenement nature="terre" evt="sorti" nom="Tyo (AI: Gong Adaptive)" groupe="SE" ia="3" />
+    <evenement nature="terre" evt="ordre" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="N" ia="2" r="0.87" seuil="0.90" sortie="1.20" via="LLM" />
+    <evenement nature="terre" evt="ordre" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="O" ia="2" r="0.33" seuil="0.90" sortie="1.20" via="LLM" />
+    <evenement nature="terre" evt="fin" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="N" ia="2" raison="bilan renversé" />
+    <evenement nature="terre" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="O" ia="2" />
+    <evenement nature="terre" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="N" ia="2" />
+    <evenement nature="terre" evt="fin" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="O" ia="2" raison="bilan renversé" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="E" ia="2" r="0.66" seuil="0.90" sortie="1.40" n="24" est="6" />
+    <evenement nature="terre" evt="ordre" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="E" ia="2" r="0.66" seuil="0.90" sortie="1.40" via="LLM" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" r="0.58" seuil="0.90" sortie="1.40" n="5" est="27" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="N" ia="2" r="0.55" seuil="0.90" sortie="1.50" n="14" est="11" />
+    <evenement nature="terre" evt="fin" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="E" ia="2" raison="bilan renversé" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-C" ia="4" r="0.50" seuil="0.90" sortie="1.10" n="5" est="28" />
+    <evenement nature="terre" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="O" ia="4" r="0.61" seuil="0.90" sortie="1.10" n="7" est="46" />
+    <evenement nature="terre" evt="ordre" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="N" ia="2" r="0.55" seuil="0.90" sortie="1.50" via="LLM" />
+    <evenement nature="terre" evt="fin" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="N" ia="2" raison="bilan renversé" />
+    <evenement nature="air" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="NO" ia="2" r="0.03" seuil="0.90" sortie="1.50" n="6" est="10" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" r="0.45" seuil="0.90" sortie="1.40" n="7" est="23" />
+    <evenement nature="terre" evt="ordre" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="O" ia="4" r="0.71" seuil="0.90" sortie="1.10" via="LLM" />
+    <evenement nature="air" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" />
+    <evenement nature="terre" evt="sorti" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="O" ia="4" />
+    <evenement nature="terre" evt="fin" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="O" ia="4" raison="bilan renversé" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="N" ia="2" r="0.62" seuil="0.90" sortie="1.50" n="18" est="10" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="O" ia="2" r="0.27" seuil="0.90" sortie="1.50" n="9" est="12" />
+    <evenement nature="terre" evt="ordre" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="N" ia="2" r="0.62" seuil="0.90" sortie="1.50" via="LLM" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NO" ia="2" r="0.00" seuil="0.90" sortie="1.40" n="5" est="4" />
+    <evenement nature="terre" evt="fin" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="N" ia="2" raison="bilan renversé" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-SE" ia="2" r="0.34" seuil="0.90" sortie="1.40" n="7" est="46" />
+    <evenement nature="air" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NO" ia="2" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-NO" ia="4" r="0.83" seuil="0.90" sortie="1.10" n="7" est="35" />
+    <evenement nature="terre" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="NO" ia="4" r="0.07" seuil="0.90" sortie="1.20" n="6" est="74" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" r="0.43" seuil="0.90" sortie="1.40" n="6" est="28" />
+    <evenement nature="air" evt="sorti" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-NO" ia="4" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NO" ia="2" r="0.26" seuil="0.90" sortie="1.40" n="7" est="46" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="E" ia="2" r="0.46" seuil="0.90" sortie="1.50" n="26" est="51" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="N" ia="2" r="0.78" seuil="0.90" sortie="1.50" n="11" est="13" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-NO" ia="4" r="0.37" seuil="0.90" sortie="1.10" n="6" est="46" />
+    <evenement nature="terre" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="N" ia="2" />
+    <evenement nature="terre" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="E" ia="4" r="0.31" seuil="0.90" sortie="1.20" n="15" est="21" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-O" ia="2" r="0.07" seuil="0.90" sortie="1.40" n="5" est="23" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="E" ia="2" r="0.32" seuil="0.90" sortie="1.50" n="22" est="18" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-O" ia="4" r="0.07" seuil="0.90" sortie="1.10" n="5" est="24" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="4" r="0.32" seuil="0.90" sortie="1.10" n="4" est="22" />
+    <evenement nature="air" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" />
+    <evenement nature="terre" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="SE" ia="4" r="0.11" seuil="0.90" sortie="1.20" n="20" est="21" />
+    <evenement nature="terre" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="O" ia="4" r="0.05" seuil="0.90" sortie="1.20" n="7" est="38" />
+    <evenement nature="air" evt="sorti" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="4" />
+    <evenement nature="terre" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="E" ia="4" r="0.32" seuil="0.90" sortie="1.20" n="16" est="21" />
+    <evenement nature="terre" evt="sorti" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="SE" ia="4" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" r="0.35" seuil="0.90" sortie="1.30" n="9" est="29" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="NO" ia="2" r="0.03" seuil="0.90" sortie="1.50" n="6" est="22" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="4" r="0.43" seuil="0.90" sortie="1.10" n="5" est="23" />
+    <evenement nature="air" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" />
+    <evenement nature="air" evt="sorti" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="4" />
+    <evenement nature="terre" evt="ordre" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="NO" ia="2" r="0.31" seuil="0.90" sortie="1.50" via="LLM" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-C" ia="2" r="0.85" seuil="0.90" sortie="1.20" n="5" est="11" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="O" ia="2" r="0.32" seuil="0.90" sortie="1.50" n="10" est="27" />
+    <evenement nature="terre" evt="ordre" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="O" ia="2" r="0.32" seuil="0.90" sortie="1.50" via="LLM" />
+    <evenement nature="terre" evt="ordre" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="O" ia="4" r="0.29" seuil="0.90" sortie="1.20" via="LLM" />
+    <evenement nature="terre" evt="fin" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="NO" ia="2" raison="force reconstituée" />
+    <evenement nature="terre" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="SE" ia="4" r="0.85" seuil="0.91" sortie="1.31" n="23" est="17" />
+    <evenement nature="terre" evt="fin" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="O" ia="2" raison="force reconstituée" />
+    <evenement nature="air" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="CHASSE-SO" ia="3" r="0.84" seuil="0.90" sortie="1.20" n="6" est="1" />
+    <evenement nature="terre" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="O" ia="2" />
+    <evenement nature="air" evt="sorti" nom="Tyo (AI: Gong Adaptive)" groupe="CHASSE-SO" ia="3" />
+    <evenement nature="terre" evt="sorti" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="O" ia="4" />
+    <evenement nature="terre" evt="fin" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="O" ia="4" raison="bilan renversé" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-C" ia="2" r="0.37" seuil="0.90" sortie="1.20" n="13" est="71" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="C" ia="2" r="0.69" seuil="0.90" sortie="1.50" n="101" est="115" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="4" r="0.25" seuil="0.90" sortie="1.10" n="4" est="71" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" r="0.30" seuil="0.90" sortie="1.20" n="12" est="71" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-C" ia="2" r="0.21" seuil="0.90" sortie="1.20" n="5" est="71" />
+    <evenement nature="air" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" />
+    <evenement nature="terre" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="C" ia="2" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="4" r="0.25" seuil="0.90" sortie="1.10" n="5" est="71" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" r="0.47" seuil="0.90" sortie="1.20" n="14" est="69" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-N" ia="2" r="0.42" seuil="0.90" sortie="1.20" n="14" est="69" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-N" ia="4" r="0.42" seuil="0.90" sortie="1.10" n="7" est="69" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-C" ia="2" r="0.47" seuil="0.90" sortie="1.20" n="17" est="69" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="O" ia="2" r="0.79" seuil="0.90" sortie="1.50" n="11" est="78" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-C" ia="4" r="0.42" seuil="0.90" sortie="1.10" n="8" est="69" />
+    <evenement nature="air" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-C" ia="2" />
+    <evenement nature="air" evt="sorti" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-C" ia="4" />
+    <evenement nature="terre" evt="ordre" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="O" ia="2" r="0.43" seuil="0.90" sortie="1.50" via="LLM" />
+    <evenement nature="terre" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="O" ia="2" />
+    <evenement nature="terre" evt="fin" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="O" ia="2" raison="bilan renversé" />
+    <evenement nature="air" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="CHASSE-SO" ia="3" r="0.50" seuil="0.93" sortie="1.23" n="10" est="1" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="O" ia="2" r="0.43" seuil="0.90" sortie="1.50" n="9" est="39" />
+    <evenement nature="air" evt="ordre" nom="Tyo (AI: Gong Adaptive)" groupe="CHASSE-SO" ia="3" r="0.50" seuil="0.93" sortie="1.23" via="LLM" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" r="0.40" seuil="0.90" sortie="1.20" n="9" est="52" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NO" ia="2" r="0.83" seuil="0.90" sortie="1.20" n="4" est="9" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="SE" ia="2" r="0.46" seuil="0.90" sortie="1.50" n="50" est="77" />
+    <evenement nature="terre" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="O" ia="2" />
+    <evenement nature="air" evt="sorti" nom="Tyo (AI: Gong Adaptive)" groupe="CHASSE-SO" ia="3" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="4" r="0.37" seuil="0.90" sortie="1.10" n="6" est="52" />
+    <evenement nature="terre" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="SE" ia="4" r="0.46" seuil="0.90" sortie="1.30" n="17" est="56" />
+    <evenement nature="air" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="S" ia="2" r="0.46" seuil="0.90" sortie="1.50" n="58" est="77" />
+    <evenement nature="air" evt="fin" nom="Tyo (AI: Gong Adaptive)" groupe="CHASSE-SO" ia="3" raison="force reconstituée" />
+    <evenement nature="air" evt="sorti" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="4" />
+    <evenement nature="terre" evt="ordre" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="SE" ia="4" r="0.46" seuil="0.90" sortie="1.30" via="LLM" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" r="0.55" seuil="0.90" sortie="1.20" n="14" est="45" />
+    <evenement nature="terre" evt="fin" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="SE" ia="4" raison="bilan renversé" />
+    <evenement nature="terre" evt="ordre" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="S" ia="2" r="0.46" seuil="0.90" sortie="1.50" via="LLM" />
+    <evenement nature="terre" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="S" ia="2" />
+    <evenement nature="terre" evt="fin" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="S" ia="2" raison="bilan renversé" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="4" r="0.44" seuil="0.90" sortie="1.10" n="7" est="15" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-C" ia="2" r="0.28" seuil="0.90" sortie="1.10" n="11" est="42" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="N" ia="2" r="0.77" seuil="0.90" sortie="1.50" n="37" est="23" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.90" seuil="0.93" sortie="1.33" n="98" est="48" />
+    <evenement nature="air" evt="ordre" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="4" r="0.56" seuil="0.90" sortie="1.10" via="LLM" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" r="0.57" seuil="0.90" sortie="1.10" n="7" est="17" />
+    <evenement nature="terre" evt="ordre" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="N" ia="2" r="0.77" seuil="0.90" sortie="1.50" via="LLM" />
+    <evenement nature="terre" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="SE" ia="4" r="0.65" seuil="0.90" sortie="1.40" n="17" est="28" />
+    <evenement nature="air" evt="ordre" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" r="0.57" seuil="0.90" sortie="1.10" via="LLM" />
+    <evenement nature="air" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" />
+    <evenement nature="air" evt="fin" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" raison="bilan renversé" />
+    <evenement nature="terre" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="N" ia="2" />
+    <evenement nature="terre" evt="fin" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="N" ia="2" raison="bilan renversé" />
+    <evenement nature="terre" evt="sorti" nom="Tyo (AI: Gong Adaptive)" groupe="SO" ia="3" />
+    <evenement nature="air" evt="sorti" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="4" />
+    <evenement nature="air" evt="fin" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="4" raison="bilan renversé" />
+    <evenement nature="terre" evt="sorti" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="SE" ia="4" />
+    <evenement nature="air" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="CHASSE-SO" ia="3" r="0.70" seuil="0.94" sortie="1.24" n="10" est="14" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.92" seuil="0.94" sortie="1.14" n="193" est="107" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="SE" ia="3" r="0.41" seuil="0.94" sortie="1.14" n="45" est="85" />
+    <evenement nature="terre" evt="ordre" nom="Tyo (AI: Gong Adaptive)" groupe="SE" ia="3" r="0.41" seuil="0.94" sortie="1.14" via="LLM" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="S" ia="3" r="0.52" seuil="0.93" sortie="1.23" n="93" est="107" />
+    <evenement nature="terre" evt="sorti" nom="Tyo (AI: Gong Adaptive)" groupe="SO" ia="3" />
+    <evenement nature="air" evt="sorti" nom="Tyo (AI: Gong Adaptive)" groupe="CHASSE-SO" ia="3" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-C" ia="2" r="0.00" seuil="0.90" sortie="1.20" n="11" est="18" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-S" ia="2" r="0.40" seuil="0.90" sortie="1.20" n="8" est="39" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="O" ia="2" r="0.46" seuil="0.90" sortie="1.50" n="26" est="63" />
+    <evenement nature="terre" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="SE" ia="4" r="0.62" seuil="0.90" sortie="1.30" n="17" est="63" />
+    <evenement nature="terre" evt="ordre" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="O" ia="2" r="0.46" seuil="0.90" sortie="1.50" via="LLM" />
+    <evenement nature="terre" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="SE" ia="4" r="0.62" seuil="0.90" sortie="1.30" n="24" est="63" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="NO" ia="2" r="0.33" seuil="0.90" sortie="1.50" n="7" est="3" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="E" ia="2" r="0.49" seuil="0.90" sortie="1.50" n="9" est="83" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-N" ia="2" r="0.50" seuil="0.90" sortie="1.20" n="16" est="53" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-N" ia="4" r="0.51" seuil="0.90" sortie="1.20" n="8" est="52" />
+    <evenement nature="air" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="CHASSE-SO" ia="3" r="0.39" seuil="0.91" sortie="1.21" n="10" est="10" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="O" ia="3" r="0.71" seuil="0.91" sortie="1.21" n="194" est="92" />
+    <evenement nature="air" evt="ordre" nom="Tyo (AI: Gong Adaptive)" groupe="CHASSE-SO" ia="3" r="0.39" seuil="0.92" sortie="1.22" via="LLM" />
+    <evenement nature="terre" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="O" ia="2" />
+    <evenement nature="terre" evt="fin" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="O" ia="2" raison="bilan renversé" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="O" ia="2" r="0.29" seuil="0.90" sortie="1.50" n="15" est="68" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="NO" ia="2" r="0.79" seuil="0.90" sortie="1.50" n="7" est="39" />
+    <evenement nature="air" evt="sorti" nom="Tyo (AI: Gong Adaptive)" groupe="CHASSE-SO" ia="3" />
+    <evenement nature="terre" evt="sorti" nom="Tyo (AI: Gong Adaptive)" groupe="O" ia="3" />
+    <evenement nature="terre" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="O" ia="2" />
+    <evenement nature="air" evt="fin" nom="Tyo (AI: Gong Adaptive)" groupe="CHASSE-SO" ia="3" raison="force reconstituée" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="S" ia="2" r="0.88" seuil="0.90" sortie="1.50" n="49" est="17" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="SE" ia="2" r="0.77" seuil="0.90" sortie="1.50" n="13" est="17" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-C" ia="2" r="0.29" seuil="0.90" sortie="1.20" n="10" est="6" />
+    <evenement nature="terre" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="SE" ia="4" r="0.77" seuil="0.90" sortie="1.30" n="22" est="17" />
+    <evenement nature="terre" evt="ordre" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="S" ia="2" r="0.88" seuil="0.90" sortie="1.50" via="LLM" />
+    <evenement nature="terre" evt="fin" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="S" ia="2" raison="bilan renversé" />
+    <evenement nature="air" evt="ordre" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-C" ia="2" r="0.29" seuil="0.90" sortie="1.20" via="LLM" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" r="0.69" seuil="0.90" sortie="1.30" n="11" est="95" />
+    <evenement nature="air" evt="fin" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-C" ia="2" raison="groupe disparu" />
+    <evenement nature="terre" evt="sorti" nom="Tyo (AI: Gong Adaptive)" groupe="SE" ia="3" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="4" r="0.81" seuil="0.90" sortie="1.20" n="6" est="85" />
+    <evenement nature="terre" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="SE" ia="4" r="0.49" seuil="0.90" sortie="1.30" n="24" est="67" />
+    <evenement nature="air" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" />
+    <evenement nature="air" evt="sorti" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="4" />
+    <evenement nature="terre" evt="fin" nom="Tyo (AI: Gong Adaptive)" groupe="SE" ia="3" raison="bilan renversé" />
+    <evenement nature="air" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="CHASSE-SO" ia="3" r="0.53" seuil="0.91" sortie="1.31" n="10" est="13" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="SE" ia="3" r="0.36" seuil="0.91" sortie="1.21" n="36" est="50" />
+    <evenement nature="terre" evt="ordre" nom="Tyo (AI: Gong Adaptive)" groupe="SE" ia="3" r="0.36" seuil="0.92" sortie="1.22" via="LLM" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" r="0.42" seuil="0.90" sortie="1.30" n="18" est="116" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-C" ia="4" r="0.47" seuil="0.90" sortie="1.20" n="9" est="106" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="O" ia="2" r="0.34" seuil="0.91" sortie="1.51" n="14" est="12" />
+    <evenement nature="air" evt="sorti" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-C" ia="4" />
+    <evenement nature="terre" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="SE" ia="4" r="0.38" seuil="0.90" sortie="1.20" n="22" est="13" />
+    <evenement nature="terre" evt="ordre" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="O" ia="2" r="0.34" seuil="0.90" sortie="1.50" via="LLM" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="SE" ia="2" r="0.35" seuil="0.90" sortie="1.50" n="14" est="11" />
+    <evenement nature="terre" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="O" ia="2" />
+    <evenement nature="terre" evt="fin" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="O" ia="2" raison="bilan renversé" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="E" ia="2" r="0.24" seuil="0.90" sortie="1.50" n="10" est="59" />
+    <evenement nature="terre" evt="ordre" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="SE" ia="2" r="0.33" seuil="0.90" sortie="1.50" via="LLM" />
+    <evenement nature="terre" evt="ordre" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="E" ia="2" r="0.24" seuil="0.90" sortie="1.50" via="LLM" />
+    <evenement nature="terre" evt="fin" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="SE" ia="2" raison="bilan renversé" />
+    <evenement nature="terre" evt="fin" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="E" ia="2" raison="bilan renversé" />
+    <evenement nature="terre" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="E" ia="2" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-E" ia="2" r="0.00" seuil="0.90" sortie="1.30" n="6" est="65" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-C" ia="2" r="0.40" seuil="0.90" sortie="1.30" n="4" est="130" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="E" ia="2" r="0.76" seuil="0.90" sortie="1.50" n="14" est="82" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="4" r="0.00" seuil="0.90" sortie="1.20" n="4" est="62" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-C" ia="4" r="0.41" seuil="0.90" sortie="1.20" n="4" est="135" />
+    <evenement nature="terre" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="E" ia="4" r="0.84" seuil="0.90" sortie="1.20" n="11" est="78" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" r="0.00" seuil="0.90" sortie="1.30" n="8" est="65" />
+    <evenement nature="terre" evt="ordre" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="E" ia="2" r="0.76" seuil="0.90" sortie="1.50" via="LLM" />
+    <evenement nature="terre" evt="fin" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="E" ia="2" raison="bilan renversé" />
+    <evenement nature="air" evt="ordre" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" r="0.00" seuil="0.90" sortie="1.30" via="LLM" />
+    <evenement nature="air" evt="ordre" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="4" r="0.00" seuil="0.90" sortie="1.20" via="LLM" />
+    <evenement nature="air" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" />
+    <evenement nature="air" evt="fin" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" raison="bilan renversé" />
+    <evenement nature="air" evt="sorti" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="4" />
+    <evenement nature="air" evt="fin" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="4" raison="bilan renversé" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="CHASSE-SE" ia="4" r="0.00" seuil="0.90" sortie="1.30" n="15" est="66" />
+    <evenement nature="air" evt="sorti" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="CHASSE-SE" ia="4" />
+    <evenement nature="air" evt="ordre" nom="Tyo (AI: Gong Adaptive)" groupe="CHASSE-SO" ia="3" r="0.30" seuil="0.98" sortie="1.28" via="LLM" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.26" seuil="0.99" sortie="1.39" n="240" est="91" />
+    <evenement nature="terre" evt="ordre" nom="Tyo (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.27" seuil="0.99" sortie="1.39" via="LLM" />
+    <evenement nature="terre" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="E" ia="4" r="0.48" seuil="0.90" sortie="1.10" n="8" est="36" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-E" ia="2" r="0.63" seuil="0.90" sortie="1.40" n="14" est="121" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="E" ia="2" r="0.46" seuil="0.90" sortie="1.50" n="10" est="37" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-C" ia="4" r="0.64" seuil="0.90" sortie="1.20" n="16" est="123" />
+    <evenement nature="terre" evt="ordre" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="E" ia="2" r="0.46" seuil="0.90" sortie="1.50" via="LLM" />
+    <evenement nature="air" evt="ordre" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-E" ia="2" r="0.63" seuil="0.90" sortie="1.30" via="LLM" />
+    <evenement nature="terre" evt="ordre" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="E" ia="4" r="0.48" seuil="0.90" sortie="1.10" via="LLM" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-C" ia="2" r="0.26" seuil="0.90" sortie="1.40" n="17" est="88" />
+    <evenement nature="terre" evt="fin" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="E" ia="2" raison="bilan renversé" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-E" ia="4" r="0.26" seuil="0.90" sortie="1.20" n="5" est="87" />
+    <evenement nature="terre" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="SE" ia="4" r="0.45" seuil="0.90" sortie="1.20" n="23" est="87" />
+    <evenement nature="terre" evt="fin" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="E" ia="4" raison="bilan renversé" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-S" ia="2" r="0.20" seuil="0.90" sortie="1.40" n="10" est="88" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="CHASSE-E" ia="4" r="0.09" seuil="0.90" sortie="1.20" n="18" est="68" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="4" r="0.06" seuil="0.90" sortie="1.20" n="6" est="68" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" r="0.00" seuil="0.90" sortie="1.40" n="6" est="88" />
+    <evenement nature="air" evt="fin" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-E" ia="2" raison="groupe disparu" />
+    <evenement nature="air" evt="sorti" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" />
+    <evenement nature="air" evt="sorti" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="CHASSE-E" ia="4" />
+    <evenement nature="air" evt="sorti" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="4" />
+    <evenement nature="terre" evt="sorti" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="SE" ia="4" />
+    <evenement nature="terre" evt="sorti" nom="Tyo (AI: Gong Adaptive)" groupe="SO" ia="3" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-C" ia="4" r="0.64" seuil="0.90" sortie="1.20" n="8" est="78" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-S" ia="4" r="0.00" seuil="0.90" sortie="1.20" n="6" est="78" />
+    <evenement nature="air" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="FRAPPE-C" ia="2" r="0.12" seuil="0.90" sortie="1.40" n="7" est="185" />
+    <evenement nature="terre" evt="deficit" nom="Oum-Uyal (AI: Gong Adaptive)" groupe="E" ia="2" r="0.12" seuil="0.90" sortie="1.50" n="18" est="9" />
+    <evenement nature="terre" evt="deficit" nom="Tyo (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.66" seuil="1.05" sortie="1.45" n="198" est="67" />
+    <evenement nature="air" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="4" r="0.28" seuil="0.90" sortie="1.20" n="8" est="190" />
+    <evenement nature="terre" evt="deficit" nom="Zan-Iavow (AI: Gong Adaptive)" groupe="E" ia="4" r="0.12" seuil="0.90" sortie="1.20" n="12" est="9" />
+    <repliSim t="4938" ia="3" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission)" pertesNous="2181" pertesAdversaire="2800" pertesNousAvant="1598" pertesAdversaireAvant="1838" />
+    <repliSim t="7051" ia="3" ok="false" raison="moins de 6 unités libres dans le groupe (0, les autres sont en mission)" pertesNous="41556" pertesAdversaire="9707" pertesNousAvant="2568" pertesAdversaireAvant="3464" />
+    <repliSim t="8037" ia="2" ok="false" raison="moins de 6 unités libres dans le groupe (4, les autres sont en mission)" pertesNous="9218" pertesAdversaire="43916" pertesNousAvant="5051" pertesAdversaireAvant="3786" />
+    <repliSim t="8258" ia="3" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission)" pertesNous="42873" pertesAdversaire="9120" pertesNousAvant="4830" pertesAdversaireAvant="5931" />
+    <repliSim t="8264" ia="3" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission)" pertesNous="42873" pertesAdversaire="9120" pertesNousAvant="4830" pertesAdversaireAvant="5931" />
+    <repliSim t="8760" ia="3" ok="false" raison="moins de 6 unités libres dans le groupe (0, les autres sont en mission)" pertesNous="6941" pertesAdversaire="5840" pertesNousAvant="41083" pertesAdversaireAvant="8983" />
+    <repliSim t="8763" ia="3" ok="false" raison="moins de 6 unités libres dans le groupe (4, les autres sont en mission)" pertesNous="6941" pertesAdversaire="5840" pertesNousAvant="41083" pertesAdversaireAvant="8983" />
+    <repliSim t="9242" ia="3" ok="false" raison="moins de 6 unités libres dans le groupe (4, les autres sont en mission)" pertesNous="6660" pertesAdversaire="4387" pertesNousAvant="42223" pertesAdversaireAvant="10331" />
+    <repliSim t="9343" ia="3" ok="false" raison="moins de 6 unités libres dans le groupe (0, les autres sont en mission)" pertesNous="6364" pertesAdversaire="4719" pertesNousAvant="42480" pertesAdversaireAvant="10022" />
+    <repliSim t="9645" ia="3" ok="false" raison="moins de 6 unités libres dans le groupe (1, les autres sont en mission)" pertesNous="6817" pertesAdversaire="4129" pertesNousAvant="43071" pertesAdversaireAvant="9073" />
+    <repliSim t="10337" ia="2" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission)" pertesNous="5932" pertesAdversaire="8005" pertesNousAvant="6470" pertesAdversaireAvant="6989" />
+    <repliSim t="10340" ia="2" ok="true" raison="7 unités vers la base, plafond 233 s" pertesNous="5932" pertesAdversaire="8005" pertesNousAvant="6470" pertesAdversaireAvant="6989" />
+    <repliSim t="10734" ia="2" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission)" pertesNous="8498" pertesAdversaire="8671" pertesNousAvant="4677" pertesAdversaireAvant="6577" />
+    <repliSim t="10935" ia="2" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission)" pertesNous="9383" pertesAdversaire="9210" pertesNousAvant="4297" pertesAdversaireAvant="6497" />
+    <repliSim t="11335" ia="4" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission)" pertesNous="10966" pertesAdversaire="10933" pertesNousAvant="4109" pertesAdversaireAvant="6163" />
+    <repliSim t="11832" ia="2" ok="false" raison="moins de 6 unités libres dans le groupe (5, les autres sont en mission)" pertesNous="10445" pertesAdversaire="10804" pertesNousAvant="5355" pertesAdversaireAvant="7679" />
+    <repliSim t="12931" ia="2" ok="false" raison="moins de 6 unités libres dans le groupe (3, les autres sont en mission)" pertesNous="12409" pertesAdversaire="15168" pertesNousAvant="9550" pertesAdversaireAvant="10163" />
+    <repliSim t="13135" ia="2" ok="false" raison="moins de 6 unités libres dans le groupe (4, les autres sont en mission)" pertesNous="11747" pertesAdversaire="14559" pertesNousAvant="10966" pertesAdversaireAvant="10933" />
+    <repliSim t="13140" ia="4" ok="false" raison="moins de 6 unités libres dans le groupe (3, les autres sont en mission)" pertesNous="11747" pertesAdversaire="14559" pertesNousAvant="10966" pertesAdversaireAvant="10933" />
+    <repliSim t="14433" ia="2" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission)" pertesNous="7588" pertesAdversaire="9507" pertesNousAvant="11262" pertesAdversaireAvant="13875" />
+    <repliSim t="14837" ia="4" ok="true" raison="6 unités vers la base, plafond 900 s" pertesNous="6865" pertesAdversaire="7698" pertesNousAvant="12156" pertesAdversaireAvant="14937" />
+    <repliSim t="14932" ia="2" ok="true" raison="25 unités vers la base, plafond 900 s" pertesNous="8337" pertesAdversaire="7717" pertesNousAvant="11747" pertesAdversaireAvant="14559" />
+    <repliSim t="15429" ia="2" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission)" pertesNous="8290" pertesAdversaire="9317" pertesNousAvant="11837" pertesAdversaireAvant="14051" />
+    <repliSim t="16346" ia="3" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission)" pertesNous="11852" pertesAdversaire="9942" pertesNousAvant="8777" pertesAdversaireAvant="7289" />
+    <repliSim t="17536" ia="2" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission)" pertesNous="7547" pertesAdversaire="8123" pertesNousAvant="9500" pertesAdversaireAvant="9502" />
+    <repliSim t="18730" ia="2" ok="false" raison="moins de 6 unités libres dans le groupe (3, les autres sont en mission)" pertesNous="10213" pertesAdversaire="12120" pertesNousAvant="7130" pertesAdversaireAvant="9122" />
+    <repliSim t="19344" ia="3" ok="false" raison="moins de 6 unités libres dans le groupe (0, les autres sont en mission)" pertesNous="14810" pertesAdversaire="7782" pertesNousAvant="8123" pertesAdversaireAvant="7547" />
+    <repliSim t="19634" ia="2" ok="false" raison="moins de 6 unités libres dans le groupe (1, les autres sont en mission)" pertesNous="8441" pertesAdversaire="16099" pertesNousAvant="6581" pertesAdversaireAvant="7310" />
+    <repliSim t="19843" ia="2" ok="false" raison="moins de 6 unités libres dans le groupe (4, les autres sont en mission)" pertesNous="8913" pertesAdversaire="14319" pertesNousAvant="8663" pertesAdversaireAvant="9891" />
+    <repliSim t="19938" ia="2" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission)" pertesNous="9311" pertesAdversaire="15632" pertesNousAvant="8503" pertesAdversaireAvant="9549" />
+    <repliSim t="20540" ia="2" ok="false" raison="moins de 6 unités libres dans le groupe (4, les autres sont en mission)" pertesNous="19143" pertesAdversaire="55451" pertesNousAvant="10213" pertesAdversaireAvant="12120" />
+    <repliSim t="21148" ia="3" ok="false" raison="moins de 6 unités libres dans le groupe (3, les autres sont en mission)" pertesNous="51399" pertesAdversaire="17760" pertesNousAvant="14810" pertesAdversaireAvant="7782" />
+    <repliSim t="21533" ia="2" ok="false" raison="moins de 6 unités libres dans le groupe (3, les autres sont en mission)" pertesNous="17532" pertesAdversaire="48303" pertesNousAvant="6777" pertesAdversaireAvant="14795" />
+    <repliSim t="21538" ia="4" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission)" pertesNous="17532" pertesAdversaire="48303" pertesNousAvant="6777" pertesAdversaireAvant="14795" />
+  </replis>
+  <cibles changements="63" cibles="33">
+    <cible equipe="1" id="1" etat="Destroyed" changements="2">Blob (433, 65) valeur 72312 : Destroyed</cible>
+    <cible equipe="1" id="2" etat="Destroyed" changements="2">Blob (373, 156) valeur 36590 : Destroyed</cible>
+    <cible equipe="1" id="3" etat="Destroyed" changements="2">Blob (341, 198) valeur 37289 : Destroyed</cible>
+    <cible equipe="1" id="4" etat="Destroyed" changements="2">Blob (325, 234) valeur 2627 : Destroyed</cible>
+    <cible equipe="1" id="5" etat="Destroyed" changements="2">Blob (266, 253) valeur 3311 : Destroyed</cible>
+    <cible equipe="1" id="6" etat="Destroyed" changements="2">Blob (269, 195) valeur 42041 : Destroyed</cible>
+    <cible equipe="1" id="7" etat="Destroyed" changements="2">Blob (218, 309) valeur 23414 : Destroyed</cible>
+    <cible equipe="1" id="8" etat="Destroyed" changements="2">Blob (154, 269) valeur 20130 : Destroyed</cible>
+    <cible equipe="1" id="9" etat="Confirmed" changements="1">Blob (267, 360) valeur 12051 : Confirmed</cible>
+    <cible equipe="2" id="1" etat="Destroyed" changements="2">Blob (296, 246) valeur 36762 : Destroyed</cible>
+    <cible equipe="2" id="10" etat="Destroyed" changements="2">Blob (263, 409) valeur 2460 : Destroyed</cible>
+    <cible equipe="2" id="11" etat="Destroyed" changements="2">Blob (195, 375) valeur 5584 : Destroyed</cible>
+    <cible equipe="2" id="12" etat="Destroyed" changements="2">Blob (162, 341) valeur 4498 : Destroyed</cible>
+    <cible equipe="2" id="13" etat="Destroyed" changements="2">Blob (173, 347) valeur 5546 : Destroyed</cible>
+    <cible equipe="2" id="14" etat="Destroyed" changements="2">Blob (206, 387) valeur 3488 : Destroyed</cible>
+    <cible equipe="2" id="15" etat="Destroyed" changements="2">Blob (386, 467) valeur 6386 : Destroyed</cible>
+    <cible equipe="2" id="16" etat="Destroyed" changements="2">Blob (156, 337) valeur 4539 : Destroyed</cible>
+    <cible equipe="2" id="17" etat="Destroyed" changements="2">Blob (184, 371) valeur 11544 : Destroyed</cible>
+    <cible equipe="2" id="18" etat="Destroyed" changements="2">Blob (195, 348) valeur 5761 : Destroyed</cible>
+    <cible equipe="2" id="19" etat="Destroyed" changements="2">Blob (182, 351) valeur 6544 : Destroyed</cible>
+    <cible equipe="2" id="2" etat="Destroyed" changements="2">Blob (177, 267) valeur 37045 : Destroyed</cible>
+    <cible equipe="2" id="20" etat="Destroyed" changements="2">Blob (137, 339) valeur 43987 : Destroyed</cible>
+    <cible equipe="2" id="21" etat="Destroyed" changements="2">Blob (112, 321) valeur 36264 : Destroyed</cible>
+    <cible equipe="2" id="22" etat="Destroyed" changements="2">Blob (124, 421) valeur 7689 : Destroyed</cible>
+    <cible equipe="2" id="23" etat="Confirmed" changements="1">Blob (124, 399) valeur 16053 : Confirmed</cible>
+    <cible equipe="2" id="3" etat="Destroyed" changements="2">Blob (281, 260) valeur 36690 : Destroyed</cible>
+    <cible equipe="2" id="4" etat="Destroyed" changements="2">Blob (325, 285) valeur 4511 : Destroyed</cible>
+    <cible equipe="2" id="5" etat="Destroyed" changements="2">Blob (339, 243) valeur 36127 : Destroyed</cible>
+    <cible equipe="2" id="6" etat="Destroyed" changements="2">Blob (173, 365) valeur 4426 : Destroyed</cible>
+    <cible equipe="2" id="7" etat="Destroyed" changements="2">Blob (177, 372) valeur 6469 : Destroyed</cible>
+    <cible equipe="2" id="8" etat="Destroyed" changements="2">Blob (389, 468) valeur 4962 : Destroyed</cible>
+    <cible equipe="2" id="9" etat="Destroyed" changements="2">Blob (190, 369) valeur 6498 : Destroyed</cible>
+    <cible equipe="3" id="1" etat="Confirmed" changements="1">Blob (432, 61) valeur 72312 : Confirmed</cible>
+  </cibles>
+  <constats>
+    <constat gravite="moyenne" code="creux_ordres" t="0">Zan-Iavow (AI: Gong Adaptive) : 37 min sans ordre (0:00:00 → 0:37:32) ; pertes masse nous 75089, adversaire 168881</constat>
+    <constat gravite="moyenne" code="ingenieurs_perdus" t="0">Tyo (AI: Gong Adaptive) : 101 ingénieurs perdus sur 128 construits</constat>
+    <constat gravite="moyenne" code="repli_refuse_par_le_jeu" t="0">31 ordre(s) de repli refusé(s) par le sim sur 34 (voir leviers, raison)</constat>
+    <constat gravite="moyenne" code="acu_perte_deficitaire" t="8619">ACU de Wafls mort (gal0001, 2 amélioration(s), PV 0 % au dernier relevé) : explosion estimée 2503 de masse contre une valeur de perte de 6050, bilan -3547</constat>
+    <constat gravite="moyenne" code="acu_perte_deficitaire" t="22008">ACU de Tyo (AI: Gong Adaptive) mort (grl0001, 2 amélioration(s), PV 0 % au dernier relevé) : explosion estimée 11300 de masse contre une valeur de perte de 14000, bilan -2700</constat>
+    <constat gravite="info" code="renseignement_faible" t="0">Tyo (AI: Gong Adaptive) voyait moins d'un quart des forces ennemies en : air</constat>
+    <constat gravite="info" code="renseignement_faible" t="0">Zan-Iavow (AI: Gong Adaptive) voyait moins d'un quart des forces ennemies en : air</constat>
+    <constat gravite="info" code="repli_bilan" t="0">repli terre : 34 ordre(s) (34 par le LLM, 0 sans LLM), 32 fin(s) : 5 force reconstituée, 0 menace levée, 22 bilan renversé, 0 plafond de sécurité, 5 groupe disparu</constat>
+    <constat gravite="info" code="repli_bilan" t="0">repli air : 13 ordre(s) (13 par le LLM, 0 sans LLM), 12 fin(s) : 3 force reconstituée, 0 menace levée, 4 bilan renversé, 0 plafond de sécurité, 5 groupe disparu</constat>
+    <constat gravite="info" code="cibles_virtuelles" t="0">63 changement(s) d'état, 33 cible(s) vue(s) sur 3 équipe(s), 30 finissant à « Destroyed » (disparue du relevé, destruction non prouvée)</constat>
+    <constat gravite="info" code="cibles_perimees" t="0">3 frappe(s) refusée(s) par le pont (cible plus vue), 0 éclairage(s) automatique(s) (aucun terminé)</constat>
+    <constat gravite="info" code="promesse_retiree" t="0">3 promesse(s) de don retirée(s) par le pont</constat>
+    <constat gravite="info" code="levier_refuse" t="4938">retreat start : moins de 6 unités libres dans le groupe (2, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="7051">retreat start : moins de 6 unités libres dans le groupe (0, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="8037">retreat start : moins de 6 unités libres dans le groupe (4, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="8258">retreat start : moins de 6 unités libres dans le groupe (2, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="8264">retreat start : moins de 6 unités libres dans le groupe (2, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="8329">order defend : aucun ennemi vu près de la cible : ton pilote DLAI défend seul</constat>
+    <constat gravite="info" code="levier_refuse" t="8760">retreat start : moins de 6 unités libres dans le groupe (0, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="8763">retreat start : moins de 6 unités libres dans le groupe (4, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="9242">retreat start : moins de 6 unités libres dans le groupe (4, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="9343">retreat start : moins de 6 unités libres dans le groupe (0, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="9645">retreat start : moins de 6 unités libres dans le groupe (1, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="10337">retreat start : moins de 6 unités libres dans le groupe (2, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="10734">retreat start : moins de 6 unités libres dans le groupe (2, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="10935">retreat start : moins de 6 unités libres dans le groupe (2, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="11335">retreat start : moins de 6 unités libres dans le groupe (2, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="11832">retreat start : moins de 6 unités libres dans le groupe (5, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="12931">retreat start : moins de 6 unités libres dans le groupe (3, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="13135">retreat start : moins de 6 unités libres dans le groupe (4, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="13140">retreat start : moins de 6 unités libres dans le groupe (3, les autres sont en mission)</constat>
+    <constat gravite="info" code="creux_ordres" t="13265">Tyo (AI: Gong Adaptive) : 15 min sans ordre (0:22:06 → 0:37:32) ; pertes masse nous 102730, adversaire 50886 ; ACU mort à 0:36:40 (creux subi, pas une panne du pilote)</constat>
+    <constat gravite="info" code="levier_refuse" t="14433">retreat start : moins de 6 unités libres dans le groupe (2, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="15429">retreat start : moins de 6 unités libres dans le groupe (2, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="16346">retreat start : moins de 6 unités libres dans le groupe (2, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="17536">retreat start : moins de 6 unités libres dans le groupe (2, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="18730">retreat start : moins de 6 unités libres dans le groupe (3, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="18832">retreat air : aucune unité aérienne libre dans le groupe</constat>
+    <constat gravite="info" code="levier_refuse" t="19344">retreat start : moins de 6 unités libres dans le groupe (0, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="19634">retreat start : moins de 6 unités libres dans le groupe (1, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="19843">retreat start : moins de 6 unités libres dans le groupe (4, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="19938">retreat start : moins de 6 unités libres dans le groupe (2, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="20540">retreat start : moins de 6 unités libres dans le groupe (4, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="21148">retreat start : moins de 6 unités libres dans le groupe (3, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="21533">retreat start : moins de 6 unités libres dans le groupe (3, les autres sont en mission)</constat>
+    <constat gravite="info" code="levier_refuse" t="21538">retreat start : moins de 6 unités libres dans le groupe (2, les autres sont en mission)</constat>
+  </constats>
+</audit>

@@ -77,7 +77,7 @@ pub fn run(bridge_args: &[OsString], game: &[OsString]) -> i32 {
         (Ok(me), Ok(f)) => {
             note(format!("lancement du pont ({})", me.display()));
             let mut cmd = Command::new(me);
-            cmd.args(bridge_args).stdin(Stdio::null());
+            cmd.args(bridge_args).stdin(Stdio::null()).env(super::sesslog::ENV, &dir);
             match f.try_clone() {
                 Ok(f2) => cmd.stdout(f2).stderr(f),
                 Err(_) => cmd.stdout(Stdio::null()).stderr(Stdio::null()),

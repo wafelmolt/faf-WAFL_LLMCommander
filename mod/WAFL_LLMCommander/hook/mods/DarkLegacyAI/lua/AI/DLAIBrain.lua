@@ -45,3 +45,13 @@ function WAFL_GetPhase(aiBrain)
     if not st or not st.phase then return nil end
     return st.phase, st.lastSwitch and (GetGameTimeSeconds() - st.lastSwitch) or nil
 end
+
+-- Fin d'une phase imposee : DLAI reprend la main au prochain diagnostic (repli general, issue #108).
+-- Sans effet pour un style non adaptatif (la phase y revient d'elle-meme apres sa duree, courte).
+function WAFL_ReleasePhase(aiBrain)
+    if not aiBrain or not aiBrain.DLAICfg then return false end
+    local st = tAdaptState[aiBrain:GetArmyIndex()]
+    if not st then return false end
+    st.nextAt = GetGameTimeSeconds()
+    return true
+end

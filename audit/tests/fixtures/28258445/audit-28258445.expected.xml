@@ -1,0 +1,597 @@
+<?xml version='1.0' encoding='utf-8'?>
+<audit xmlns="urn:wafl:llmcommander:audit:1" schemaVersion="1.1" partie="28258445" genere="2026-12-12T00:00:00Z">
+  <source log="game_28258445.log" pont="oui" versionMod="0.3.0-preview" versionPont="0.3.0-preview" commit="6e2d627" branche="release/0.3.0-preview" />
+  <armees>
+    <armee i="1" nom="Wafls" humain="true" llm="false" allies="3" />
+    <armee i="2" nom="Steenis (AI: Gong Adaptive)" humain="false" llm="true" allies="4" modele="Haiku 5.5" />
+    <armee i="3" nom="Gibson (AI: Gong Adaptive)" humain="false" llm="true" allies="1" modele="Gemini 3.5 Flash-Lite" />
+    <armee i="4" nom="Williamson (AI: Gong Adaptive)" humain="false" llm="true" allies="2" modele="DeepSeek V4 Flash" />
+  </armees>
+  <performance duree="2439" heapFinal="1120" heapMax="1120" fin="inconnue">
+    <echantillon jeu="307" vitesse="0.94" heap="736" />
+    <echantillon jeu="612" vitesse="0.94" heap="768" />
+    <echantillon jeu="920" vitesse="0.92" heap="864" />
+    <echantillon jeu="1227" vitesse="0.91" heap="960" />
+    <echantillon jeu="1529" vitesse="0.91" heap="992" />
+    <echantillon jeu="1832" vitesse="0.91" heap="1056" />
+    <echantillon jeu="2134" vitesse="0.90" heap="1089" />
+    <echantillon jeu="2439" vitesse="0.89" heap="1120" />
+  </performance>
+  <pont lots="268" appliques="268" refuses="0" erreursLua="0" latenceMoyenne="0.5" />
+  <llm appels="94" ras="0" promessesRetirees="0" refus429="0" cout="0.1217" premierTexteMedian="820" fournisseur="Baidu / deepseek/deepseek-v4-flash ×3 | Claude Platform on AWS / anthropic/claude-haiku-5.5 ×36 | Cohere / deepseek/deepseek-v4-flash ×3 | DeepInfra / deepseek/deepseek-v4-flash ×1 | Google / google/gemini-3.5-flash-lite ×45 | Relace / deepseek/deepseek-v4-flash ×6">
+    <appel type="alerte" n="28" premierTexteMedian="781" premierTexteMax="27249" jetonsPromptMedian="4060" jetonsEntreeMedian="7205" />
+    <appel type="demande" n="3" premierTexteMedian="1124" premierTexteMax="9401" jetonsPromptMedian="4774" jetonsEntreeMedian="5172" />
+    <appel type="fait" n="11" premierTexteMedian="904" premierTexteMax="2920" jetonsPromptMedian="2785" jetonsEntreeMedian="3611" />
+    <appel type="point" n="29" premierTexteMedian="807" premierTexteMax="9277" jetonsPromptMedian="5751" jetonsEntreeMedian="6956" />
+    <appel type="point" n="14" reflexion="true" premierTexteMedian="975" premierTexteMax="4323" jetonsPromptMedian="5559" jetonsEntreeMedian="7850" />
+    <appel type="signal" n="7" premierTexteMedian="858" premierTexteMax="1550" jetonsPromptMedian="4176" jetonsEntreeMedian="4668" />
+    <modele nom="DeepSeek V4 Flash" appels="13" reussites="13" erreursHttp="0" reessais="0" fournisseur="Baidu | Cohere | DeepInfra | Relace" />
+    <modele nom="Gemini 3.5 Flash-Lite" appels="45" reussites="45" erreursHttp="0" reessais="0" fournisseur="Google" />
+    <modele nom="Haiku 5.5" appels="36" reussites="36" erreursHttp="0" reessais="0" fournisseur="Claude Platform on AWS" />
+  </llm>
+  <leviers marqueurs="88">
+    <levier t="1017" ia="3" type="give" arg="energy" cible="1" ok="true" raison="200" />
+    <levier t="1759" ia="2" type="focus" arg="land" cible="" ok="true" raison="5 min" />
+    <levier t="1828" ia="3" type="posture" arg="TECH" cible="" ok="true" raison="5 min" />
+    <levier t="1828" ia="3" type="focus" arg="tech" cible="" ok="true" raison="5 min" />
+    <levier t="1828" ia="3" type="eco" arg="on" cible="" ok="true" raison="5 min" />
+    <levier t="3548" ia="2" type="posture" arg="RUSH" cible="" ok="true" raison="5 min" />
+    <levier t="3554" ia="2" type="scout" arg="" cible="C" ok="true" raison="" />
+    <levier t="4771" ia="2" type="focus" arg="normal" cible="" ok="true" raison="fin" />
+    <levier t="4851" ia="2" type="order" arg="strike" cible="" ok="false" raison="aucune force disponible" />
+    <levier t="4871" ia="3" type="focus" arg="normal" cible="" ok="true" raison="fin" />
+    <levier t="5246" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (3, les autres sont en mission longue)" groupe="NE" />
+    <levier t="5333" ia="3" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission longue)" groupe="SO" />
+    <levier t="5795" ia="3" type="retreat" arg="start" cible="" ok="true" raison="21 unités vers la base, plafond 340 s" groupe="SO" />
+    <levier t="6132" ia="3" type="focus" arg="air" cible="" ok="true" raison="5 min" />
+    <levier t="6322" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="SO" />
+    <levier t="6455" ia="2" type="retreat" arg="start" cible="" ok="true" raison="8 unités vers la base, plafond 384 s" groupe="SE" />
+    <levier t="6459" ia="2" type="order" arg="strike" cible="C" ok="true" raison="" />
+    <levier t="6747" ia="2" type="order" arg="strike" cible="" ok="true" raison="" />
+    <levier t="6845" ia="2" type="retreat" arg="start" cible="" ok="true" raison="6 unités vers la base, plafond 492 s" groupe="NO" />
+    <levier t="6924" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="SE" />
+    <levier t="7442" ia="2" type="order" arg="strike" cible="" ok="true" raison="" />
+    <levier t="7632" ia="3" type="retreat" arg="start" cible="" ok="true" raison="22 unités vers la base, plafond 900 s" groupe="O" />
+    <levier t="7822" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="NO" />
+    <levier t="7822" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="O" />
+    <levier t="7827" ia="4" type="posture" arg="TECH" cible="" ok="true" raison="5 min" />
+    <levier t="7827" ia="4" type="focus" arg="tech" cible="" ok="true" raison="5 min" />
+    <levier t="7827" ia="4" type="eco" arg="on" cible="" ok="true" raison="5 min" />
+    <levier t="7827" ia="4" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (4, les autres sont en mission longue)" groupe="SE" />
+    <levier t="7827" ia="4" type="retreat" arg="start" cible="" ok="true" raison="7 unités vers la base, plafond 180 s" groupe="E" />
+    <levier t="8332" ia="3" type="order" arg="strike" cible="" ok="true" raison="" />
+    <levier t="8423" ia="4" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="E" />
+    <levier t="8547" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission longue)" groupe="NO" />
+    <levier t="8938" ia="3" type="order" arg="strike" cible="" ok="true" raison="" />
+    <levier t="9161" ia="2" type="retreat" arg="start" cible="" ok="true" raison="9 unités vers la base, plafond 900 s" groupe="SE" />
+    <levier t="9164" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (5, les autres sont en mission longue)" groupe="NO" />
+    <levier t="9164" ia="2" type="order" arg="strike" cible="O" ok="true" raison="" />
+    <levier t="9171" ia="3" type="focus" arg="normal" cible="" ok="true" raison="fin" />
+    <levier t="9332" ia="3" type="order" arg="strike" cible="C" ok="true" raison="" />
+    <levier t="9622" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="SE" />
+    <levier t="9730" ia="3" type="order" arg="defend" cible="b1" ok="false" raison="aucun ennemi vu près de la cible : ton pilote DLAI défend seul" />
+    <levier t="9848" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (5, les autres sont en mission longue)" groupe="N" />
+    <levier t="9851" ia="2" type="order" arg="strike" cible="S" ok="true" raison="" />
+    <levier t="9945" ia="3" type="retreat" arg="start" cible="" ok="true" raison="7 unités vers la base, plafond 900 s" groupe="SE" />
+    <levier t="10113" ia="4" type="retreat" arg="start" cible="" ok="true" raison="10 unités vers la base, plafond 900 s" groupe="SE" />
+    <levier t="10116" ia="4" type="scout" arg="" cible="O" ok="true" raison="" />
+    <levier t="10522" ia="4" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="SE" />
+    <levier t="10633" ia="3" type="retreat" arg="start" cible="" ok="true" raison="12 unités vers la base, plafond 900 s" groupe="SO" />
+    <levier t="10871" ia="4" type="focus" arg="normal" cible="" ok="true" raison="fin" />
+    <levier t="10940" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (3, les autres sont en mission longue)" groupe="NO" />
+    <levier t="11034" ia="3" type="retreat" arg="start" cible="" ok="true" raison="9 unités vers la base, plafond 855 s" groupe="O" />
+    <levier t="11122" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="O" />
+    <levier t="11230" ia="3" type="retreat" arg="air" cible="" ok="true" raison="2 unités aériennes vers la base, plafond 900 s" groupe="FRAPPE-SO" />
+    <levier t="11342" ia="2" type="order" arg="strike" cible="S" ok="true" raison="" />
+    <levier t="11425" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="SE" />
+    <levier t="11855" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (5, les autres sont en mission longue)" groupe="NO" />
+    <levier t="11860" ia="2" type="order" arg="strike" cible="S" ok="true" raison="" />
+    <levier t="11941" ia="2" type="order" arg="strike" cible="" ok="true" raison="" />
+    <levier t="12024" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="SO" />
+    <levier t="12032" ia="3" type="posture" arg="TECH" cible="" ok="true" raison="5 min" />
+    <levier t="12032" ia="3" type="focus" arg="tech" cible="" ok="true" raison="5 min" />
+    <levier t="12032" ia="3" type="eco" arg="on" cible="" ok="true" raison="5 min" />
+    <levier t="12435" ia="3" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (4, les autres sont en mission longue)" groupe="O" />
+    <levier t="12543" ia="2" type="order" arg="strike" cible="" ok="true" raison="" />
+    <levier t="12729" ia="3" type="retreat" arg="start" cible="" ok="true" raison="21 unités vers la base, plafond 900 s" groupe="SO" />
+    <levier t="12776" ia="3" type="retreat" arg="start" cible="" ok="true" raison="6 unités vers la base, plafond 900 s" groupe="SE" />
+    <levier t="13033" ia="3" type="retreat" arg="air" cible="" ok="false" raison="aucune unité aérienne libre dans le groupe" groupe="FRAPPE-O" />
+    <levier t="13224" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="SE" />
+    <levier t="13550" ia="2" type="acu" arg="normal" cible="" ok="true" raison="normal" />
+    <levier t="14234" ia="3" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (5, les autres sont en mission longue)" groupe="S" />
+    <levier t="14425" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="SO" />
+    <levier t="14436" ia="4" type="order" arg="strike" cible="" ok="true" raison="" />
+    <levier t="14633" ia="3" type="focus" arg="defence" cible="" ok="true" raison="5 min" />
+    <levier t="14831" ia="3" type="order" arg="strike" cible="" ok="false" raison="aucune force disponible" />
+    <levier t="14947" ia="2" type="retreat" arg="start" cible="" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission longue)" groupe="NO" />
+    <levier t="15031" ia="3" type="retreat" arg="start" cible="" ok="true" raison="8 unités vers la base, plafond 840 s" groupe="S" />
+    <levier t="15142" ia="2" type="order" arg="strike" cible="S" ok="true" raison="" />
+    <levier t="15235" ia="3" type="retreat" arg="start" cible="" ok="true" raison="22 unités vers la base, plafond 900 s" groupe="SO" />
+    <levier t="15324" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="FRAPPE-SO" />
+    <levier t="16098" ia="4" type="order" arg="defend" cible="S" ok="true" raison="" />
+    <levier t="16522" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="SO" />
+    <levier t="16653" ia="2" type="retreat" arg="start" cible="" ok="true" raison="6 unités vers la base, plafond 900 s" groupe="SE" />
+    <levier t="16656" ia="4" type="order" arg="strike" cible="O" ok="true" raison="" />
+    <levier t="16822" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="S" />
+    <levier t="16931" ia="3" type="posture" arg="TECH" cible="" ok="true" raison="5 min" />
+    <levier t="16931" ia="3" type="focus" arg="tech" cible="" ok="true" raison="5 min" />
+    <levier t="16931" ia="3" type="eco" arg="on" cible="" ok="true" raison="5 min" />
+    <levier t="17123" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="SE" />
+    <levier t="17235" ia="3" type="retreat" arg="start" cible="" ok="true" raison="29 unités vers la base, plafond 900 s" groupe="SO" />
+    <levier t="18045" ia="2" type="order" arg="defend" cible="C" ok="false" raison="aucun ennemi vu près de la cible : ton pilote DLAI défend seul" />
+    <levier t="18151" ia="2" type="retreat" arg="air" cible="" ok="true" raison="3 unités aériennes vers la base, plafond 900 s" groupe="FRAPPE-NE" />
+    <levier t="18462" ia="2" type="retreat" arg="air" cible="" ok="true" raison="2 unités aériennes vers la base, plafond 317 s" groupe="CHASSE-NE" />
+    <levier t="18926" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="CHASSE-NE" />
+    <levier t="18926" ia="2" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="FRAPPE-NE" />
+    <levier t="18928" ia="3" type="order" arg="strike" cible="" ok="true" raison="" />
+    <levier t="19524" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="SO" />
+    <levier t="19971" ia="3" type="focus" arg="normal" cible="" ok="true" raison="fin" />
+    <levier t="20231" ia="3" type="retreat" arg="start" cible="" ok="true" raison="19 unités vers la base, plafond 900 s" groupe="SO" />
+    <levier t="20340" ia="2" type="order" arg="strike" cible="" ok="true" raison="" />
+    <levier t="20756" ia="3" type="give" arg="energy" cible="1" ok="true" raison="18939" />
+    <levier t="21047" ia="2" type="order" arg="strike" cible="SO" ok="true" raison="" />
+    <levier t="21641" ia="2" type="order" arg="strike" cible="" ok="true" raison="" />
+    <levier t="21728" ia="3" type="retreat" arg="air" cible="" ok="true" raison="1 unités aériennes vers la base, plafond 900 s" groupe="FRAPPE-SO" />
+    <levier t="22223" ia="3" type="retreat" arg="end" cible="" ok="true" raison="fin" groupe="FRAPPE-SO" />
+    <levier t="22240" ia="2" type="order" arg="strike" cible="" ok="true" raison="" />
+    <levier t="22431" ia="3" type="order" arg="strike" cible="" ok="false" raison="forces trop faibles : 47 unités contre 149 ennemis vus (≈ 149 estimés d'après la part de renseignement, sous la moitié : pas d'offensive" />
+    <levier t="22750" ia="2" type="acu" arg="normal" cible="" ok="true" raison="normal" />
+    <levier t="23339" ia="2" type="order" arg="defend" cible="C" ok="false" raison="aucun ennemi vu près de la cible : ton pilote DLAI défend seul" />
+    <levier t="23633" ia="3" type="posture" arg="TECH" cible="" ok="true" raison="10 min" />
+    <levier t="23633" ia="3" type="focus" arg="tech" cible="" ok="true" raison="10 min" />
+    <levier t="23633" ia="3" type="eco" arg="on" cible="" ok="true" raison="10 min" />
+    <levier t="24271" ia="3" type="focus" arg="normal" cible="" ok="true" raison="fin" />
+  </leviers>
+  <dialogue messagesIA="11">
+    <demande t="1001" joueur="Wafls" repondu="true" delai="1.7">ia nrj<reponse>(200 d'énergie envoyés à Wafls)</reponse>
+    </demande>
+    <demande t="20739" joueur="Wafls" repondu="true" delai="1.8">ia nrj bcp<reponse>(18939 d'énergie envoyés à Wafls)</reponse>
+    </demande>
+    <signal t="2424" joueur="Wafls" type="attack" zone="S" commente="true" />
+    <signal t="5769" joueur="Wafls" type="alert" zone="S" commente="false" />
+    <signal t="6664" joueur="Wafls" type="attack" zone="S" commente="true" />
+    <signal t="9920" joueur="Wafls" type="alert" zone="C" commente="false" />
+    <signal t="12007" joueur="Wafls" type="alert" zone="S" commente="false" />
+    <signal t="12748" joueur="Wafls" type="alert" zone="S" commente="false" />
+    <signal t="14571" joueur="Wafls" type="alert" zone="S" commente="false" />
+    <signal t="18807" joueur="Wafls" type="alert" zone="SO" commente="true" />
+    <signal t="20556" joueur="Wafls" type="alert" zone="SO" commente="false" />
+  </dialogue>
+  <tactique>
+    <ordre t="6459" ia="2" type="strike" zone="C" ennemisAvant="14" ennemis60s="23" ennemis120s="32" faible="false" pertesNous="9216" pertesAdversaire="3893" pertesNousAvant="6506" pertesAdversaireAvant="4618" />
+    <ordre t="9164" ia="2" type="strike" zone="O" ennemisAvant="25" ennemis60s="5" ennemis120s="3" faible="false" pertesNous="3578" pertesAdversaire="8052" pertesNousAvant="9026" pertesAdversaireAvant="5848" />
+    <ordre t="9332" ia="3" type="strike" zone="C" ennemisAvant="21" ennemis60s="32" ennemis120s="64" faible="false" pertesNous="7887" pertesAdversaire="4750" pertesNousAvant="6185" pertesAdversaireAvant="7743" />
+    <ordre t="9851" ia="2" type="strike" zone="S" ennemisAvant="13" ennemis60s="8" ennemis120s="4" faible="false" pertesNous="5860" pertesAdversaire="7741" pertesNousAvant="4351" pertesAdversaireAvant="8000" />
+    <ordre t="11342" ia="2" type="strike" zone="S" ennemisAvant="9" ennemis60s="28" ennemis120s="36" faible="false" pertesNous="6027" pertesAdversaire="9947" pertesNousAvant="5633" pertesAdversaireAvant="7552" />
+    <ordre t="11860" ia="2" type="strike" zone="S" ennemisAvant="10" ennemis60s="41" ennemis120s="7" faible="false" pertesNous="8557" pertesAdversaire="10733" pertesNousAvant="6744" pertesAdversaireAvant="7834" />
+    <ordre t="15142" ia="2" type="strike" zone="S" ennemisAvant="3" ennemis60s="2" ennemis120s="9" faible="false" pertesNous="9378" pertesAdversaire="4445" pertesNousAvant="13002" pertesAdversaireAvant="8245" />
+    <ordre t="16098" ia="4" type="defend" zone="S" ennemisAvant="12" ennemis60s="3" ennemis120s="0" faible="false" pertesNous="8488" pertesAdversaire="3387" pertesNousAvant="12562" pertesAdversaireAvant="9148" />
+    <ordre t="16656" ia="4" type="strike" zone="O" ennemisAvant="3" ennemis60s="1" ennemis120s="1" faible="false" pertesNous="7106" pertesAdversaire="3374" pertesNousAvant="8099" pertesAdversaireAvant="6601" />
+    <ordre t="21047" ia="2" type="strike" zone="SO" ennemisAvant="69" ennemis60s="24" ennemis120s="46" faible="false" pertesNous="8445" pertesAdversaire="16914" pertesNousAvant="4898" pertesAdversaireAvant="11547" />
+    <creux ia="2" debut="0" fin="6459" duree="645" pertesNous="8518" pertesAdversaire="6656" />
+    <creux ia="2" debut="15142" fin="20340" duree="519" pertesNous="23756" pertesAdversaire="18800" />
+    <creux ia="3" debut="0" fin="8332" duree="833" pertesNous="11842" pertesAdversaire="18568" />
+    <creux ia="3" debut="9332" fin="18928" duree="959" pertesNous="37480" pertesAdversaire="43433" />
+    <creux ia="3" debut="18928" fin="24392" duree="546" pertesNous="95256" pertesAdversaire="0" />
+    <creux ia="4" debut="0" fin="14436" duree="1443" pertesNous="42493" pertesAdversaire="38930" />
+    <creux ia="4" debut="16656" fin="24392" duree="773" pertesNous="0" pertesAdversaire="100399" />
+  </tactique>
+  <strategie>
+    <decision t="1759" ia="2" type="focus" valeur="land">
+      <force categorie="land" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="24" ennemisReelsApres3min="12" />
+      <force categorie="air" nous="1" ennemisVus="0" ennemisReels="1" nousApres3min="5" ennemisReelsApres3min="4" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="30" ennemisVus="0" ennemisReels="25" nousApres3min="67" ennemisReelsApres3min="72" />
+      <force categorie="struct" nous="35" ennemisVus="0" ennemisReels="41" nousApres3min="87" ennemisReelsApres3min="108" />
+    </decision>
+    <decision t="1828" ia="3" type="posture" valeur="TECH">
+      <force categorie="land" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="20" ennemisReelsApres3min="24" />
+      <force categorie="air" nous="1" ennemisVus="0" ennemisReels="2" nousApres3min="4" ennemisReelsApres3min="7" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="26" ennemisVus="8" ennemisReels="32" nousApres3min="74" ennemisReelsApres3min="73" />
+      <force categorie="struct" nous="43" ennemisVus="12" ennemisReels="40" nousApres3min="115" ennemisReelsApres3min="91" />
+    </decision>
+    <decision t="1828" ia="3" type="focus" valeur="tech">
+      <force categorie="land" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="20" ennemisReelsApres3min="24" />
+      <force categorie="air" nous="1" ennemisVus="0" ennemisReels="2" nousApres3min="4" ennemisReelsApres3min="7" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="26" ennemisVus="8" ennemisReels="32" nousApres3min="74" ennemisReelsApres3min="73" />
+      <force categorie="struct" nous="43" ennemisVus="12" ennemisReels="40" nousApres3min="115" ennemisReelsApres3min="91" />
+    </decision>
+    <decision t="3548" ia="2" type="posture" valeur="RUSH">
+      <force categorie="land" nous="24" ennemisVus="1" ennemisReels="12" nousApres3min="63" ennemisReelsApres3min="51" />
+      <force categorie="air" nous="5" ennemisVus="1" ennemisReels="4" nousApres3min="19" ennemisReelsApres3min="8" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="67" ennemisVus="1" ennemisReels="72" nousApres3min="125" ennemisReelsApres3min="96" />
+      <force categorie="struct" nous="87" ennemisVus="2" ennemisReels="108" nousApres3min="128" ennemisReelsApres3min="160" />
+    </decision>
+    <decision t="4771" ia="2" type="focus" valeur="normal">
+      <force categorie="land" nous="42" ennemisVus="9" ennemisReels="40" nousApres3min="104" ennemisReelsApres3min="74" />
+      <force categorie="air" nous="16" ennemisVus="1" ennemisReels="7" nousApres3min="23" ennemisReelsApres3min="4" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="106" ennemisVus="5" ennemisReels="97" nousApres3min="150" ennemisReelsApres3min="104" />
+      <force categorie="struct" nous="112" ennemisVus="8" ennemisReels="154" nousApres3min="145" ennemisReelsApres3min="187" />
+    </decision>
+    <decision t="4871" ia="3" type="focus" valeur="normal">
+      <force categorie="land" nous="41" ennemisVus="17" ennemisReels="49" nousApres3min="74" ennemisReelsApres3min="109" />
+      <force categorie="air" nous="7" ennemisVus="3" ennemisReels="15" nousApres3min="4" ennemisReelsApres3min="25" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="97" ennemisVus="2" ennemisReels="106" nousApres3min="103" ennemisReelsApres3min="150" />
+      <force categorie="struct" nous="151" ennemisVus="16" ennemisReels="114" nousApres3min="194" ennemisReelsApres3min="150" />
+    </decision>
+    <decision t="6132" ia="3" type="focus" valeur="air">
+      <force categorie="land" nous="69" ennemisVus="25" ennemisReels="92" nousApres3min="75" ennemisReelsApres3min="144" />
+      <force categorie="air" nous="5" ennemisVus="7" ennemisReels="22" nousApres3min="3" ennemisReelsApres3min="18" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="100" ennemisVus="15" ennemisReels="145" nousApres3min="110" ennemisReelsApres3min="140" />
+      <force categorie="struct" nous="175" ennemisVus="19" ennemisReels="141" nousApres3min="241" ennemisReelsApres3min="209" />
+    </decision>
+    <decision t="7827" ia="4" type="posture" valeur="TECH">
+      <force categorie="land" nous="145" ennemisVus="52" ennemisReels="75" nousApres3min="178" ennemisReelsApres3min="73" />
+      <force categorie="air" nous="23" ennemisVus="3" ennemisReels="3" nousApres3min="12" ennemisReelsApres3min="4" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="140" ennemisVus="29" ennemisReels="110" nousApres3min="144" ennemisReelsApres3min="104" />
+      <force categorie="struct" nous="203" ennemisVus="47" ennemisReels="235" nousApres3min="243" ennemisReelsApres3min="278" />
+    </decision>
+    <decision t="7827" ia="4" type="focus" valeur="tech">
+      <force categorie="land" nous="145" ennemisVus="52" ennemisReels="75" nousApres3min="178" ennemisReelsApres3min="73" />
+      <force categorie="air" nous="23" ennemisVus="3" ennemisReels="3" nousApres3min="12" ennemisReelsApres3min="4" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="140" ennemisVus="29" ennemisReels="110" nousApres3min="144" ennemisReelsApres3min="104" />
+      <force categorie="struct" nous="203" ennemisVus="47" ennemisReels="235" nousApres3min="243" ennemisReelsApres3min="278" />
+    </decision>
+    <decision t="9171" ia="3" type="focus" valeur="normal">
+      <force categorie="land" nous="76" ennemisVus="49" ennemisReels="163" nousApres3min="67" ennemisReelsApres3min="246" />
+      <force categorie="air" nous="4" ennemisVus="1" ennemisReels="13" nousApres3min="5" ennemisReelsApres3min="25" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="112" ennemisVus="21" ennemisReels="137" nousApres3min="106" ennemisReelsApres3min="142" />
+      <force categorie="struct" nous="278" ennemisVus="22" ennemisReels="260" nousApres3min="299" ennemisReelsApres3min="249" />
+    </decision>
+    <decision t="10871" ia="4" type="focus" valeur="normal">
+      <force categorie="land" nous="238" ennemisVus="20" ennemisReels="67" nousApres3min="330" ennemisReelsApres3min="45" />
+      <force categorie="air" nous="23" ennemisVus="1" ennemisReels="4" nousApres3min="19" ennemisReelsApres3min="6" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="142" ennemisVus="16" ennemisReels="105" nousApres3min="160" ennemisReelsApres3min="96" />
+      <force categorie="struct" nous="246" ennemisVus="37" ennemisReels="295" nousApres3min="289" ennemisReelsApres3min="311" />
+    </decision>
+    <decision t="12032" ia="3" type="posture" valeur="TECH">
+      <force categorie="land" nous="55" ennemisVus="120" ennemisReels="300" nousApres3min="43" ennemisReelsApres3min="395" />
+      <force categorie="air" nous="6" ennemisVus="10" ennemisReels="23" nousApres3min="6" ennemisReelsApres3min="29" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="101" ennemisVus="11" ennemisReels="154" nousApres3min="56" ennemisReelsApres3min="167" />
+      <force categorie="struct" nous="309" ennemisVus="28" ennemisReels="271" nousApres3min="312" ennemisReelsApres3min="322" />
+    </decision>
+    <decision t="12032" ia="3" type="focus" valeur="tech">
+      <force categorie="land" nous="55" ennemisVus="120" ennemisReels="300" nousApres3min="43" ennemisReelsApres3min="395" />
+      <force categorie="air" nous="6" ennemisVus="10" ennemisReels="23" nousApres3min="6" ennemisReelsApres3min="29" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="101" ennemisVus="11" ennemisReels="154" nousApres3min="56" ennemisReelsApres3min="167" />
+      <force categorie="struct" nous="309" ennemisVus="28" ennemisReels="271" nousApres3min="312" ennemisReelsApres3min="322" />
+    </decision>
+    <decision t="14633" ia="3" type="focus" valeur="defence">
+      <force categorie="land" nous="49" ennemisVus="145" ennemisReels="395" nousApres3min="51" ennemisReelsApres3min="413" />
+      <force categorie="air" nous="7" ennemisVus="4" ennemisReels="31" nousApres3min="4" ennemisReelsApres3min="24" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="37" ennemisVus="16" ennemisReels="168" nousApres3min="52" ennemisReelsApres3min="167" />
+      <force categorie="struct" nous="309" ennemisVus="33" ennemisReels="328" nousApres3min="300" ennemisReelsApres3min="384" />
+    </decision>
+    <decision t="16931" ia="3" type="posture" valeur="TECH">
+      <force categorie="land" nous="55" ennemisVus="176" ennemisReels="436" nousApres3min="80" ennemisReelsApres3min="484" />
+      <force categorie="air" nous="5" ennemisVus="8" ennemisReels="18" nousApres3min="5" ennemisReelsApres3min="39" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="51" ennemisVus="25" ennemisReels="170" nousApres3min="51" ennemisReelsApres3min="159" />
+      <force categorie="struct" nous="312" ennemisVus="39" ennemisReels="397" nousApres3min="329" ennemisReelsApres3min="426" />
+    </decision>
+    <decision t="16931" ia="3" type="focus" valeur="tech">
+      <force categorie="land" nous="55" ennemisVus="176" ennemisReels="436" nousApres3min="80" ennemisReelsApres3min="484" />
+      <force categorie="air" nous="5" ennemisVus="8" ennemisReels="18" nousApres3min="5" ennemisReelsApres3min="39" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="51" ennemisVus="25" ennemisReels="170" nousApres3min="51" ennemisReelsApres3min="159" />
+      <force categorie="struct" nous="312" ennemisVus="39" ennemisReels="397" nousApres3min="329" ennemisReelsApres3min="426" />
+    </decision>
+    <decision t="19971" ia="3" type="focus" valeur="normal">
+      <force categorie="land" nous="63" ennemisVus="110" ennemisReels="486" nousApres3min="57" ennemisReelsApres3min="589" />
+      <force categorie="air" nous="4" ennemisVus="21" ennemisReels="37" nousApres3min="4" ennemisReelsApres3min="52" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="36" ennemisVus="10" ennemisReels="166" nousApres3min="22" ennemisReelsApres3min="177" />
+      <force categorie="struct" nous="286" ennemisVus="36" ennemisReels="443" nousApres3min="187" ennemisReelsApres3min="564" />
+    </decision>
+    <decision t="23633" ia="3" type="posture" valeur="TECH">
+      <force categorie="land" nous="24" ennemisVus="164" ennemisReels="682" nousApres3min="0" ennemisReelsApres3min="679" />
+      <force categorie="air" nous="2" ennemisVus="84" ennemisReels="101" nousApres3min="0" ennemisReelsApres3min="113" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="7" ennemisVus="18" ennemisReels="179" nousApres3min="0" ennemisReelsApres3min="177" />
+      <force categorie="struct" nous="42" ennemisVus="38" ennemisReels="661" nousApres3min="0" ennemisReelsApres3min="674" />
+    </decision>
+    <decision t="23633" ia="3" type="focus" valeur="tech">
+      <force categorie="land" nous="24" ennemisVus="164" ennemisReels="682" nousApres3min="0" ennemisReelsApres3min="679" />
+      <force categorie="air" nous="2" ennemisVus="84" ennemisReels="101" nousApres3min="0" ennemisReelsApres3min="113" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="7" ennemisVus="18" ennemisReels="179" nousApres3min="0" ennemisReelsApres3min="177" />
+      <force categorie="struct" nous="42" ennemisVus="38" ennemisReels="661" nousApres3min="0" ennemisReelsApres3min="674" />
+    </decision>
+    <decision t="24271" ia="3" type="focus" valeur="normal">
+      <force categorie="land" nous="2" ennemisVus="171" ennemisReels="678" nousApres3min="0" ennemisReelsApres3min="679" />
+      <force categorie="air" nous="0" ennemisVus="83" ennemisReels="111" nousApres3min="0" ennemisReelsApres3min="113" />
+      <force categorie="naval" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="exp" nous="0" ennemisVus="0" ennemisReels="0" nousApres3min="0" ennemisReelsApres3min="0" />
+      <force categorie="eng" nous="2" ennemisVus="14" ennemisReels="177" nousApres3min="0" ennemisReelsApres3min="177" />
+      <force categorie="struct" nous="9" ennemisVus="42" ennemisReels="672" nousApres3min="0" ennemisReelsApres3min="674" />
+    </decision>
+  </strategie>
+  <renseignement>
+    <ia i="2">
+      <vu categorie="land" part="0.57" />
+      <vu categorie="eng" part="0.41" />
+      <vu categorie="struct" part="0.35" />
+    </ia>
+    <ia i="3">
+      <vu categorie="land" part="0.31" />
+      <vu categorie="air" part="0.38" />
+      <vu categorie="eng" part="0.10" />
+      <vu categorie="struct" part="0.12" />
+    </ia>
+    <ia i="4">
+      <vu categorie="land" part="0.55" />
+      <vu categorie="eng" part="0.39" />
+      <vu categorie="struct" part="0.34" />
+    </ia>
+  </renseignement>
+  <acus>
+    <acu e="0" ia="1" nom="Wafls" blueprint="grl0001" legacy="true" coutAmeliorations="17050" valeurTactique="16410" pv="13721" pvMax="14000" dps="30706" s="20733" valeurPerte="21050" victoire="domination" t="23971">
+      <amelioration nom="DamageStablization" masse="3500" classe="survie" />
+      <amelioration nom="EnhancedSensors" masse="550" classe="intel" />
+      <amelioration nom="HeavyLeftRipper" masse="3000" classe="dps" />
+      <amelioration nom="HeavyRightRipper" masse="3000" classe="dps" />
+      <amelioration nom="HighRangeUpgrade" masse="2000" classe="dps" />
+      <amelioration nom="SNRelay1" masse="2000" classe="logistique" />
+      <amelioration nom="StunFieldGenerator" masse="3000" classe="dps" />
+    </acu>
+    <acu e="1048576" ia="2" nom="Steenis (AI: Gong Adaptive)" blueprint="gel0001" legacy="true" coutAmeliorations="6150" valeurTactique="4940" pv="25000" pvMax="25000" dps="17649" s="21006" valeurPerte="10150" victoire="domination" t="24021">
+      <amelioration nom="AdvancedEngineering" masse="1100" classe="build" />
+      <amelioration nom="EnhancedSensors" masse="550" classe="intel" />
+      <amelioration nom="Shield1" masse="4500" classe="survie" />
+    </acu>
+    <acu e="2097152" ia="3" nom="Gibson (AI: Gong Adaptive)" blueprint="gel0001" legacy="true" coutAmeliorations="4500" valeurTactique="4500" pv="10000" pvMax="10000" dps="17649" s="13285" valeurPerte="8500" victoire="domination" t="24071">
+      <amelioration nom="Shield1" masse="4500" classe="survie" />
+    </acu>
+    <acu e="3145728" ia="4" nom="Williamson (AI: Gong Adaptive)" blueprint="gel0001" legacy="true" coutAmeliorations="9650" valeurTactique="9140" pv="25000" pvMax="25000" dps="17649" s="21006" valeurPerte="13650" victoire="domination" t="24271">
+      <amelioration nom="AdvancedEngineering" masse="1100" classe="build" />
+      <amelioration nom="EnhancedSensors" masse="550" classe="intel" />
+      <amelioration nom="LeftMinigun" masse="3500" classe="dps" />
+      <amelioration nom="Shield1" masse="4500" classe="survie" />
+    </acu>
+    <mort t="24323" ia="3" nom="Gibson (AI: Gong Adaptive)" blueprint="gel0001" legacy="true" ameliorations="1" coutAmeliorations="4500" s="13285" pvPourcent="0" zone="SO" valeurPerte="8500" critique="false" detruiteFenetre="361" rythmeNormal="158" explosion="203" bilan="-8297" ennemisProches="1" masseEnnemisProches="361" poussee="false" detection="callback" />
+  </acus>
+  <replis retreatOk="17" retreatRefuse="11" ecoGuard="0" ecoGuardRefuse="0" turtle="0" normal="0">
+    <bilan nature="terre" entrees="44" sortis="30" ordres="28" viaLLM="28" sansLLM="0" fins="16" finForce="5" finMenace="0" finBilan="8" finPlafond="0" finDisparu="3" />
+    <bilan nature="air" entrees="15" sortis="3" ordres="5" viaLLM="5" sansLLM="0" fins="4" finForce="2" finMenace="0" finBilan="0" finPlafond="0" finDisparu="2" />
+    <bilan nature="general" entrees="0" sortis="0" ordres="0" viaLLM="0" sansLLM="0" fins="0" finForce="0" finMenace="0" finBilan="0" finPlafond="0" finDisparu="0" />
+    <evenement nature="terre" evt="deficit" nom="Steenis (AI: Gong Adaptive)" groupe="NE" ia="2" r="0.66" seuil="0.97" sortie="1.17" n="9" est="14" />
+    <evenement nature="terre" evt="deficit" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.13" seuil="0.90" sortie="1.10" n="23" est="10" />
+    <evenement nature="terre" evt="deficit" nom="Williamson (AI: Gong Adaptive)" groupe="NE" ia="4" r="0.66" seuil="0.97" sortie="1.17" n="8" est="14" />
+    <evenement nature="terre" evt="ordre" nom="Steenis (AI: Gong Adaptive)" groupe="NE" ia="2" r="0.66" seuil="0.97" sortie="1.17" via="LLM" />
+    <evenement nature="terre" evt="ordre" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.13" seuil="0.90" sortie="1.10" via="LLM" />
+    <evenement nature="terre" evt="sorti" nom="Steenis (AI: Gong Adaptive)" groupe="NE" ia="2" />
+    <evenement nature="terre" evt="sorti" nom="Williamson (AI: Gong Adaptive)" groupe="NE" ia="4" />
+    <evenement nature="terre" evt="ordre" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.72" seuil="0.90" sortie="1.10" via="LLM" />
+    <evenement nature="terre" evt="deficit" nom="Gibson (AI: Gong Adaptive)" groupe="C" ia="3" r="0.23" seuil="0.90" sortie="1.20" n="23" est="14" />
+    <evenement nature="terre" evt="deficit" nom="Steenis (AI: Gong Adaptive)" groupe="SE" ia="2" r="0.30" seuil="0.93" sortie="1.13" n="10" est="11" />
+    <evenement nature="terre" evt="fin" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" raison="bilan renversé" />
+    <evenement nature="terre" evt="deficit" nom="Williamson (AI: Gong Adaptive)" groupe="SE" ia="4" r="0.30" seuil="0.93" sortie="1.13" n="13" est="11" />
+    <evenement nature="terre" evt="ordre" nom="Steenis (AI: Gong Adaptive)" groupe="SE" ia="2" r="0.30" seuil="0.93" sortie="1.13" via="LLM" />
+    <evenement nature="terre" evt="deficit" nom="Steenis (AI: Gong Adaptive)" groupe="NO" ia="2" r="0.31" seuil="0.95" sortie="1.25" n="6" est="11" />
+    <evenement nature="terre" evt="sorti" nom="Williamson (AI: Gong Adaptive)" groupe="SE" ia="4" />
+    <evenement nature="terre" evt="ordre" nom="Steenis (AI: Gong Adaptive)" groupe="NO" ia="2" r="0.31" seuil="0.95" sortie="1.25" via="LLM" />
+    <evenement nature="terre" evt="sorti" nom="Steenis (AI: Gong Adaptive)" groupe="NO" ia="2" />
+    <evenement nature="terre" evt="fin" nom="Steenis (AI: Gong Adaptive)" groupe="SE" ia="2" raison="bilan renversé" />
+    <evenement nature="terre" evt="deficit" nom="Williamson (AI: Gong Adaptive)" groupe="E" ia="4" r="0.70" seuil="0.90" sortie="1.10" n="15" est="31" />
+    <evenement nature="terre" evt="deficit" nom="Williamson (AI: Gong Adaptive)" groupe="NO" ia="4" r="0.00" seuil="0.90" sortie="1.10" n="6" est="22" />
+    <evenement nature="terre" evt="deficit" nom="Gibson (AI: Gong Adaptive)" groupe="O" ia="3" r="0.61" seuil="0.90" sortie="1.20" n="72" est="19" />
+    <evenement nature="air" evt="deficit" nom="Williamson (AI: Gong Adaptive)" groupe="FRAPPE-C" ia="4" r="0.64" seuil="0.98" sortie="1.18" n="7" est="13" />
+    <evenement nature="terre" evt="deficit" nom="Williamson (AI: Gong Adaptive)" groupe="E" ia="4" r="0.80" seuil="0.98" sortie="1.18" n="9" est="18" />
+    <evenement nature="terre" evt="deficit" nom="Williamson (AI: Gong Adaptive)" groupe="SE" ia="4" r="0.62" seuil="0.98" sortie="1.18" n="7" est="18" />
+    <evenement nature="terre" evt="deficit" nom="Williamson (AI: Gong Adaptive)" groupe="NO" ia="4" r="0.00" seuil="0.98" sortie="1.18" n="6" est="28" />
+    <evenement nature="terre" evt="ordre" nom="Gibson (AI: Gong Adaptive)" groupe="O" ia="3" r="0.61" seuil="0.90" sortie="1.20" via="LLM" />
+    <evenement nature="terre" evt="fin" nom="Steenis (AI: Gong Adaptive)" groupe="NO" ia="2" raison="force reconstituée" />
+    <evenement nature="terre" evt="fin" nom="Gibson (AI: Gong Adaptive)" groupe="O" ia="3" raison="bilan renversé" />
+    <evenement nature="terre" evt="ordre" nom="Williamson (AI: Gong Adaptive)" groupe="SE" ia="4" r="0.78" seuil="1.02" sortie="1.22" via="LLM" />
+    <evenement nature="terre" evt="ordre" nom="Williamson (AI: Gong Adaptive)" groupe="E" ia="4" r="0.83" seuil="1.02" sortie="1.22" via="LLM" />
+    <evenement nature="terre" evt="sorti" nom="Williamson (AI: Gong Adaptive)" groupe="SE" ia="4" />
+    <evenement nature="terre" evt="sorti" nom="Williamson (AI: Gong Adaptive)" groupe="E" ia="4" />
+    <evenement nature="terre" evt="deficit" nom="Steenis (AI: Gong Adaptive)" groupe="NO" ia="2" r="0.03" seuil="1.00" sortie="1.40" n="9" est="18" />
+    <evenement nature="terre" evt="deficit" nom="Williamson (AI: Gong Adaptive)" groupe="SE" ia="4" r="0.59" seuil="1.00" sortie="1.30" n="6" est="20" />
+    <evenement nature="terre" evt="fin" nom="Williamson (AI: Gong Adaptive)" groupe="E" ia="4" raison="force reconstituée" />
+    <evenement nature="terre" evt="ordre" nom="Steenis (AI: Gong Adaptive)" groupe="NO" ia="2" r="0.03" seuil="1.00" sortie="1.40" via="LLM" />
+    <evenement nature="terre" evt="sorti" nom="Steenis (AI: Gong Adaptive)" groupe="NO" ia="2" />
+    <evenement nature="terre" evt="deficit" nom="Steenis (AI: Gong Adaptive)" groupe="SE" ia="2" r="0.13" seuil="1.00" sortie="1.40" n="11" est="17" />
+    <evenement nature="terre" evt="deficit" nom="Steenis (AI: Gong Adaptive)" groupe="NO" ia="2" r="0.33" seuil="1.00" sortie="1.40" n="10" est="19" />
+    <evenement nature="terre" evt="deficit" nom="Williamson (AI: Gong Adaptive)" groupe="NO" ia="4" r="0.31" seuil="1.00" sortie="1.30" n="9" est="18" />
+    <evenement nature="terre" evt="ordre" nom="Steenis (AI: Gong Adaptive)" groupe="SE" ia="2" r="0.13" seuil="1.00" sortie="1.40" via="LLM" />
+    <evenement nature="terre" evt="ordre" nom="Steenis (AI: Gong Adaptive)" groupe="NO" ia="2" r="0.33" seuil="1.00" sortie="1.40" via="LLM" />
+    <evenement nature="terre" evt="sorti" nom="Steenis (AI: Gong Adaptive)" groupe="SE" ia="2" />
+    <evenement nature="terre" evt="deficit" nom="Steenis (AI: Gong Adaptive)" groupe="N" ia="2" r="0.62" seuil="0.90" sortie="1.40" n="15" est="4" />
+    <evenement nature="terre" evt="fin" nom="Steenis (AI: Gong Adaptive)" groupe="SE" ia="2" raison="groupe disparu" />
+    <evenement nature="terre" evt="sorti" nom="Williamson (AI: Gong Adaptive)" groupe="NO" ia="4" />
+    <evenement nature="terre" evt="ordre" nom="Steenis (AI: Gong Adaptive)" groupe="N" ia="2" r="0.62" seuil="0.90" sortie="1.40" via="LLM" />
+    <evenement nature="terre" evt="sorti" nom="Steenis (AI: Gong Adaptive)" groupe="N" ia="2" />
+    <evenement nature="terre" evt="deficit" nom="Gibson (AI: Gong Adaptive)" groupe="SE" ia="3" r="0.04" seuil="0.99" sortie="1.39" n="10" est="36" />
+    <evenement nature="terre" evt="deficit" nom="Williamson (AI: Gong Adaptive)" groupe="SE" ia="4" r="0.08" seuil="0.90" sortie="1.20" n="12" est="8" />
+    <evenement nature="terre" evt="ordre" nom="Gibson (AI: Gong Adaptive)" groupe="SE" ia="3" r="0.04" seuil="0.99" sortie="1.39" via="LLM" />
+    <evenement nature="terre" evt="ordre" nom="Williamson (AI: Gong Adaptive)" groupe="SE" ia="4" r="0.08" seuil="0.90" sortie="1.20" via="LLM" />
+    <evenement nature="terre" evt="sorti" nom="Gibson (AI: Gong Adaptive)" groupe="SE" ia="3" />
+    <evenement nature="terre" evt="sorti" nom="Williamson (AI: Gong Adaptive)" groupe="SE" ia="4" />
+    <evenement nature="terre" evt="deficit" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.91" seuil="1.01" sortie="1.51" n="26" est="59" />
+    <evenement nature="terre" evt="deficit" nom="Gibson (AI: Gong Adaptive)" groupe="S" ia="3" r="0.09" seuil="1.01" sortie="1.51" n="15" est="62" />
+    <evenement nature="terre" evt="fin" nom="Williamson (AI: Gong Adaptive)" groupe="SE" ia="4" raison="bilan renversé" />
+    <evenement nature="terre" evt="ordre" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.91" seuil="1.01" sortie="1.51" via="LLM" />
+    <evenement nature="terre" evt="deficit" nom="Steenis (AI: Gong Adaptive)" groupe="NO" ia="2" r="0.35" seuil="0.90" sortie="1.40" n="7" est="3" />
+    <evenement nature="terre" evt="deficit" nom="Gibson (AI: Gong Adaptive)" groupe="O" ia="3" r="0.56" seuil="1.03" sortie="1.63" n="16" est="62" />
+    <evenement nature="terre" evt="deficit" nom="Gibson (AI: Gong Adaptive)" groupe="SE" ia="3" r="0.02" seuil="1.03" sortie="1.63" n="16" est="62" />
+    <evenement nature="terre" evt="sorti" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" />
+    <evenement nature="terre" evt="ordre" nom="Steenis (AI: Gong Adaptive)" groupe="NO" ia="2" r="0.35" seuil="0.90" sortie="1.40" via="LLM" />
+    <evenement nature="terre" evt="ordre" nom="Gibson (AI: Gong Adaptive)" groupe="O" ia="3" r="0.56" seuil="1.03" sortie="1.63" via="LLM" />
+    <evenement nature="terre" evt="sorti" nom="Steenis (AI: Gong Adaptive)" groupe="NO" ia="2" />
+    <evenement nature="air" evt="deficit" nom="Gibson (AI: Gong Adaptive)" groupe="FRAPPE-SO" ia="3" r="0.00" seuil="1.01" sortie="1.21" n="5" est="20" />
+    <evenement nature="terre" evt="sorti" nom="Gibson (AI: Gong Adaptive)" groupe="O" ia="3" />
+    <evenement nature="terre" evt="fin" nom="Gibson (AI: Gong Adaptive)" groupe="O" ia="3" raison="groupe disparu" />
+    <evenement nature="air" evt="ordre" nom="Gibson (AI: Gong Adaptive)" groupe="FRAPPE-SO" ia="3" r="0.00" seuil="1.01" sortie="1.21" via="LLM" />
+    <evenement nature="air" evt="sorti" nom="Gibson (AI: Gong Adaptive)" groupe="FRAPPE-SO" ia="3" />
+    <evenement nature="terre" evt="fin" nom="Gibson (AI: Gong Adaptive)" groupe="SE" ia="3" raison="force reconstituée" />
+    <evenement nature="terre" evt="deficit" nom="Steenis (AI: Gong Adaptive)" groupe="NO" ia="2" r="0.59" seuil="0.90" sortie="1.40" n="9" est="3" />
+    <evenement nature="terre" evt="deficit" nom="Williamson (AI: Gong Adaptive)" groupe="O" ia="4" r="0.17" seuil="0.90" sortie="1.30" n="14" est="12" />
+    <evenement nature="terre" evt="ordre" nom="Steenis (AI: Gong Adaptive)" groupe="NO" ia="2" r="0.59" seuil="0.90" sortie="1.40" via="LLM" />
+    <evenement nature="terre" evt="fin" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" raison="force reconstituée" />
+    <evenement nature="terre" evt="sorti" nom="Steenis (AI: Gong Adaptive)" groupe="NO" ia="2" />
+    <evenement nature="air" evt="deficit" nom="Gibson (AI: Gong Adaptive)" groupe="FRAPPE-SO" ia="3" r="0.31" seuil="0.90" sortie="1.20" n="6" est="14" />
+    <evenement nature="terre" evt="deficit" nom="Gibson (AI: Gong Adaptive)" groupe="O" ia="3" r="0.34" seuil="0.90" sortie="1.50" n="7" est="31" />
+    <evenement nature="terre" evt="ordre" nom="Gibson (AI: Gong Adaptive)" groupe="O" ia="3" r="0.34" seuil="0.90" sortie="1.50" via="LLM" />
+    <evenement nature="terre" evt="deficit" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.83" seuil="0.90" sortie="1.50" n="32" est="61" />
+    <evenement nature="terre" evt="sorti" nom="Gibson (AI: Gong Adaptive)" groupe="O" ia="3" />
+    <evenement nature="terre" evt="ordre" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.83" seuil="0.90" sortie="1.50" via="LLM" />
+    <evenement nature="terre" evt="ordre" nom="Gibson (AI: Gong Adaptive)" groupe="SE" ia="3" r="0.13" seuil="0.90" sortie="1.50" via="LLM" />
+    <evenement nature="air" evt="deficit" nom="Gibson (AI: Gong Adaptive)" groupe="FRAPPE-O" ia="3" r="0.80" seuil="0.94" sortie="1.24" n="7" est="36" />
+    <evenement nature="terre" evt="sorti" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" />
+    <evenement nature="terre" evt="sorti" nom="Gibson (AI: Gong Adaptive)" groupe="SE" ia="3" />
+    <evenement nature="air" evt="ordre" nom="Gibson (AI: Gong Adaptive)" groupe="FRAPPE-O" ia="3" r="0.80" seuil="0.94" sortie="1.24" via="LLM" />
+    <evenement nature="air" evt="deficit" nom="Gibson (AI: Gong Adaptive)" groupe="FRAPPE-SO" ia="3" r="0.00" seuil="0.98" sortie="1.28" n="5" est="21" />
+    <evenement nature="terre" evt="fin" nom="Gibson (AI: Gong Adaptive)" groupe="SE" ia="3" raison="groupe disparu" />
+    <evenement nature="terre" evt="deficit" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.62" seuil="0.96" sortie="1.56" n="39" est="59" />
+    <evenement nature="terre" evt="deficit" nom="Gibson (AI: Gong Adaptive)" groupe="S" ia="3" r="0.01" seuil="0.95" sortie="1.55" n="7" est="78" />
+    <evenement nature="terre" evt="ordre" nom="Gibson (AI: Gong Adaptive)" groupe="S" ia="3" r="0.01" seuil="0.95" sortie="1.55" via="LLM" />
+    <evenement nature="air" evt="sorti" nom="Gibson (AI: Gong Adaptive)" groupe="FRAPPE-SO" ia="3" />
+    <evenement nature="terre" evt="deficit" nom="Gibson (AI: Gong Adaptive)" groupe="SE" ia="3" r="0.00" seuil="0.90" sortie="1.50" n="10" est="77" />
+    <evenement nature="terre" evt="sorti" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" />
+    <evenement nature="terre" evt="fin" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" raison="bilan renversé" />
+    <evenement nature="terre" evt="deficit" nom="Steenis (AI: Gong Adaptive)" groupe="NO" ia="2" r="0.01" seuil="0.99" sortie="1.29" n="7" est="2" />
+    <evenement nature="terre" evt="deficit" nom="Gibson (AI: Gong Adaptive)" groupe="S" ia="3" r="0.03" seuil="0.90" sortie="1.50" n="14" est="54" />
+    <evenement nature="terre" evt="deficit" nom="Williamson (AI: Gong Adaptive)" groupe="NO" ia="4" r="0.01" seuil="0.99" sortie="1.29" n="8" est="2" />
+    <evenement nature="terre" evt="ordre" nom="Steenis (AI: Gong Adaptive)" groupe="NO" ia="2" r="0.01" seuil="0.99" sortie="1.29" via="LLM" />
+    <evenement nature="terre" evt="sorti" nom="Steenis (AI: Gong Adaptive)" groupe="NO" ia="2" />
+    <evenement nature="air" evt="deficit" nom="Gibson (AI: Gong Adaptive)" groupe="FRAPPE-S" ia="3" r="0.58" seuil="0.90" sortie="1.20" n="7" est="33" />
+    <evenement nature="terre" evt="deficit" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.40" seuil="0.90" sortie="1.50" n="36" est="40" />
+    <evenement nature="terre" evt="sorti" nom="Williamson (AI: Gong Adaptive)" groupe="NO" ia="4" />
+    <evenement nature="terre" evt="ordre" nom="Gibson (AI: Gong Adaptive)" groupe="S" ia="3" r="0.00" seuil="0.90" sortie="1.50" via="LLM" />
+    <evenement nature="terre" evt="ordre" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.40" seuil="0.90" sortie="1.50" via="LLM" />
+    <evenement nature="air" evt="fin" nom="Gibson (AI: Gong Adaptive)" groupe="FRAPPE-SO" ia="3" raison="groupe disparu" />
+    <evenement nature="terre" evt="sorti" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" />
+    <evenement nature="terre" evt="sorti" nom="Gibson (AI: Gong Adaptive)" groupe="S" ia="3" />
+    <evenement nature="terre" evt="deficit" nom="Steenis (AI: Gong Adaptive)" groupe="SE" ia="2" r="0.54" seuil="0.95" sortie="1.15" n="22" est="2" />
+    <evenement nature="air" evt="deficit" nom="Gibson (AI: Gong Adaptive)" groupe="FRAPPE-O" ia="3" r="0.27" seuil="0.90" sortie="1.20" n="4" est="50" />
+    <evenement nature="terre" evt="sorti" nom="Steenis (AI: Gong Adaptive)" groupe="SE" ia="2" />
+    <evenement nature="terre" evt="deficit" nom="Steenis (AI: Gong Adaptive)" groupe="SE" ia="2" r="0.37" seuil="0.91" sortie="1.11" n="19" est="1" />
+    <evenement nature="terre" evt="fin" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" raison="bilan renversé" />
+    <evenement nature="terre" evt="ordre" nom="Steenis (AI: Gong Adaptive)" groupe="SE" ia="2" r="0.37" seuil="0.91" sortie="1.11" via="LLM" />
+    <evenement nature="terre" evt="sorti" nom="Steenis (AI: Gong Adaptive)" groupe="SE" ia="2" />
+    <evenement nature="terre" evt="fin" nom="Gibson (AI: Gong Adaptive)" groupe="S" ia="3" raison="bilan renversé" />
+    <evenement nature="terre" evt="fin" nom="Steenis (AI: Gong Adaptive)" groupe="SE" ia="2" raison="force reconstituée" />
+    <evenement nature="terre" evt="deficit" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.50" seuil="0.90" sortie="1.50" n="59" est="80" />
+    <evenement nature="terre" evt="ordre" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.50" seuil="0.90" sortie="1.50" via="LLM" />
+    <evenement nature="terre" evt="sorti" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" />
+    <evenement nature="air" evt="deficit" nom="Steenis (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" r="0.26" seuil="1.03" sortie="1.23" n="8" est="35" />
+    <evenement nature="terre" evt="deficit" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.65" seuil="0.90" sortie="1.50" n="72" est="67" />
+    <evenement nature="air" evt="deficit" nom="Williamson (AI: Gong Adaptive)" groupe="FRAPPE-C" ia="4" r="0.00" seuil="1.03" sortie="1.23" n="4" est="35" />
+    <evenement nature="air" evt="ordre" nom="Steenis (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" r="0.26" seuil="1.03" sortie="1.23" via="LLM" />
+    <evenement nature="air" evt="deficit" nom="Steenis (AI: Gong Adaptive)" groupe="CHASSE-NE" ia="2" r="0.43" seuil="1.03" sortie="1.33" n="6" est="33" />
+    <evenement nature="air" evt="deficit" nom="Steenis (AI: Gong Adaptive)" groupe="FRAPPE-O" ia="2" r="0.26" seuil="1.03" sortie="1.33" n="4" est="33" />
+    <evenement nature="air" evt="deficit" nom="Williamson (AI: Gong Adaptive)" groupe="FRAPPE-O" ia="4" r="0.75" seuil="1.03" sortie="1.23" n="5" est="33" />
+    <evenement nature="air" evt="ordre" nom="Steenis (AI: Gong Adaptive)" groupe="CHASSE-NE" ia="2" r="0.43" seuil="1.03" sortie="1.33" via="LLM" />
+    <evenement nature="air" evt="sorti" nom="Steenis (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" />
+    <evenement nature="air" evt="fin" nom="Steenis (AI: Gong Adaptive)" groupe="CHASSE-NE" ia="2" raison="force reconstituée" />
+    <evenement nature="air" evt="fin" nom="Steenis (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="2" raison="force reconstituée" />
+    <evenement nature="air" evt="deficit" nom="Williamson (AI: Gong Adaptive)" groupe="FRAPPE-NE" ia="4" r="0.99" seuil="0.99" sortie="1.19" n="4" est="28" />
+    <evenement nature="terre" evt="sorti" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" />
+    <evenement nature="terre" evt="fin" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" raison="bilan renversé" />
+    <evenement nature="air" evt="deficit" nom="Gibson (AI: Gong Adaptive)" groupe="FRAPPE-S" ia="3" r="0.24" seuil="0.90" sortie="1.10" n="4" est="11" />
+    <evenement nature="terre" evt="deficit" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.34" seuil="0.90" sortie="1.40" n="62" est="51" />
+    <evenement nature="terre" evt="ordre" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.34" seuil="0.90" sortie="1.40" via="LLM" />
+    <evenement nature="terre" evt="sorti" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" />
+    <evenement nature="terre" evt="deficit" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.38" seuil="1.03" sortie="1.43" n="61" est="36" />
+    <evenement nature="air" evt="deficit" nom="Gibson (AI: Gong Adaptive)" groupe="FRAPPE-SO" ia="3" r="0.08" seuil="1.03" sortie="1.23" n="4" est="25" />
+    <evenement nature="air" evt="ordre" nom="Gibson (AI: Gong Adaptive)" groupe="FRAPPE-SO" ia="3" r="0.08" seuil="1.03" sortie="1.23" via="LLM" />
+    <evenement nature="air" evt="fin" nom="Gibson (AI: Gong Adaptive)" groupe="FRAPPE-SO" ia="3" raison="groupe disparu" />
+    <evenement nature="terre" evt="sorti" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" />
+    <evenement nature="terre" evt="deficit" nom="Gibson (AI: Gong Adaptive)" groupe="SO" ia="3" r="0.33" seuil="0.99" sortie="1.39" n="40" est="82" />
+    <repliSim t="5246" ia="2" ok="false" raison="moins de 6 unités libres dans le groupe (3, les autres sont en mission longue)" pertesNous="4816" pertesAdversaire="4997" pertesNousAvant="4968" pertesAdversaireAvant="3061" />
+    <repliSim t="5333" ia="3" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission longue)" pertesNous="3671" pertesAdversaire="5457" pertesNousAvant="4500" pertesAdversaireAvant="5040" />
+    <repliSim t="5795" ia="3" ok="true" raison="21 unités vers la base, plafond 340 s" pertesNous="3421" pertesAdversaire="5933" pertesNousAvant="5124" pertesAdversaireAvant="6279" />
+    <repliSim t="6455" ia="2" ok="true" raison="8 unités vers la base, plafond 384 s" pertesNous="9216" pertesAdversaire="3893" pertesNousAvant="6506" pertesAdversaireAvant="4618" />
+    <repliSim t="6845" ia="2" ok="true" raison="6 unités vers la base, plafond 492 s" pertesNous="10410" pertesAdversaire="5670" pertesNousAvant="4691" pertesAdversaireAvant="4873" />
+    <repliSim t="7632" ia="3" ok="true" raison="22 unités vers la base, plafond 900 s" pertesNous="6492" pertesAdversaire="7017" pertesNousAvant="3352" pertesAdversaireAvant="6569" />
+    <repliSim t="7827" ia="4" ok="false" raison="moins de 6 unités libres dans le groupe (4, les autres sont en mission longue)" pertesNous="5320" pertesAdversaire="7113" pertesNousAvant="8481" pertesAdversaireAvant="3647" />
+    <repliSim t="7827" ia="4" ok="true" raison="7 unités vers la base, plafond 180 s" pertesNous="5320" pertesAdversaire="7113" pertesNousAvant="8481" pertesAdversaireAvant="3647" />
+    <repliSim t="8547" ia="2" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission longue)" pertesNous="3307" pertesAdversaire="7027" pertesNousAvant="10530" pertesAdversaireAvant="5985" />
+    <repliSim t="9161" ia="2" ok="true" raison="9 unités vers la base, plafond 900 s" pertesNous="3578" pertesAdversaire="8052" pertesNousAvant="9026" pertesAdversaireAvant="5848" />
+    <repliSim t="9164" ia="2" ok="false" raison="moins de 6 unités libres dans le groupe (5, les autres sont en mission longue)" pertesNous="3578" pertesAdversaire="8052" pertesNousAvant="9026" pertesAdversaireAvant="5848" />
+    <repliSim t="9848" ia="2" ok="false" raison="moins de 6 unités libres dans le groupe (5, les autres sont en mission longue)" pertesNous="5860" pertesAdversaire="7741" pertesNousAvant="4351" pertesAdversaireAvant="8000" />
+    <repliSim t="9945" ia="3" ok="true" raison="7 unités vers la base, plafond 900 s" pertesNous="8096" pertesAdversaire="6419" pertesNousAvant="7893" pertesAdversaireAvant="4243" />
+    <repliSim t="10113" ia="4" ok="true" raison="10 unités vers la base, plafond 900 s" pertesNous="6744" pertesAdversaire="7834" pertesNousAvant="3680" pertesAdversaireAvant="8262" />
+    <repliSim t="10633" ia="3" ok="true" raison="12 unités vers la base, plafond 900 s" pertesNous="6753" pertesAdversaire="7941" pertesNousAvant="8294" pertesAdversaireAvant="3181" />
+    <repliSim t="10940" ia="2" ok="false" raison="moins de 6 unités libres dans le groupe (3, les autres sont en mission longue)" pertesNous="7743" pertesAdversaire="8455" pertesNousAvant="3578" pertesAdversaireAvant="8052" />
+    <repliSim t="11034" ia="3" ok="true" raison="9 unités vers la base, plafond 855 s" pertesNous="9155" pertesAdversaire="7653" pertesNousAvant="8028" pertesAdversaireAvant="3835" />
+    <repliSim t="11855" ia="2" ok="false" raison="moins de 6 unités libres dans le groupe (5, les autres sont en mission longue)" pertesNous="8557" pertesAdversaire="10733" pertesNousAvant="6744" pertesAdversaireAvant="7834" />
+    <repliSim t="12435" ia="3" ok="false" raison="moins de 6 unités libres dans le groupe (4, les autres sont en mission longue)" pertesNous="9943" pertesAdversaire="8729" pertesNousAvant="6753" pertesAdversaireAvant="7941" />
+    <repliSim t="12729" ia="3" ok="true" raison="21 unités vers la base, plafond 900 s" pertesNous="8058" pertesAdversaire="12238" pertesNousAvant="8455" pertesAdversaireAvant="7743" />
+    <repliSim t="12776" ia="3" ok="true" raison="6 unités vers la base, plafond 900 s" pertesNous="8058" pertesAdversaire="12238" pertesNousAvant="8455" pertesAdversaireAvant="7743" />
+    <repliSim t="14234" ia="3" ok="false" raison="moins de 6 unités libres dans le groupe (5, les autres sont en mission longue)" pertesNous="9148" pertesAdversaire="12562" pertesNousAvant="9943" pertesAdversaireAvant="8729" />
+    <repliSim t="14947" ia="2" ok="false" raison="moins de 6 unités libres dans le groupe (2, les autres sont en mission longue)" pertesNous="8331" pertesAdversaire="6341" pertesNousAvant="13524" pertesAdversaireAvant="7509" />
+    <repliSim t="15031" ia="3" ok="true" raison="8 unités vers la base, plafond 840 s" pertesNous="5823" pertesAdversaire="9320" pertesNousAvant="7605" pertesAdversaireAvant="13518" />
+    <repliSim t="15235" ia="3" ok="true" raison="22 unités vers la base, plafond 900 s" pertesNous="4598" pertesAdversaire="8934" pertesNousAvant="7808" pertesAdversaireAvant="13590" />
+    <repliSim t="16653" ia="2" ok="true" raison="6 unités vers la base, plafond 900 s" pertesNous="7106" pertesAdversaire="3374" pertesNousAvant="8099" pertesAdversaireAvant="6601" />
+    <repliSim t="17235" ia="3" ok="true" raison="29 unités vers la base, plafond 900 s" pertesNous="4208" pertesAdversaire="8278" pertesNousAvant="4298" pertesAdversaireAvant="8639" />
+    <repliSim t="20231" ia="3" ok="true" raison="19 unités vers la base, plafond 900 s" pertesNous="10616" pertesAdversaire="4275" pertesNousAvant="9474" pertesAdversaireAvant="9361" />
+  </replis>
+  <constats>
+    <constat gravite="moyenne" code="creux_ordres" t="0">Steenis (AI: Gong Adaptive) : 10 min sans ordre (0:00:00 → 0:10:45) ; pertes masse nous 8518, adversaire 6656 ; 1 ordre(s) refusé(s) par le jeu</constat>
+    <constat gravite="moyenne" code="creux_ordres" t="0">Gibson (AI: Gong Adaptive) : 13 min sans ordre (0:00:00 → 0:13:53) ; pertes masse nous 11842, adversaire 18568</constat>
+    <constat gravite="moyenne" code="creux_ordres" t="0">Williamson (AI: Gong Adaptive) : 24 min sans ordre (0:00:00 → 0:24:03) ; pertes masse nous 42493, adversaire 38930</constat>
+    <constat gravite="moyenne" code="ingenieurs_perdus" t="0">Gibson (AI: Gong Adaptive) : 88 ingénieurs perdus sur 93 construits</constat>
+    <constat gravite="moyenne" code="repli_groupe_perdu" t="0">repli air : 2 groupe(s) sur 4 ont disparu pendant le repli (replis trop tardifs ou repli ordonné vers la mort)</constat>
+    <constat gravite="moyenne" code="repli_refuse_par_le_jeu" t="0">11 ordre(s) de repli refusé(s) par le sim sur 28 (voir leviers, raison)</constat>
+    <constat gravite="moyenne" code="creux_ordres" t="9332">Gibson (AI: Gong Adaptive) : 15 min sans ordre (0:15:33 → 0:31:32) ; pertes masse nous 37480, adversaire 43433 ; 2 ordre(s) refusé(s) par le jeu</constat>
+    <constat gravite="moyenne" code="creux_ordres" t="15142">Steenis (AI: Gong Adaptive) : 8 min sans ordre (0:25:14 → 0:33:54) ; pertes masse nous 23756, adversaire 18800 ; 1 ordre(s) refusé(s) par le jeu</constat>
+    <constat gravite="moyenne" code="creux_ordres" t="16656">Williamson (AI: Gong Adaptive) : 12 min sans ordre (0:27:45 → 0:40:39) ; pertes masse nous 0, adversaire 100399</constat>
+    <constat gravite="moyenne" code="acu_perte_deficitaire" t="24323">ACU de Gibson (AI: Gong Adaptive) mort (gel0001, 1 amélioration(s), PV 0 % au dernier relevé) : explosion estimée 203 de masse contre une valeur de perte de 8500, bilan -8297</constat>
+    <constat gravite="info" code="repli_bilan" t="0">repli terre : 28 ordre(s) (28 par le LLM, 0 sans LLM), 16 fin(s) : 5 force reconstituée, 0 menace levée, 8 bilan renversé, 0 plafond de sécurité, 3 groupe disparu</constat>
+    <constat gravite="info" code="repli_bilan" t="0">repli air : 5 ordre(s) (5 par le LLM, 0 sans LLM), 4 fin(s) : 2 force reconstituée, 0 menace levée, 0 bilan renversé, 0 plafond de sécurité, 2 groupe disparu</constat>
+    <constat gravite="info" code="cibles_perimees" t="0">2 frappe(s) refusée(s) par le pont (cible plus vue), 0 éclairage(s) automatique(s) (aucun terminé)</constat>
+    <constat gravite="info" code="levier_refuse" t="4851">order strike : aucune force disponible</constat>
+    <constat gravite="info" code="levier_refuse" t="5246">retreat start : moins de 6 unités libres dans le groupe (3, les autres sont en mission longue)</constat>
+    <constat gravite="info" code="levier_refuse" t="5333">retreat start : moins de 6 unités libres dans le groupe (2, les autres sont en mission longue)</constat>
+    <constat gravite="info" code="levier_refuse" t="7827">retreat start : moins de 6 unités libres dans le groupe (4, les autres sont en mission longue)</constat>
+    <constat gravite="info" code="levier_refuse" t="8547">retreat start : moins de 6 unités libres dans le groupe (2, les autres sont en mission longue)</constat>
+    <constat gravite="info" code="levier_refuse" t="9164">retreat start : moins de 6 unités libres dans le groupe (5, les autres sont en mission longue)</constat>
+    <constat gravite="info" code="levier_refuse" t="9730">order defend : aucun ennemi vu près de la cible : ton pilote DLAI défend seul</constat>
+    <constat gravite="info" code="levier_refuse" t="9848">retreat start : moins de 6 unités libres dans le groupe (5, les autres sont en mission longue)</constat>
+    <constat gravite="info" code="levier_refuse" t="10940">retreat start : moins de 6 unités libres dans le groupe (3, les autres sont en mission longue)</constat>
+    <constat gravite="info" code="levier_refuse" t="11855">retreat start : moins de 6 unités libres dans le groupe (5, les autres sont en mission longue)</constat>
+    <constat gravite="info" code="levier_refuse" t="12435">retreat start : moins de 6 unités libres dans le groupe (4, les autres sont en mission longue)</constat>
+    <constat gravite="info" code="levier_refuse" t="13033">retreat air : aucune unité aérienne libre dans le groupe</constat>
+    <constat gravite="info" code="levier_refuse" t="14234">retreat start : moins de 6 unités libres dans le groupe (5, les autres sont en mission longue)</constat>
+    <constat gravite="info" code="levier_refuse" t="14831">order strike : aucune force disponible</constat>
+    <constat gravite="info" code="levier_refuse" t="14947">retreat start : moins de 6 unités libres dans le groupe (2, les autres sont en mission longue)</constat>
+    <constat gravite="info" code="levier_refuse" t="18045">order defend : aucun ennemi vu près de la cible : ton pilote DLAI défend seul</constat>
+    <constat gravite="info" code="creux_ordres" t="18928">Gibson (AI: Gong Adaptive) : 9 min sans ordre (0:31:32 → 0:40:39) ; pertes masse nous 95256, adversaire 0 ; ACU mort à 0:40:32 (creux subi, pas une panne du pilote) ; 1 ordre(s) refusé(s) par le jeu</constat>
+    <constat gravite="info" code="levier_refuse" t="22431">order strike : forces trop faibles : 47 unités contre 149 ennemis vus (≈ 149 estimés d'après la part de renseignement, sous la moitié : pas d'offensive</constat>
+    <constat gravite="info" code="levier_refuse" t="23339">order defend : aucun ennemi vu près de la cible : ton pilote DLAI défend seul</constat>
+  </constats>
+</audit>

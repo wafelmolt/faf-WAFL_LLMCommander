@@ -1,3 +1,9 @@
+LOG("WAFL_LLM lobby: lobbyoptions.lua charge (diag PR #91)")
+-- Colonne « LLM » du lobby : voir lua/ui/LobbyColumn.lua (le hook de lobby.lua n'est pas applique par le jeu).
+do
+    local ok, err = pcall(function() import('/mods/WAFL_LLMCommander/lua/ui/LobbyColumn.lua').Install() end)
+    if not ok then WARN('WAFL_LLM lobby: ' .. tostring(err)) end
+end
 -- [WAFL] LLM Commander - options de lobby (section "AI Options").
 -- Lue par le sim (ScenarioInfo.Options.WAFL_LLM_Debug) : identique chez tous les joueurs.
 AIOpts = {
@@ -15,12 +21,12 @@ AIOpts = {
     {
         default = 1,
         label = "LLM Commander : IA pilotées",
-        help = "Quelles IA sont pilotées par LLM Commander : alliées d'un humain (défaut), aucune, l'équipe N du lobby (1 à 8) ou toutes. Une seule équipe réelle (alliance du moteur) est pilotée, jamais un mélange. Un camp piloté sans humain est autonome (points stratégiques, alertes, hauts faits), sans chat. Test A/B : ne piloter qu'un camp. Il faut un joueur pour héberger le pont (ou un observateur, si l'option expérimentale « hôte observateur » est on).",
+        help = "Quelles IA sont pilotées par LLM Commander : alliées d'un humain (défaut), aucune, l'équipe N du lobby (1 à 8) ou toutes. « slots » : seules les IA cochées dans la colonne « LLM » de la liste des joueurs du lobby. Une seule équipe réelle (alliance du moteur) est pilotée, jamais un mélange. Un camp piloté sans humain est autonome (points stratégiques, alertes, hauts faits), sans chat. Test A/B : ne piloter qu'un camp. Il faut un joueur pour héberger le pont (ou un observateur, si l'option expérimentale « hôte observateur » est on).",
         key = 'WAFL_LLM_Piloted',
         value_text = "%s",
         value_help = "IA pilotées par LLM Commander : %s",
         values = {
-            'allies', 'none', 'team1', 'team2', 'team3', 'team4', 'team5', 'team6', 'team7', 'team8', 'all',
+            'allies', 'none', 'team1', 'team2', 'team3', 'team4', 'team5', 'team6', 'team7', 'team8', 'slots', 'all',
         },
     },
     {

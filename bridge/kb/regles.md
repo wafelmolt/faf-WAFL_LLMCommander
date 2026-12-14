@@ -7,11 +7,11 @@ Bâtiment unique par joueur (6x6), cible stratégique essentielle sans substitut
 
 ## Réseau de ravitaillement
 supply, supply network, ravitaillement, réserve, relais, réseau
-Chaque unité mobile de combat a une réserve de ravitaillement (0 à 100 %). Elle se remplit dans une zone ravitaillée et se vide hors zone, plus vite en mouvement et au combat. Sources : le Centre logistique (racine), les usines et l'ACU (racines locales qui ne relaient pas) et les relais logistiques reliés en chaîne au Centre. Couper un relais coupe tout ce qui est derrière lui. Exemptés : bâtiments, ingénieurs, ACU, SACU.
+Chaque unité mobile de combat a une réserve de ravitaillement (0 à 100 %). Elle se remplit dans une zone ravitaillée et se vide hors zone, plus vite en mouvement et au combat. Sources : le Centre logistique (racine), les usines et l'ACU (racines locales qui ne relaient pas) et les relais logistiques reliés en chaîne au Centre. Couper un relais coupe tout ce qui est derrière lui. Exemptés : bâtiments, ingénieurs et ACU (l'ACU garde une autonomie complète). Les SACU fonctionnent sur batterie comme les autres unités.
 
 ## Unités à sec
 à sec, épuisé, épuisée, sans ravitaillement, réserve vide, batterie vide
-Pleine efficacité au-dessus de 75 % de réserve. En dessous, cadence de tir et vitesse chutent fortement. À sec (0 %), l'unité tire à 10 % de sa cadence et avance à 5 % de sa vitesse : elle ne peut ni rejoindre un front ni se replier seule. Une mauvaise gestion du ravitaillement rend une armée presque inutile.
+Les pénalités sont progressives, sans falaise. La cadence reste proche de 100 % jusqu'à 50 % de réserve, puis chute (0,5 à 35 %, 0,19 à 20 %) jusqu'à un plancher de 0,16 (riposte minimale). La vitesse baisse doucement jusqu'à 0,486 à 10 %, puis linéairement jusqu'à 0,1 à 1 %, et 0 à 0 %. Sous 20 %, la batterie se vide plus lentement (×5 à 1 %). Seuils de décision : critique = 12 % (se retirer maintenant, il reste ~2 % à drain réduit avant la chute de vitesse), à sec = moins de 5 % (vitesse < 0,27) : l'unité ne peut ni rejoindre un front ni se replier seule. Une mauvaise gestion du ravitaillement rend une armée presque inutile.
 
 ## Relais logistique
 relais, relais logistique, nœud logistique, noeud logistique, dépôt
@@ -19,7 +19,7 @@ Relais T1, T2, T3 améliorable sur place : plus haut palier = plus grand rayon e
 
 ## ACU et SACU face au ravitaillement
 batterie, acu autonome, sacu batterie
-L'ACU garde une autonomie complète. Les SACU fonctionnent sur batterie : batterie vide, ils subissent les pénalités.
+L'ACU garde une autonomie complète. Les SACU fonctionnent sur batterie : batterie vide, ils subissent les pénalités. L'ACU et les SACU ravitaillent leurs voisins avec un débit réduit quand leur batterie baisse (même formule que le drain ; plancher ×0,5 pour les SACU).
 
 ## Research Mode
 research mode, rm, recherche, rp, paliers, déblocage
