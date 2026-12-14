@@ -52,6 +52,8 @@ BRIDGE = """[WAFL] pont LLM v0.3.0 — auteur Wafèlmolt
 [llm] IA2 (AI: Gong Adaptive) [Gemini 3.5 Flash-Lite] réfléchit… (point stratégique)
 [llm] fini (tool_calls) : premier texte 600 ms, total 700 ms, fournisseur Google / google/gemini-3.5-flash-lite
 [llm] fini (tool_calls) : premier texte 3000 ms, total 3100 ms, fournisseur Claude Platform on AWS / anthropic/claude-haiku-5.5
+[appel] IA4 (AI: Gong Adaptive) [Haiku 5.5] demande t=120 in=5121 out=80 cout=0.000912
+[appel] IA2 (AI: Gong Adaptive) [Gemini 3.5 Flash-Lite] point t=300 in=6372 out=40 cout=?
 [repli] IA4 (AI: Gong Adaptive) groupe Z3 en déficit : R 0.70 < seuil 1.00 (sortie 1.30), 12 unités contre ≈ 25 estimées
 [repli] IA4 (AI: Gong Adaptive) groupe Z3 : repli (LLM), R 0.70 < 1.00, sortie à 1.30, plafond 300 s, centre (10, 20) rayon 30
 [repli] IA4 (AI: Gong Adaptive) groupe Z3 : fin (force reconstituée)
@@ -96,6 +98,9 @@ def main():
         assert g.find(NS + 'erreur').get('code') == '400' and g.find(NS + 'erreur').get('n') == '2'
         h = mods['Haiku 5.5']
         assert (h.get('appels'), h.get('reussites'), h.get('erreursHttp'), h.get('fournisseur')) == ('2', '2', '0', 'Claude Platform on AWS'), h.attrib   # fini chevauchés : pas de réussite > appels
+        sp = list(r.iter(NS + 'coutAppel'))
+        assert [(x.get('modele'), x.get('type'), x.get('t'), x.get('entree'), x.get('cout')) for x in sp] == [
+            ('Haiku 5.5', 'demande', '120', '5121', '0.000912'), ('Gemini 3.5 Flash-Lite', 'point', '300', '6372', None)], [x.attrib for x in sp]
         bil = {b.get('nature'): b for b in r.iter(NS + 'bilan')}
         assert (bil['terre'].get('entrees'), bil['terre'].get('ordres'), bil['terre'].get('viaLLM'), bil['terre'].get('finForce')) == ('1', '1', '1', '1')
         assert (bil['air'].get('entrees'), bil['air'].get('sansLLM'), bil['air'].get('finDisparu')) == ('1', '1', '1')
