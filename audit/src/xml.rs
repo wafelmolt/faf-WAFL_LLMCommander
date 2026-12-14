@@ -339,6 +339,14 @@ fn llm(a: &Audit, br: &Bridge) -> El {
             le.add(at);
         }
     }
+    for [ia, modele, kind, t, entree, sortie, cout] in &br.spend {
+        let mut e = El::new("coutAppel").at("ia", ia.clone()).at("modele", modele.clone()).at("type", kind.clone()).at("t", t.clone())
+            .at("entree", entree.clone()).at("sortie", sortie.clone());
+        if cout != "?" {
+            e.set("cout", cout.clone());
+        }
+        le.add(e);
+    }
     for (label, n_err) in &a.model_rows {
         let st = &br.models[label];
         let mut me = El::new("modele").at("nom", label.clone()).at("appels", st.calls.to_string()).at("reussites", st.ok.to_string())

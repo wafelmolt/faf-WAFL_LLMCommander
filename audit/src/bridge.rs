@@ -44,6 +44,8 @@ pub struct Bridge {
     pub ia_providers: BTreeMap<String, BTreeMap<String, i64>>,
     pub targets: Vec<Target>,
     pub sights: Vec<String>,
+    /// Une entrée par ligne `[appel]` (0.3) : IA, modèle, type, seconde de jeu, jetons entrée, sortie, coût (`?` si inconnu).
+    pub spend: Vec<[String; 7]>,
     /// versionPont, commit, branche (dernière bannière du journal entier).
     pub banner: Vec<(&'static str, String)>,
 }
@@ -134,6 +136,7 @@ pub fn parse_bridge(log: &str, gid: Option<&str>) -> Bridge {
     let prompt_rx = rx(r"^\[jetons\] prompt ≈(\d+)");
     let billed_rx = rx(r"^\[jetons\] facturés : (\d+) en entrée");
     let done = rx(r"^\[llm\] fini \((.*?)\) : premier texte (\S+) ms, total (\d+) ms(?:, IA (.+?))?(?:, fournisseur (.+))?$");
+    let spend = rx(r"^\[appel\] (.+?) \[(.*?)\] (\S+) t=(\d+) in=(\d+) out=(\d+) cout=(\S+)$");
     let cost = rx(r"^\[llm\] coût ([\d.]+) \$");
     let ras = rx(r"^\[llm\] .+ : RAS$");
     let err = rx(r"^\[llm\] erreur : (?:HTTP (\d+)\s*:?\s*)?(.*)$");
@@ -177,6 +180,10 @@ pub fn parse_bridge(log: &str, gid: Option<&str>) -> Bridge {
             if let (Some(c), Ok(n)) = (&cur, m[1].parse()) {
                 b.lat.entry(c.clone()).or_default().billed.push(n);
             }
+            continue;
+        }
+        if let Some(m) = spend.captures(l) {
+            b.spend.push(std::array::from_fn(|i| m[i + 1].to_string()));
             continue;
         }
         if let Some(m) = done.captures(l) {
@@ -292,5 +299,13 @@ mod tests {
         let b = parse_bridge("[llm] A [M] réfléchit…\n[llm] fini (stop) : premier texte 9 ms, total 9 ms, fournisseur P / m\n", None);
         assert!(b.ia_providers.is_empty());
         assert_eq!(b.providers["P / m"], 1);
+    }
+
+    #[test]
+    fn spend_lines() {
+        let b = parse_bridge("[appel] IA2 (AI: X) [Haiku 5.5] demande t=120 in=5121 out=80 cout=0.000912\n[appel] IA3 [G] point t=300 in=1 out=2 cout=?\n", None);
+        assert_eq!(b.spend.len(), 2);
+        assert_eq!(b.spend[0], ["IA2 (AI: X)", "Haiku 5.5", "demande", "120", "5121", "80", "0.000912"].map(String::from));
+        assert_eq!(b.spend[1][6], "?");
     }
 }
