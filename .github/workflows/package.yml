@@ -87,6 +87,9 @@ jobs:
         run: |
           if [ -n "$GH_TOKEN" ]; then tools/sync_i18n.sh; else echo "I18N_TOKEN absent : XLIFF de $(cat bridge/kb/i18n/SOURCE)"; fi
 
+      - name: Carte du code à jour
+        run: python3 tools/codemap.py --check
+
       - name: Tests unitaires du pont
         working-directory: bridge
         run: cargo test --release

@@ -12,6 +12,8 @@ Current version: `VERSION` file (`0.2.0-preview` "Colossus", pre-release;
 > The knowledge base files `bridge/kb/*.md` are data read by the AI and stay in French.
 
 ## Repository contents
+> **Contributors and AI agents: read [`docs/CODEMAP.md`](docs/CODEMAP.md) first** (generated code map: files, signatures, data flow, where to change what, pitfalls). Regenerate with `python3 tools/codemap.py`; CI fails if it is stale.
+
 - `mod/WAFL_LLMCommander/`: the mod (sim + UI), signed Wafèlmolt. Copy it into `mods/`.
 - `bridge/`: bridge program in Rust (`cargo build --release`; Windows: `--target x86_64-pc-windows-gnu`).
 - `tools/check_lua50.sh`: checks that every `.lua` file of the mod loads under Lua 5.0 (the game's version), compiled from lua/lua.
