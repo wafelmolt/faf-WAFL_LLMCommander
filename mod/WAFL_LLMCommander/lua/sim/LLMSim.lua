@@ -2267,6 +2267,7 @@ function TagPos.Thread()
                         end
                         local st = rec.view[i]
                         if seen then
+                            if st then st.miss = 0 end
                             local moved = (not st) or (not st.seen)
                                 or math.abs(pos[1] - st.x) + math.abs(pos[3] - st.z) > 2
                             if moved then
@@ -2275,9 +2276,14 @@ function TagPos.Thread()
                                 table.insert(Sync.WAFL_ModelPos, { id = id, a = i, seen = true, x = pos[1], y = pos[2], z = pos[3] })
                             end
                         elseif st and st.seen then
-                            rec.view[i] = { seen = false, x = st.x, z = st.z }
-                            Sync.WAFL_ModelPos = Sync.WAFL_ModelPos or {}
-                            table.insert(Sync.WAFL_ModelPos, { id = id, a = i, seen = false })
+                            -- hysteresis : un ACU a la limite de la vue clignote ; il faut 3 releves de suite sans le voir
+                            -- (compteur, pas un delai) pour le declarer perdu
+                            st.miss = (st.miss or 0) + 1
+                            if st.miss >= 3 then
+                                rec.view[i] = { seen = false, x = st.x, z = st.z }
+                                Sync.WAFL_ModelPos = Sync.WAFL_ModelPos or {}
+                                table.insert(Sync.WAFL_ModelPos, { id = id, a = i, seen = false })
+                            end
                         end
                     end
                 end
