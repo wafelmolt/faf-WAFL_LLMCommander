@@ -455,6 +455,10 @@
                   <xs:attribute name="part" type="xs:nonNegativeInteger"/>
                   <xs:attribute name="n" type="xs:nonNegativeInteger"/>
                   <xs:attribute name="est" type="xs:decimal"/>
+                  <!-- identifiant stable du groupe (`G<n>` sol, `A<n>` air) ; `succ` = uid du successeur d'un disparu, `from` = uid des disparus dont un groupe formé est le successeur (liste séparée par des virgules) -->
+                  <xs:attribute name="uid" type="xs:string"/>
+                  <xs:attribute name="succ" type="xs:string"/>
+                  <xs:attribute name="from" type="xs:string"/>
                 </xs:complexType>
               </xs:element>
               <!-- levier `retreat start` vu côté sim, avec les pertes de masse 3 min avant/après -->

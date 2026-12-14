@@ -635,10 +635,31 @@ fn vanished_group_names_its_successor_or_none() {
     let up = air_feed(&mut t, 5.0, &v(&[("NE", 6, 900.0, 100.0)]), 0, 0);
     let c = up.changes.iter().find(|c| c.kind == "disparu").expect("disparu");
     assert_eq!((c.id.as_str(), c.successor.clone()), ("FRAPPE-C", None));
-    // renommage : même position, autre zone la plus lourde → successeur
+    // renommage : même position, autre zone la plus lourde → même groupe, même uid, rien à journaliser
     let mut t = Tracker::new(true);
     air_feed(&mut t, 0.0, &v(&[("C", 5, 400.0, 400.0)]), 0, 0);
+    let uid = t.uid("FRAPPE-C").to_string();
     let up = air_feed(&mut t, 5.0, &v(&[("E", 5, 410.0, 400.0)]), 0, 0);
+    assert!(up.changes.is_empty());
+    assert_eq!((uid.as_str(), t.uid("FRAPPE-E")), ("A1", "A1"));
+    // absorption par un voisin : le disparu nomme son successeur, avec son uid ; le successeur existant garde le sien
+    let mut t = Tracker::new(true);
+    air_feed(&mut t, 0.0, &v(&[("C", 5, 400.0, 400.0), ("E", 6, 600.0, 400.0)]), 0, 0);
+    let up = air_feed(&mut t, 5.0, &v(&[("E", 11, 600.0, 400.0)]), 0, 0);
     let c = up.changes.iter().find(|c| c.kind == "disparu").expect("disparu");
-    assert_eq!(c.successor.as_deref(), Some("FRAPPE-E"));
+    assert_eq!((c.id.as_str(), c.uid.as_str(), c.successor.as_deref(), c.successor_uid.as_deref()), ("FRAPPE-C", "A2", Some("FRAPPE-E"), Some("A1")));
+}
+
+#[test]
+fn group_uid_is_stable_across_renames_and_new_after_a_gap() {
+    let mut t = Tracker::default();
+    feed(&mut t, 0.0, &intel(12.0, 0.0, 1.0), 0, 0);
+    assert_eq!(t.uid("NE"), "G1");
+    feed(&mut t, 5.0, &intel(12.0, 0.0, 1.0), 0, 0);
+    assert_eq!(t.uid("NE"), "G1", "même groupe, même uid");
+    let gone = json!({ "forces": [], "power": { "c": { "sol": 1.0 }, "zones": [] } });
+    feed(&mut t, 10.0, &gone, 0, 0);
+    // le groupe se reforme sous le même nom : c'est un nouveau groupe, donc un nouvel uid
+    let up = feed(&mut t, 15.0, &intel(12.0, 0.0, 1.0), 0, 0);
+    assert_eq!((up.changes[0].kind, up.changes[0].uid.as_str(), t.uid("NE")), ("formé", "G2", "G2"));
 }

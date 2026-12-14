@@ -841,6 +841,13 @@ fn parse_repli(body: &str) -> Option<Repli> {
             body = rest[n + 1..].trim_start();
         }
     }
+    // lignée du groupe en suffixe (`uid=G3 succ=G5 from=G1,G2`, bridge 0.3) : absente des journaux plus anciens
+    let mut lineage = vec![];
+    while let Some(i) = body.rfind(' ') {
+        let Some((k, v)) = body[i + 1..].split_once('=').filter(|(k, _)| ["uid", "succ", "from"].contains(k)) else { break };
+        lineage.push((if k == "succ" { "succ" } else if k == "from" { "from" } else { "uid" }, v.to_string()));
+        body = body[..i].trim_end();
+    }
     for (evt, r) in rules {
         let Some(m) = r.captures(body) else { continue };
         let id = m.name("id").map_or("", |x| x.as_str());
@@ -855,6 +862,7 @@ fn parse_repli(body: &str) -> Option<Repli> {
                 fields.push((k, v.as_str().to_string()));
             }
         }
+        fields.extend(lineage);
         return Some(Repli { evt: evt.to_string(), nature, nick: m["nick"].to_string(), groupe: id.to_string(), ia: None, fields });
     }
     None
@@ -872,6 +880,10 @@ mod tests {
         assert_eq!((m.evt.as_str(), m.nature, m.field("raison")), ("fusion", "air", Some("2 unités absorbées")));
         let d = parse_repli("t=1300 IA4 groupe FRAPPE-C disparu : 9 unités (3, 4), successeur FRAPPE-N").unwrap();
         assert_eq!((d.evt.as_str(), d.nature, d.field("n"), d.field("t"), d.field("raison")), ("disparition", "air", Some("9"), Some("1300"), Some("successeur FRAPPE-N")));
+        let l = parse_repli("t=5 IA4 groupe Z3 disparu : 9 unités (3, 4), successeur Z4 uid=G3 succ=G5").unwrap();
+        assert_eq!((l.field("uid"), l.field("succ"), l.field("raison")), (Some("G3"), Some("G5"), Some("successeur Z4")));
+        let f = parse_repli("IA4 groupe Z3 : fin (plafond de sécurité) uid=G3").unwrap();
+        assert_eq!((f.evt.as_str(), f.field("raison"), f.field("uid")), ("fin", Some("plafond de sécurité"), Some("G3")));
         let g = parse_repli("IA4 groupe Z3 disparu : 9 unités (3, 4)").unwrap();
         assert_eq!((g.field("t"), g.field("raison")), (None, None));
     }
