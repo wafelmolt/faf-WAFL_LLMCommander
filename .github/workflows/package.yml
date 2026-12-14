@@ -33,7 +33,108 @@ env:
   RELTAG: ${{ inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name || '') }}
 
 jobs:
+  # Contrôles sans Rust : carte du code, Lua 5.0 (version du moteur FA), outils Python.
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || '' }}
+
+      - name: Carte du code à jour
+        run: python3 tools/codemap.py --check
+
+      - name: Cache pip
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-lupa-${{ runner.os }}-v1
+
+      - name: Cache Lua 5.0 (version du moteur FA)
+        uses: actions/cache@v4
+        with:
+          path: .cache/lua50
+          key: lua50-${{ runner.os }}-v1
+
+      - name: Outils (lupa, xmllint)
+        run: |
+          python3 -m pip install --quiet lupa
+          sudo apt-get install -y libxml2-utils >/dev/null 2>&1 || true
+
+      - name: Chargement du mod sous Lua 5.0 (celui du jeu)
+        run: tools/check_lua50.sh
+
+      - name: Paquets d'état sous Lua 5.0 (deltas, LZ) relus par le décodeur Python
+        run: .cache/lua50/lua50 tools/test_state_packets.lua mod/WAFL_LLMCommander/lua/Json.lua | python3 tools/test_state_packets.py
+
+      - name: Tests de la puissance de combat (Lua, calibrage)
+        run: |
+          python3 tools/test_power.py
+          python3 tools/power_calibrate.py --selftest
+
+      - name: Audit de partie (log synthétique 0.3, schéma XSD)
+        run: |
+          sudo apt-get install -y libxml2-utils >/dev/null 2>&1 || true
+          python3 tools/test_audit.py
+
+  # Pont et plugin d'audit : tests Rust, parité avec audit.py, module WASM.
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || '' }}
+
+      - name: Outils (Rust, cible WASM)
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add wasm32-unknown-unknown
+
+      - name: Cache Rust (crates et compilation)
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            bridge
+            audit
+
+      - name: Traductions à jour (XLIFF du mod WAFL_DarkSideI18n)
+        # avec le secret I18N_TOKEN (lecture seule sur le dépôt de traduction) : les XLIFF de sa
+        # branche main remplacent la copie du dépôt ; sans lui, la copie du dépôt est embarquée
+        env:
+          GH_TOKEN: ${{ secrets.I18N_TOKEN }}
+        run: |
+          if [ -n "$GH_TOKEN" ]; then tools/sync_i18n.sh; else echo "I18N_TOKEN absent : XLIFF de $(cat bridge/kb/i18n/SOURCE)"; fi
+
+      - name: Tests unitaires du pont
+        working-directory: bridge
+        run: cargo test --release
+
+      - name: Audit de partie en Rust (plugin WASM), parité avec audit.py, XSD, module sans import
+        working-directory: audit
+        run: |
+          sudo apt-get install -y libxml2-utils >/dev/null
+          cargo test --release
+          cargo build --release --target wasm32-unknown-unknown
+          cargo build --release --example audit
+          for g in 28250491 28254878 28258445; do
+            gzip -dc tests/fixtures/$g/game_$g.log.gz > /tmp/game_$g.log
+            target/release/examples/audit /tmp/game_$g.log tests/fixtures/$g/bridge.log > /tmp/audit-$g.xml
+            xmllint --noout --schema ../tools/audit-1.1.xsd /tmp/audit-$g.xml
+          done
+          # ABI 1.0 : aucun import (pas d'horloge, de fichier ni de réseau)
+          if strings -a target/wasm32-unknown-unknown/release/wafl_llmc_audit.wasm | grep -q wasi_snapshot; then echo "le module importe WASI"; exit 1; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audit-wasm
+          path: audit/target/wasm32-unknown-unknown/release/wafl_llmc_audit.wasm
+          retention-days: 1
+
+  # Compilation Linux/Windows, bout en bout, assemblage et publication : seulement si les contrôles passent.
   package:
+    needs: [checks, rust]
     runs-on: ubuntu-latest
     # une CI normale dure ~4 min : au-delà, un miroir apt ou un téléchargement est bloqué
     timeout-minutes: 20
@@ -69,7 +170,7 @@ jobs:
           done
           x86_64-w64-mingw32-gcc --version | head -1
           rustup toolchain install stable --profile minimal
-          rustup target add x86_64-pc-windows-gnu wasm32-unknown-unknown
+          rustup target add x86_64-pc-windows-gnu
           python3 -m pip install --quiet lupa
 
       - name: Cache Rust (crates et compilation)
@@ -87,28 +188,6 @@ jobs:
         run: |
           if [ -n "$GH_TOKEN" ]; then tools/sync_i18n.sh; else echo "I18N_TOKEN absent : XLIFF de $(cat bridge/kb/i18n/SOURCE)"; fi
 
-      - name: Carte du code à jour
-        run: python3 tools/codemap.py --check
-
-      - name: Tests unitaires du pont
-        working-directory: bridge
-        run: cargo test --release
-
-      - name: Audit de partie en Rust (plugin WASM), parité avec audit.py, XSD, module sans import
-        working-directory: audit
-        run: |
-          sudo apt-get install -y libxml2-utils >/dev/null
-          cargo test --release
-          cargo build --release --target wasm32-unknown-unknown
-          cargo build --release --example audit
-          for g in 28250491 28254878 28258445; do
-            gzip -dc tests/fixtures/$g/game_$g.log.gz > /tmp/game_$g.log
-            target/release/examples/audit /tmp/game_$g.log tests/fixtures/$g/bridge.log > /tmp/audit-$g.xml
-            xmllint --noout --schema ../tools/audit-1.1.xsd /tmp/audit-$g.xml
-          done
-          # ABI 1.0 : aucun import (pas d'horloge, de fichier ni de réseau)
-          if strings -a target/wasm32-unknown-unknown/release/wafl_llmc_audit.wasm | grep -q wasi_snapshot; then echo "le module importe WASI"; exit 1; fi
-
       - name: Compilation Linux et Windows
         working-directory: bridge
         env:
@@ -124,21 +203,10 @@ jobs:
           path: .cache/lua50
           key: lua50-${{ runner.os }}-v1
 
-      - name: Chargement du mod sous Lua 5.0 (celui du jeu)
-        run: tools/check_lua50.sh
-
-      - name: Paquets d'état sous Lua 5.0 (deltas, LZ) relus par le décodeur Python
-        run: .cache/lua50/lua50 tools/test_state_packets.lua mod/WAFL_LLMCommander/lua/Json.lua | python3 tools/test_state_packets.py
-
-      - name: Tests de la puissance de combat (Lua, calibrage)
-        run: |
-          python3 tools/test_power.py
-          python3 tools/power_calibrate.py --selftest
-
-      - name: Audit de partie (log synthétique 0.3, schéma XSD)
-        run: |
-          sudo apt-get install -y libxml2-utils >/dev/null 2>&1 || true
-          python3 tools/test_audit.py
+      - uses: actions/download-artifact@v4
+        with:
+          name: audit-wasm
+          path: audit/target/wasm32-unknown-unknown/release
 
       - name: Test de bout en bout hors jeu
         run: tools/e2e.sh bridge/target/release/wafl-llm-bridge
