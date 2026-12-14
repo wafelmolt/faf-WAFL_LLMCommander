@@ -2246,15 +2246,15 @@ end
 -- client ne lit que l'entree de son armee. Rien n'est envoye pour un ACU non vu : pas de fuite de renseignement.
 -- Etat par (ACU, joueur) : « vu » / « non vu » ; message a chaque changement d'etat et, tant que vu, quand
 -- l'ACU a bouge de plus de 2 unites. La boucle echantillonne l'etat a 1 s (le sim n'a pas d'evenement de vision).
-local TaggedACUs = {}
-local TagPosRunning = false
-local function TagPosThread()
+-- (pas de local : le chunk du fichier est a la limite des 200 locales de Lua 5.0)
+TagPos = { units = {}, running = false }   -- global du module
+function TagPos.Thread()
     while true do
         WaitSeconds(1)
-        for id, rec in pairs(TaggedACUs) do
+        for id, rec in pairs(TagPos.units) do
             local unit = rec.unit
             if not unit or IsDestroyed(unit) or unit.Dead then
-                TaggedACUs[id] = nil
+                TagPos.units[id] = nil
             else
                 local pos = unit:GetPosition()
                 for i, brain in ipairs(ArmyBrains) do
@@ -2286,11 +2286,11 @@ local function TagPosThread()
     end
 end
 
-local function TrackTag(acu, army)
-    TaggedACUs[acu.EntityId] = { unit = acu, army = army, view = {} }
-    if not TagPosRunning then
-        TagPosRunning = true
-        ForkThread(TagPosThread)
+function TagPos.Track(acu, army)
+    TagPos.units[acu.EntityId] = { unit = acu, army = army, view = {} }
+    if not TagPos.running then
+        TagPos.running = true
+        ForkThread(TagPos.Thread)
     end
 end
 
@@ -2316,7 +2316,7 @@ Actions.announce = function(a)
                 table.insert(Sync.WAFL_ModelTags, { army = army, id = acu.EntityId, label = label, icon = icon,
                     x = pos and pos[1], y = pos and pos[2], z = pos and pos[3] })
                 LOG('[WAFL LLM] etiquette ACU : armee ' .. tostring(army) .. ' ACU ' .. tostring(acu.EntityId))
-                TrackTag(acu, army)
+                TagPos.Track(acu, army)
                 return
             end
             WaitSeconds(0.5)
