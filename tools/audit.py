@@ -287,7 +287,7 @@ def parse_bridge(path, game_path):
     lines = cut_bridge(path, game_path)[1]
     b = {'calls': {}, 'ras': 0, 'said': [], 'removed': 0, 'r429': 0, 'cost': 0.0, 'first_ms': [],
          'total_ms': [], 'refused_tags': [], 'alerts': 0, 'lines': len(lines),
-         'lat': {}, 'providers': {}, 'retreats': [], 'models': {}, 'ia_model': {}, 'targets': [], 'sights': [],
+         'lat': {}, 'spend': [], 'providers': {}, 'retreats': [], 'models': {}, 'ia_model': {}, 'targets': [], 'sights': [],
          'banner': bridge_banner(path)}
     cur, prompt, model = None, None, ''  # dernier appel lancé : (type, réflexion) ; jetons du prompt estimés ; modèle
     # Les appels des IA se chevauchent (modèles de vitesses différentes) : « fini » n'est PAS celui du dernier
@@ -348,6 +348,10 @@ def parse_bridge(path, game_path):
             if m[4]:
                 b['providers'][m[4]] = b['providers'].get(m[4], 0) + 1
             b['total_ms'].append(int(m[3]))
+            continue
+        m = re.match(r'\[appel\] (.+?) \[(.*?)\] (\S+) t=(\d+) in=(\d+) out=(\d+) cout=(\S+)$', l)
+        if m:
+            b['spend'].append(m.groups())
             continue
         m = re.match(r'\[llm\] coût ([\d.]+) \$', l)
         if m:
@@ -938,6 +942,10 @@ def to_xml(a):
                 if st['billed']:
                     at['jetonsEntreeMedian'] = str(int(statistics.median(st['billed'])))
                 ET.SubElement(le, q('appel'), at)
+        for ia, mod, kind, t, tin, tout, cost in b['spend']:
+            ET.SubElement(le, q('coutAppel'), {
+                'ia': ia, 'modele': mod, 'type': kind, 't': t, 'entree': tin, 'sortie': tout,
+                **({'cout': cost} if cost != '?' else {})})
         for label, st, n_err in a.model_rows:
             me = ET.SubElement(le, q('modele'), {'nom': label, 'appels': str(st['calls']), 'reussites': str(st['ok']),
                                                  'erreursHttp': str(n_err), 'reessais': str(st['retries'])})

@@ -4395,7 +4395,29 @@ suis le tableau d'arbitrage."
                         self.on_sentence(army, t);
                     }
                 }
-                match self.cost_of(usage) {
+                let cost = self.cost_of(usage);
+                if let Some(u) = usage {
+                    // une ligne par appel pour le reporting : armée, modèle, type, instant de jeu, jetons, coût
+                    let label = pool::find(&self.cfg.pool, self.army(|a| a["i"] == army).and_then(|a| a["llm"].as_str()))
+                        .label
+                        .clone();
+                    let kind = match self.current.get(&army).map(|a| a.scope) {
+                        Some(Scope::Alert) => "alerte",
+                        Some(Scope::Review) => "point",
+                        Some(Scope::Signal) => "signal",
+                        Some(Scope::Feat) => "fait",
+                        _ => "demande",
+                    };
+                    println!(
+                        "[appel] {} [{label}] {kind} t={} in={} out={} cout={}",
+                        self.nick(army),
+                        self.game_tick / 10,
+                        u.input,
+                        u.output,
+                        cost.map_or("?".to_string(), |c| format!("{c:.6}"))
+                    );
+                }
+                match cost {
                     Some(c) => {
                         self.spent += c;
                         let budget = self

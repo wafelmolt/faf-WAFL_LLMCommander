@@ -141,6 +141,19 @@
                   <xs:attribute name="jetonsEntreeMedian" type="xs:nonNegativeInteger"/>
                 </xs:complexType>
               </xs:element>
+              <!-- 0.3 : un élément par appel terminé (ligne « [appel] » du pont) : instant de jeu (s), jetons facturés,
+                   coût renvoyé par l'API (absent si inconnu) -->
+              <xs:element name="coutAppel" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:attribute name="ia" type="xs:string" use="required"/>
+                  <xs:attribute name="modele" type="xs:string" use="required"/>
+                  <xs:attribute name="type" type="xs:string" use="required"/>
+                  <xs:attribute name="t" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="entree" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="sortie" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="cout" type="xs:decimal"/>
+                </xs:complexType>
+              </xs:element>
               <!-- 0.3 : un élément par modèle du pool (nom vide = journal d'avant la 0.3) ; erreursHttp = hors 429 -->
               <xs:element name="modele" minOccurs="0" maxOccurs="unbounded">
                 <xs:complexType>
