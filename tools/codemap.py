@@ -96,7 +96,7 @@ def section(title, files, parser):
     for p in files:
         text, pub, priv = parser(p)
         rel = p.relative_to(ROOT).as_posix()
-        out.append(f"### `{rel}` ({len(text.splitlines())} lines)")
+        out.append(f"### `{rel}`")
         r = role(p, text)
         if r:
             out.append(r)
