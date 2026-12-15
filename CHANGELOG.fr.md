@@ -6,6 +6,9 @@ Toutes les évolutions du mod `WAFL_LLMCommander` et du pont `wafl-llm-bridge`.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Depuis la 0.1.0-preview, la version est celle du fichier `VERSION` (semver) ; avant, vN (`version` de `mod_info.lua`, suffixe `vN` de l'uid).
 Les archives non validées en partie s'appellent `-SNAPSHOT.aaaammjj+SHA`.
 
+## [0.3.1-preview] — non publiée (non validée en jeu)
+- `acu_death` est désormais émis à l'instant de la mort, et le bilan de l'explosion (`own_delta`, `base`, `blast`, `foe_delta`, `net`, `window_s`) suit 12 s plus tard dans un nouvel évènement `acu_death_end` rattaché par `e`. Avant, une mort qui terminait la partie (victoire par décapitation) n'était jamais enregistrée, la partie s'arrêtant avant la fenêtre de 12 s. L'audit fusionne les deux évènements ; une mort sans fin n'a pas de bilan (`bilan` 0 dans `<mort>`, pas de constat `acu_perte_deficitaire`). `tools/audit.py` inchangé (lit toujours les anciens logs). Non testé en jeu.
+
 ## [0.3.0-preview] « Ythotha » — 14/12/2026
 
 _Limites connues : le repli naval et le choix des cibles virtuelles par le LLM passent en 0.4 ; la garde économique des ingénieurs d'extracteurs pendant le repli général n'est pas faite. Plusieurs entrées ci-dessous sont marquées « non testé en partie »._

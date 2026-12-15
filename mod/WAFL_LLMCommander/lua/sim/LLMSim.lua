@@ -1528,7 +1528,8 @@ end
 -- Emet dans le log (« WAFLLLM {json} ») :
 --   k='acu'       : etat d'un ACU (ameliorations, cout, valeur tactique, PV, DPS des armes, S = racine(PV x DPS)),
 --                   a la creation, a chaque changement d'amelioration, puis toutes les ACU_REPORT_S secondes ;
---   k='acu_death' : mort d'un ACU, 12 s apres (le temps de l'explosion) : masse detruite par l'armee de l'ACU
+--   k='acu_death' : mort d'un ACU, tout de suite (contexte, PV, ennemis a 40, poussee, trace), puis k='acu_death_end' 12 s apres
+--                   (le temps de l'explosion) : masse detruite par l'armee de l'ACU
 --                   pendant la fenetre (« own_delta »), son rythme normal (« base ») et l'estimation de l'explosion
 --                   (« blast » = own_delta - base), valeur de perte, bilan net, contexte (PV, ennemis a 40, poussee).
 -- Le cout en masse ne suffit pas (Legacy ACU est tres desequilibre, certaines ameliorations n'ont pas de lien
@@ -1631,7 +1632,7 @@ local function AcuNote(brain)
     return brain and brain.Nickname or '?'
 end
 
---- Mort d'un ACU : contexte immediat, puis bilan de l'explosion apres ACU_DEATH_WINDOW secondes.
+--- Mort d'un ACU : `acu_death` tout de suite (contexte, trace), puis `acu_death_end` (bilan de l'explosion) apres ACU_DEATH_WINDOW secondes.
 local function AcuDied(e, how)
     local rec = AcuWatch[e]
     if not rec or rec.dead then return end
@@ -1656,6 +1657,17 @@ local function AcuDied(e, how)
     for j, b in ipairs(ArmyBrains) do
         if j ~= army and not ArmyIsCivilian(j) and not IsAlly(army, j) then foe0 = foe0 + KMassOf(b) end
     end
+    -- 1) tout de suite : la partie peut s'arreter a cette mort (victoire par decapitation) avant la fin de la fenetre
+    Json.Emit('acu_death', {
+        army = army, nick = rec.nick, e = e, bp = rec.bp, legacy = rec.legacy, how = how,
+        enh = rec.enh, cost = rec.cost, tact = rec.tact, s = rec.s, hp_last = rec.hp, maxhp = rec.maxhp,
+        hp_frac = rec.maxhp > 0 and math.floor(rec.hp / rec.maxhp * 100) or nil,
+        x = rec.x, z = rec.z, zone = rec.zone, t = Round(t0), age_s = Round(t0 - (rec.born or t0)),
+        value = rec.value, value_loss = rec.value_loss, victory = rec.victory, critical = rec.critical,
+        foes_n = ctx.foes_n, foes_mass = ctx.foes_mass, push = rec.push, tick = GetGameTick(),
+        trace = rec.ring,
+    })
+    -- 2) apres la fenetre : bilan de l'explosion (`acu_death_end`, rattache a la mort par `e`)
     ForkThread(function()
         WaitSeconds(ACU_DEATH_WINDOW)
         local own1 = KMassOf(brain)
@@ -1669,16 +1681,10 @@ local function AcuDied(e, how)
         if first and t0 - first.s > 5 then base = (own0 - first.k) / (t0 - first.s) * ACU_DEATH_WINDOW end
         local own_delta = own1 - own0
         local blast = math.max(0, own_delta - base)
-        Json.Emit('acu_death', {
-            army = army, nick = rec.nick, e = e, bp = rec.bp, legacy = rec.legacy, how = how,
-            enh = rec.enh, cost = rec.cost, tact = rec.tact, s = rec.s, hp_last = rec.hp, maxhp = rec.maxhp,
-            hp_frac = rec.maxhp > 0 and math.floor(rec.hp / rec.maxhp * 100) or nil,
-            x = rec.x, z = rec.z, zone = rec.zone, t = Round(t0), age_s = Round(t0 - (rec.born or t0)),
-            value = rec.value, value_loss = rec.value_loss, victory = rec.victory, critical = rec.critical,
-            window_s = ACU_DEATH_WINDOW, own_delta = Round(own_delta), base = Round(base), blast = Round(blast),
-            foe_delta = Round(foe1 - foe0), net = Round(blast - rec.value_loss),
-            foes_n = ctx.foes_n, foes_mass = ctx.foes_mass, push = rec.push, tick = GetGameTick(),
-            trace = rec.ring,
+        Json.Emit('acu_death_end', {
+            army = army, e = e, window_s = ACU_DEATH_WINDOW, own_delta = Round(own_delta), base = Round(base),
+            blast = Round(blast), foe_delta = Round(foe1 - foe0), net = Round(blast - rec.value_loss),
+            tick = GetGameTick(),
         })
         AcuWatch[e] = nil
     end)

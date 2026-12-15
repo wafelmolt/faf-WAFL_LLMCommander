@@ -8,6 +8,9 @@ Archives not yet validated in a game are named `-SNAPSHOT.yyyymmdd+SHA`.
 
 > Identifiers, lobby options, tool names, log lines and in-game keywords (`ordre`, `frapper`, `defendre`, `point stratégique`…) are kept in French, as they appear in the code and logs.
 
+## [0.3.1-preview] — unreleased (not validated in a game)
+- `acu_death` is now emitted at the moment of the death, and the explosion balance (`own_delta`, `base`, `blast`, `foe_delta`, `net`, `window_s`) follows 12 s later in a new `acu_death_end` event attached by `e`. Before, a death that ended the game (decapitation victory) was never recorded, because the match stopped before the 12 s window. The audit merges the two events; a death without an end keeps no balance (`bilan` 0 in `<mort>`, no `acu_perte_deficitaire` finding). `tools/audit.py` is unchanged (still reads old logs). Not tested in a game.
+
 ## [0.3.0-preview] "Ythotha" — 14/12/2026
 
 _Known limits: naval fallback and the LLM choice of virtual targets move to 0.4; the extractor-engineer economy guard during the general retreat is not done. Several entries below are marked "not tested in a game"._
