@@ -4517,6 +4517,9 @@ suis le tableau d'arbitrage."
                     // une alerte ou un point stratégique sans réponse reste silencieux
                 } else if llm::is_refusal(&stop) {
                     self.say(army, "(je ne peux pas répondre à ça)", None);
+                } else if !spoke && acted {
+                    // levier appliqué sans phrase (outil dire absent) : l'appel a réussi, pas un échec
+                    self.say(army, "(ordre transmis)", None);
                 } else if !spoke {
                     // le joueur doit savoir que son message est arrivé, même sans réponse du LLM
                     self.say(
