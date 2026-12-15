@@ -139,7 +139,7 @@ pub fn parse_bridge(log: &str, gid: Option<&str>) -> Bridge {
     let spend = rx(r"^\[appel\] (.+?) \[(.*?)\] (\S+) t=(\d+) in=(\d+) out=(\d+) cout=(\S+)$");
     let cost = rx(r"^\[llm\] coût ([\d.]+) \$");
     let ras = rx(r"^\[llm\] .+ : RAS$");
-    let err = rx(r"^\[llm\] erreur : (?:HTTP (\d+)\s*:?\s*)?(.*)$");
+    let err = rx(r"^\[llm\] erreur : (?:quota journalier atteint \()?(?:HTTP (\d+)\)?\s*:?\s*)?(.*)$");
     let said = rx(r"^\[llm\] (.+?) : (.+)$");
     let not_said = rx(r"\((?:point|promesse|coupé|alerte|signal)[^()]*\)$");
     let (mut cur, mut prompt, mut model): (Option<(String, bool)>, Option<i64>, String) = (None, None, String::new());
@@ -307,5 +307,16 @@ mod tests {
         assert_eq!(b.spend.len(), 2);
         assert_eq!(b.spend[0], ["IA2 (AI: X)", "Haiku 5.5", "demande", "120", "5121", "80", "0.000912"].map(String::from));
         assert_eq!(b.spend[1][6], "?");
+    }
+
+    #[test]
+    fn daily_limit_error_keeps_its_http_code() {
+        let b = parse_bridge(
+            "[llm] A [M] réfléchit…\n[llm] erreur : quota journalier atteint (HTTP 403) : Key limit exceeded (daily limit).\n[llm] fini (error) : premier texte - ms, total 5 ms\n",
+            None,
+        );
+        let st = b.models.values().next().expect("un modèle");
+        assert_eq!(st.http["403"].0, 1);
+        assert!(st.http["403"].1.starts_with("Key limit"));
     }
 }
