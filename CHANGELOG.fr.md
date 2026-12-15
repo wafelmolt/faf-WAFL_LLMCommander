@@ -6,6 +6,10 @@ Toutes les évolutions du mod `WAFL_LLMCommander` et du pont `wafl-llm-bridge`.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Depuis la 0.1.0-preview, la version est celle du fichier `VERSION` (semver) ; avant, vN (`version` de `mod_info.lua`, suffixe `vN` de l'uid).
 Les archives non validées en partie s'appellent `-SNAPSHOT.aaaammjj+SHA`.
 
+## [Non publiée]
+
+- Le repli général compte le déficit mesuré (issue #191) : un groupe est « mesuré » quand R passe sous le seuil d'entrée avec un ennemi vu ; il n'est « en déficit » (repliable) qu'avec assez d'unités libres et sans refus du sim. La part du repli général ne comptait que les groupes repliables : une armée submergée dont les unités étaient en mission longue ne l'atteignait jamais (partie 28271025 : 4 ACU d'IA morts, aucun repli général). Le LLM voit désormais ces groupes, l'outil `repli` est proposé quand le repli général est possible, et sans LLM un repli général possible démarre seul. Les ordres de repli de groupe ne changent pas. Nouvelles lignes du journal `non repliable` et `point urgent émis|sauté` (évènements d'audit `non_repliable`, `urgent`, voir `docs/group-log.md`). Non testé en jeu.
+
 ## [0.3.0-preview] « Ythotha » — 14/12/2026
 
 _Limites connues : le repli naval et le choix des cibles virtuelles par le LLM passent en 0.4 ; la garde économique des ingénieurs d'extracteurs pendant le repli général n'est pas faite. Plusieurs entrées ci-dessous sont marquées « non testé en partie »._
