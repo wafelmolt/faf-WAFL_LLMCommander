@@ -8,6 +8,10 @@ Archives not yet validated in a game are named `-SNAPSHOT.yyyymmdd+SHA`.
 
 > Identifiers, lobby options, tool names, log lines and in-game keywords (`ordre`, `frapper`, `defendre`, `point stratégique`…) are kept in French, as they appear in the code and logs.
 
+## [Unreleased]
+
+- General retreat counts the measured deficit (issue #191): a group is "measured" when R is under the entry threshold with an enemy seen; it is "in deficit" (retreatable) only with enough free units and no sim refusal. The general retreat share used to count only retreatable groups, so an overwhelmed army whose units were on long missions never reached it (game 28271025: 4 AI ACUs dead, no general retreat). The LLM now also sees such groups, and the `repli` tool is offered when the general retreat is feasible. Without the LLM, a feasible general retreat starts on its own. Group retreat orders are unchanged. New journal lines `non repliable` and `point urgent émis|sauté` (audit events `non_repliable`, `urgent`, see `docs/group-log.md`). Not tested in a game.
+
 ## [0.3.0-preview] "Ythotha" — 14/12/2026
 
 _Known limits: naval fallback and the LLM choice of virtual targets move to 0.4; the extractor-engineer economy guard during the general retreat is not done. Several entries below are marked "not tested in a game"._
