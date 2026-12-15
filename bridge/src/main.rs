@@ -592,6 +592,8 @@ struct Bridge {
     spent: f64,
     requests: u64,
     warned_unknown_cost: bool,
+    /// codes d'erreur d'appel déjà annoncés dans le chat (une alerte par code et par partie)
+    llm_alerted: HashSet<String>,
     /// dernière question adressée au LLM, par joueur
     last_ask: HashMap<String, Instant>,
     /// signaux de joueurs en attente de l'ordre de DLAI (issue #122)
@@ -900,6 +902,7 @@ impl Bridge {
         self.live = false;
         self.review_text.clear();
         self.acted.clear();
+        self.llm_alerted.clear();
         self.current.clear();
         self.alert_at.clear();
         self.pending_pings.clear();
@@ -4321,6 +4324,26 @@ suis le tableau d'arbitrage."
         );
     }
 
+    /// Clé refusée (401, 402, 403 dont quota journalier) : les IA se taisent, le chat des joueurs le dit
+    /// une fois par code et par partie, au lieu de laisser croire à des pings ou réponses perdus.
+    fn alert_llm_error(&mut self, army: i64, e: &str) {
+        let Some(code) = e.split("HTTP ").nth(1).map(|r| r.chars().take(3).collect::<String>()) else { return };
+        if !matches!(code.as_str(), "401" | "402" | "403") || !self.llm_alerted.insert(code.clone()) {
+            return;
+        }
+        let why = if e.starts_with("quota journalier") { "quota journalier de la clé atteint" } else { "clé refusée" };
+        let text = format!("⚠ Appels LLM refusés (HTTP {code}, {why}) : les IA ne répondent plus.");
+        println!("[alerte] {text}");
+        // chat « tous », porté par une IA qui a un humain dans son équipe (sinon le sim jette le message)
+        let from = self
+            .intel
+            .iter()
+            .filter_map(|t| t["army"].as_i64())
+            .find(|&i| self.team_has_human(i))
+            .unwrap_or(army);
+        self.queue(Action::Say { army: from, text, group: "all" }, None);
+    }
+
     fn on_llm(&mut self, army: i64, chunk: llm::Chunk) {
         match chunk {
             llm::Chunk::Sentence(s) if self.cfg.tools => {
@@ -4365,7 +4388,8 @@ suis le tableau d'arbitrage."
             },
             llm::Chunk::Error(e) => {
                 self.llm_fail.insert(army, Instant::now());
-                eprintln!("[llm] erreur : {e}")
+                eprintln!("[llm] erreur : {e}");
+                self.alert_llm_error(army, &e);
             }
             llm::Chunk::ReasoningRequired { model } => {
                 println!(
@@ -5253,6 +5277,7 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         spent: 0.0,
         requests: 0,
         warned_unknown_cost: false,
+        llm_alerted: HashSet::new(),
         last_ask: HashMap::new(),
         spoken: VecDeque::new(),
         marked: HashMap::new(),

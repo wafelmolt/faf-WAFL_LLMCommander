@@ -364,7 +364,7 @@ def parse_bridge(path, game_path):
         elif l.startswith('[llm] erreur :'):
             # erreur finale d'un appel (après les éventuels réessais) : « HTTP 400 : message »
             # le pont l'écrit juste avant le « fini (error) » du même appel : on l'y rattache
-            e = re.match(r'\[llm\] erreur : (?:HTTP (\d+)\s*:?\s*)?(.*)$', l)
+            e = re.match(r'\[llm\] erreur : (?:quota journalier atteint \()?(?:HTTP (\d+)\)?\s*:?\s*)?(.*)$', l)
             pend_err = (e[1] or 'autre', e[2].strip()[:140])
         elif 'HTTP 429' in l:
             b['r429'] += 1
