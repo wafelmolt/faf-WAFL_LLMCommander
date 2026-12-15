@@ -319,6 +319,9 @@ mod tests {
             ("gpt-4o", "GPT 4o"),
             ("qwen3:8b", "Qwen3 8B"),
             ("particle-ai/particle-1:free", "Particle 1 Free"),
+            ("openai/gpt-6-luna", "GPT 6 Luna"),
+            ("moonshotai/kimi-k3.1-pro", "Kimi K3.1 Pro"),
+            ("z-ai/glm-5.3-flash", "GLM 5.3 Flash"),
         ] {
             assert_eq!(pretty_label(m), l, "{m}");
         }
