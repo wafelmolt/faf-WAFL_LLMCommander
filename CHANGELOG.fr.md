@@ -8,6 +8,7 @@ Les archives non validées en partie s'appellent `-SNAPSHOT.aaaammjj+SHA`.
 
 ## [0.3.1-preview] — non publiée (non validée en jeu)
 - `acu_death` est désormais émis à l'instant de la mort, et le bilan de l'explosion (`own_delta`, `base`, `blast`, `foe_delta`, `net`, `window_s`) suit 12 s plus tard dans un nouvel évènement `acu_death_end` rattaché par `e`. Avant, une mort qui terminait la partie (victoire par décapitation) n'était jamais enregistrée, la partie s'arrêtant avant la fenêtre de 12 s. L'audit fusionne les deux évènements ; une mort sans fin n'a pas de bilan (`bilan` 0 dans `<mort>`, pas de constat `acu_perte_deficitaire`). `tools/audit.py` inchangé (lit toujours les anciens logs). Non testé en jeu.
+- Le repli général compte le déficit mesuré (issue #191) : un groupe est « mesuré » quand R passe sous le seuil d'entrée avec un ennemi vu ; il n'est « en déficit » (repliable) qu'avec assez d'unités libres et sans refus du sim. La part du repli général ne comptait que les groupes repliables : une armée submergée dont les unités étaient en mission longue ne l'atteignait jamais (partie 28271025 : 4 ACU d'IA morts, aucun repli général). Le LLM voit désormais ces groupes, l'outil `repli` est proposé quand le repli général est possible, et sans LLM un repli général possible démarre seul. Les ordres de repli de groupe ne changent pas. Nouvelles lignes du journal `non repliable` et `point urgent émis|sauté` (évènements d'audit `non_repliable`, `urgent`, voir `docs/group-log.md`). Non testé en jeu.
 
 ## [0.3.0-preview] « Ythotha » — 14/12/2026
 
