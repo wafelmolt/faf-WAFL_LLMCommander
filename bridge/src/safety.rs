@@ -1,0 +1,225 @@
+//! Zone safety and ACU refuge choice (root of the 0.4 sub-project "ACU refuge + great plan", issue #114).
+//!
+//! Pure functions, no I/O, no clock, no randomness: every number comes from what the sim reports, so the whole
+//! module is testable off game and without an LLM. Nothing here is wired yet (step 1 of the draft): the sim does
+//! not report defenses by type, shields or walls yet, and the Coop Patch does not read a refuge yet.
+//!
+//! Model, in mass-equivalent value (the unit the sim already uses for threat):
+//!
+//! ```text
+//!   enemy_c  = now_c + ETA_WEIGHT * incoming_c                      c in { land, air, naval }
+//!   hold_c   = mobile_c + defense_c * (1 + WALL_GAIN * wall_ratio) + shield_share_c
+//!   safety   = min over the classes with enemy_c > 0 of hold_c / enemy_c      (weakest link; no enemy => SAFE_MAX)
+//! ```
+//!
+//! The weakest-link rule is what weighs a turret by the kind of threat: a place with plenty of ground defense and
+//! no anti-air is unsafe against a bomber raid, however strong it looks against tanks. `wall_ratio` (walls value
+//! over defense value, capped at 1) multiplies the defenders' staying power, which matters with DarkLegacy where
+//! walls boost structure health. A shield adds its value, shared between the classes in proportion to the enemy.
+//!
+//! The refuge of an ACU is the nearest candidate (base, allied base, allied point of interest) that is safe
+//! enough and clearly safer than where the ACU is. Entry and exit thresholds differ (hysteresis, not a timer).
+
+/// weight of enemies that are not there yet but can be within the danger horizon
+pub const ETA_WEIGHT: f64 = 0.5;
+/// staying-power bonus of defenses behind walls, at `wall_ratio` = 1 (starting value, to calibrate)
+pub const WALL_GAIN: f64 = 0.5;
+/// share of a shield's value that counts as holding power (starting value, to calibrate)
+pub const SHIELD_GAIN: f64 = 0.5;
+/// safety reported when no enemy is in or heading to the place (also the cap of any ratio)
+pub const SAFE_MAX: f64 = 10.0;
+/// a place is a refuge from this ratio (holding power 1.5x the enemy's)
+pub const SAFE_ENTER: f64 = 1.5;
+/// a chosen refuge is kept until its ratio falls under this (hysteresis)
+pub const SAFE_EXIT: f64 = 1.1;
+/// a candidate must beat the current place by this factor to be worth moving to
+pub const IMPROVE: f64 = 1.25;
+
+/// Per threat class: land, air, naval (sub-surface counts as naval).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ByClass {
+    pub land: f64,
+    pub air: f64,
+    pub naval: f64,
+}
+
+impl ByClass {
+    fn total(&self) -> f64 {
+        self.land + self.air + self.naval
+    }
+    fn zip(&self, o: &ByClass, f: impl Fn(f64, f64) -> f64) -> ByClass {
+        ByClass { land: f(self.land, o.land), air: f(self.air, o.air), naval: f(self.naval, o.naval) }
+    }
+}
+
+/// What the sim reports about one place (a base, an allied base or a point of interest).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Place {
+    /// enemies in range now
+    pub enemy_now: ByClass,
+    /// enemies that can be there within the danger horizon (heading to the place)
+    pub enemy_incoming: ByClass,
+    /// allied mobile combat value present
+    pub mobile: ByClass,
+    /// allied defense structures, by the class of threat they answer
+    pub defense: ByClass,
+    /// value of shields covering the place
+    pub shield: f64,
+    /// value of walls covering the place
+    pub wall: f64,
+}
+
+/// Safety ratio of a place: holding power over the weakest-covered enemy class. `SAFE_MAX` with no enemy.
+pub fn safety(p: &Place) -> f64 {
+    let enemy = p.enemy_now.zip(&p.enemy_incoming, |n, i| n + ETA_WEIGHT * i);
+    let total = enemy.total();
+    if total <= 0.0 {
+        return SAFE_MAX;
+    }
+    let def_total = p.defense.total();
+    let wall_ratio = if def_total > 0.0 { (p.wall / def_total).min(1.0) } else { 0.0 };
+    let wall_mult = 1.0 + WALL_GAIN * wall_ratio;
+    let mut worst = SAFE_MAX;
+    for (e, m, d) in [(enemy.land, p.mobile.land, p.defense.land), (enemy.air, p.mobile.air, p.defense.air), (enemy.naval, p.mobile.naval, p.defense.naval)] {
+        if e <= 0.0 {
+            continue;
+        }
+        let hold = m + d * wall_mult + SHIELD_GAIN * p.shield * e / total;
+        worst = worst.min(hold / e);
+    }
+    worst
+}
+
+/// A place the ACU could retreat to.
+#[derive(Clone, Debug)]
+pub struct Candidate {
+    pub id: u32,
+    pub x: f64,
+    pub z: f64,
+    pub place: Place,
+}
+
+/// The chosen refuge.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Refuge {
+    pub id: u32,
+    pub safety: f64,
+    /// travel time at the ACU's speed, seconds
+    pub eta_s: f64,
+}
+
+fn dist(ax: f64, az: f64, bx: f64, bz: f64) -> f64 {
+    ((ax - bx).powi(2) + (az - bz).powi(2)).sqrt()
+}
+
+/// Refuge for an ACU at (`x`, `z`) in `here` (its current place), moving at `speed`.
+/// `current` is the refuge chosen at the previous call, kept while it is still safe (hysteresis).
+/// Returns None when the ACU should stay: nothing is clearly safer than where it is.
+pub fn choose_refuge(x: f64, z: f64, speed: f64, here: &Place, cands: &[Candidate], current: Option<u32>) -> Option<Refuge> {
+    if speed <= 0.0 {
+        return None;
+    }
+    let here_s = safety(here);
+    let eval = |c: &Candidate| Refuge { id: c.id, safety: safety(&c.place), eta_s: dist(x, z, c.x, c.z) / speed };
+    // keep the previous refuge while it holds
+    if let Some(id) = current {
+        if let Some(c) = cands.iter().find(|c| c.id == id) {
+            let r = eval(c);
+            if r.safety >= SAFE_EXIT && r.safety >= here_s {
+                return Some(r);
+            }
+        }
+    }
+    let mut scored: Vec<Refuge> = cands.iter().map(eval).filter(|r| r.safety > here_s * IMPROVE).collect();
+    // nearest in time among the safe ones, ties on safety
+    if let Some(best) = scored
+        .iter()
+        .filter(|r| r.safety >= SAFE_ENTER)
+        .min_by(|a, b| a.eta_s.total_cmp(&b.eta_s).then(b.safety.total_cmp(&a.safety)))
+    {
+        return Some(best.clone());
+    }
+    // none is safe enough: the least bad one, if it is clearly better than staying
+    scored.sort_by(|a, b| b.safety.total_cmp(&a.safety).then(a.eta_s.total_cmp(&b.eta_s)));
+    scored.into_iter().next()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn c(land: f64, air: f64, naval: f64) -> ByClass {
+        ByClass { land, air, naval }
+    }
+
+    #[test]
+    fn no_enemy_is_safe() {
+        assert_eq!(safety(&Place::default()), SAFE_MAX);
+    }
+
+    #[test]
+    fn weakest_class_decides() {
+        // plenty of ground defense, no anti-air: a bomber raid makes the place unsafe
+        let p = Place { enemy_now: c(0.0, 1000.0, 0.0), defense: c(9000.0, 0.0, 0.0), ..Default::default() };
+        assert!(safety(&p) < 0.1);
+        let p = Place { defense: c(9000.0, 1500.0, 0.0), ..p };
+        assert!(safety(&p) >= SAFE_ENTER, "with anti-air it holds");
+    }
+
+    #[test]
+    fn walls_shields_and_incoming_enemies() {
+        let base = Place { enemy_now: c(1000.0, 0.0, 0.0), defense: c(1200.0, 0.0, 0.0), ..Default::default() };
+        let s0 = safety(&base);
+        assert!((s0 - 1.2).abs() < 1e-9);
+        assert!(safety(&Place { wall: 1200.0, ..base }) > s0, "walls raise it");
+        assert!(safety(&Place { wall: 1e9, ..base }) <= 1200.0 * 1.5 / 1000.0 + 1e-9, "wall bonus is capped");
+        assert!(safety(&Place { shield: 1000.0, ..base }) > s0, "a shield raises it");
+        assert!(safety(&Place { enemy_incoming: c(1000.0, 0.0, 0.0), ..base }) < s0, "incoming enemies lower it");
+    }
+
+    #[test]
+    fn mobile_allies_count_per_class() {
+        let p = Place { enemy_now: c(1000.0, 0.0, 0.0), mobile: c(2000.0, 0.0, 0.0), ..Default::default() };
+        assert!((safety(&p) - 2.0).abs() < 1e-9);
+        let p = Place { mobile: c(0.0, 2000.0, 0.0), ..p };
+        assert!(safety(&p) < 0.01, "air units do not hold against land enemies");
+    }
+
+    fn cand(id: u32, x: f64, z: f64, hold: f64) -> Candidate {
+        Candidate { id, x, z, place: Place { enemy_now: c(1000.0, 0.0, 0.0), defense: c(hold, 0.0, 0.0), ..Default::default() } }
+    }
+
+    #[test]
+    fn besieged_acu_leaves_a_base_that_is_not_safe_for_a_nearer_safe_one() {
+        let here = Place { enemy_now: c(5000.0, 0.0, 0.0), defense: c(2000.0, 0.0, 0.0), ..Default::default() }; // 0.4
+        let far_safe = cand(1, 800.0, 0.0, 3000.0); // 3.0, 800 away
+        let near_safe = cand(2, 300.0, 0.0, 2000.0); // 2.0, 300 away
+        let near_unsafe = cand(3, 100.0, 0.0, 800.0); // 0.8
+        let r = choose_refuge(0.0, 0.0, 1.7, &here, &[far_safe, near_safe, near_unsafe], None).unwrap();
+        assert_eq!(r.id, 2, "the nearest safe one, not the nearest one, not the safest one");
+        assert!((r.eta_s - 300.0 / 1.7).abs() < 1e-9);
+    }
+
+    #[test]
+    fn stays_when_nothing_is_clearly_better() {
+        let here = Place { enemy_now: c(1000.0, 0.0, 0.0), defense: c(1200.0, 0.0, 0.0), ..Default::default() }; // 1.2
+        assert_eq!(choose_refuge(0.0, 0.0, 1.7, &here, &[cand(1, 50.0, 0.0, 1400.0)], None), None, "1.4 < 1.2 x 1.25");
+        assert_eq!(choose_refuge(0.0, 0.0, 0.0, &here, &[cand(1, 50.0, 0.0, 9000.0)], None), None, "cannot move");
+    }
+
+    #[test]
+    fn least_bad_when_none_is_safe_and_hysteresis_keeps_the_choice() {
+        let here = Place { enemy_now: c(5000.0, 0.0, 0.0), defense: c(500.0, 0.0, 0.0), ..Default::default() }; // 0.1
+        let a = cand(1, 100.0, 0.0, 2500.0); // 0.5
+        let b = cand(2, 200.0, 0.0, 3500.0); // 0.7 (enemy of the candidate is 1000: ratios are 2.5 and 3.5)
+        let r = choose_refuge(0.0, 0.0, 1.7, &here, &[a.clone(), b.clone()], None).unwrap();
+        assert_eq!(r.id, 1, "both are safe against their own 1000 enemy: nearest wins");
+        // the previous refuge is kept while it holds, even if another one is now nearer or safer
+        let r = choose_refuge(0.0, 0.0, 1.7, &here, &[a, b], Some(2)).unwrap();
+        assert_eq!(r.id, 2);
+        // ...and dropped when it stops holding (ratio under SAFE_EXIT)
+        let weak = cand(2, 200.0, 0.0, 900.0);
+        let near = cand(1, 100.0, 0.0, 2500.0);
+        assert_eq!(choose_refuge(0.0, 0.0, 1.7, &here, &[weak, near], Some(2)).unwrap().id, 1);
+    }
+}

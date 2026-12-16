@@ -17,6 +17,7 @@ mod ping;
 mod pool;
 mod attack;
 mod retreat;
+mod safety;
 mod sesslog;
 mod sight;
 mod trade;
