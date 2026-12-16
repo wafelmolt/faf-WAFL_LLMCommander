@@ -1811,7 +1811,7 @@ local function AcuCmdTick()
                     local mh = u:GetMaxHealth()
                     if ring then
                         table.insert(ring, { t = Round(now), hp = mh and mh > 0 and math.floor(u:GetHealth() / mh * 100) or nil,
-                            cmd = sig, ord = ord })
+                            cmd = sig, ord = ord, ttd = u.WAFL_TtdInfo })
                         if table.getn(ring) > 30 then table.remove(ring, 1) end
                     end
                     local old = AcuCmd[e]
