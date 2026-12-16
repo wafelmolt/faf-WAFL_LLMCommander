@@ -471,6 +471,8 @@ pub struct Eval {
     /// ennemis estimés autour du groupe (flou : vu ÷ part vue)
     pub est_n: f64,
     pub th: Thresholds,
+    /// R sous le seuil d'entrée, ennemi vu (même si le sim ne peut pas exécuter un repli de ce groupe)
+    pub measured: bool,
     pub deficit: bool,
     pub active: bool,
     /// relevés consécutifs en déficit
@@ -557,6 +559,8 @@ pub struct Update {
     pub entered: Vec<String>,
     /// groupes sortis du déficit à ce relevé
     pub left: Vec<String>,
+    /// groupes devenus mesurés en déficit mais non repliables à ce relevé : (nom, unités libres, bloqué par un refus du sim)
+    pub stuck: Vec<(String, i64, bool)>,
     /// le repli général se termine à ce relevé (raison)
     pub general_end: Option<&'static str>,
 }
@@ -621,8 +625,10 @@ impl Tracker {
             if g.land < self.min_units() {
                 continue;
             }
-            // déficit = mesuré ET réalisable : le pont ne propose jamais un repli que le sim ne peut pas exécuter
-            let deficit = g.ratio < th.enter && g.seen.n > 0.0 && g.free >= self.min_units() && self.blocked.get(&g.id) != Some(&g.free);
+            // mesuré = R sous le seuil d'entrée avec de l'ennemi vu ; déficit = mesuré ET réalisable : le pont ne propose
+            // jamais un repli de groupe que le sim ne peut pas exécuter. Le repli général, lui, est une posture : il compte le mesuré.
+            let measured = g.ratio < th.enter && g.seen.n > 0.0;
+            let deficit = measured && g.free >= self.min_units() && self.blocked.get(&g.id) != Some(&g.free);
             let streak = if deficit { self.streak.get(&g.id).copied().unwrap_or(0) + 1 } else { 0 };
             streaks.insert(g.id.clone(), streak);
             let md = self.merge_dist() * 1.5;
@@ -673,6 +679,9 @@ impl Tracker {
             if !deficit && before {
                 up.left.push(g.id.clone());
             }
+            if measured && !deficit && !self.last.iter().any(|e| e.id == g.id && e.measured && !e.deficit) {
+                up.stuck.push((g.id.clone(), g.free, self.blocked.get(&g.id) == Some(&g.free)));
+            }
             evals.push(Eval {
                 id: g.id.clone(),
                 role: g.role,
@@ -683,6 +692,7 @@ impl Tracker {
                 ratio: g.ratio,
                 est_n: g.est.n,
                 th,
+                measured,
                 deficit,
                 active: keep.iter().any(|a| a.id == g.id),
                 streak,
@@ -701,7 +711,7 @@ impl Tracker {
         self.active = keep;
         self.streak = streaks;
         let total: f64 = evals.iter().map(|e| e.land as f64).sum();
-        let def: f64 = evals.iter().filter(|e| e.deficit).map(|e| e.land as f64).sum();
+        let def: f64 = evals.iter().filter(|e| e.measured).map(|e| e.land as f64).sum();
         self.share = if total > 0.0 { def / total } else { 0.0 };
         (self.share_in, self.share_out) = general_thresholds(p.conf, press, flips);
         if let Some((since, calm)) = self.general {
@@ -806,7 +816,7 @@ impl Tracker {
 
     /// Le repli général est-il justifié maintenant ? (part en déficit au-dessus du seuil d'entrée)
     pub fn general_feasible(&self) -> bool {
-        self.general.is_none() && !self.deficits().is_empty() && self.share >= self.share_in
+        self.general.is_none() && self.last.iter().any(|e| e.measured) && self.share >= self.share_in
     }
 
     /// Passe en repli général. Err = raison du refus.

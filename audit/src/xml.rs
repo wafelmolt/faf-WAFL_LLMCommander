@@ -390,7 +390,8 @@ fn acus(a: &Audit) -> El {
         // trajectoire des dernières secondes (issue #162) : PV %, ordre en tête, appelants M28
         for r in list(d, "trace") {
             mort.add(El::new("trace").at("t", s0(r, "t")).at("pvPourcent", fmt_value(get(r, "hp")))
-                .at("ordre", py_or_empty(get(r, "cmd"))).at("appelants", py_or_empty(get(r, "ord"))));
+                .at("ordre", py_or_empty(get(r, "cmd"))).at("appelants", py_or_empty(get(r, "ord"))).at("fuite", py_or_empty(get(r, "ttd")))
+                .at("x", s0(r, "x")).at("z", s0(r, "z")));
         }
         ac.add(mort);
     }

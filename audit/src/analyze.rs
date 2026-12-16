@@ -828,6 +828,8 @@ fn parse_repli(body: &str) -> Option<Repli> {
             ("formation", rx(r"^(?P<nick>.+?) groupe (?P<air>aérien )?(?P<id>\S+) formé : (?P<n>\d+) unités")),
             ("fusion", rx(r"^(?P<nick>.+?) groupe (?P<air>aérien )?(?P<id>\S+) fusion : (?P<n>\d+) unités \(.*?\), (?P<raison>\d+ unités absorbées)")),
             ("disparition", rx(r"^(?P<nick>.+?) groupe (?P<air>aérien )?(?P<id>\S+) disparu : (?P<n>\d+) unités \(.*?\)(?:, (?P<raison>successeur \S+|sans successeur))?")),
+            ("non_repliable", rx(r"^(?P<nick>.+?) groupe (?P<air>aérien )?(?P<id>\S+) non repliable : (?P<raison>.+)$")),
+            ("urgent", rx(r"^(?P<nick>.+?) point urgent (?P<raison>(?:émis|sauté) : .+)$")),
             ("general_ordre", rx(r"^(?P<nick>.+?) repli général \((?P<via>[^)]+)\) : (?P<part>\d+) % des unités en déficit")),
             ("general_fin", rx(r"^(?P<nick>.+?) repli général : fin \((?P<raison>.+)\)$")),
         ]
@@ -852,7 +854,7 @@ fn parse_repli(body: &str) -> Option<Repli> {
         let Some(m) = r.captures(body) else { continue };
         let id = m.name("id").map_or("", |x| x.as_str());
         let air = m.name("air").is_some() || id.to_uppercase().starts_with("CHASSE-") || id.to_uppercase().starts_with("FRAPPE-");
-        let nature = if evt.starts_with("general") { "general" } else if air { "air" } else { "terre" };
+        let nature = if evt.starts_with("general") { "general" } else if *evt == "urgent" { "urgent" } else if air { "air" } else { "terre" };
         let mut fields = vec![];
         if let Some(t) = &t {
             fields.push(("t", t.clone()));
@@ -884,6 +886,10 @@ mod tests {
         assert_eq!((l.field("uid"), l.field("succ"), l.field("raison")), (Some("G3"), Some("G5"), Some("successeur Z4")));
         let f = parse_repli("IA4 groupe Z3 : fin (plafond de sécurité) uid=G3").unwrap();
         assert_eq!((f.evt.as_str(), f.field("raison"), f.field("uid")), ("fin", Some("plafond de sécurité"), Some("G3")));
+        let n = parse_repli("t=9 IA4 groupe aérien CHASSE-C non repliable : 2 unités libres uid=A4").unwrap();
+        assert_eq!((n.evt.as_str(), n.nature, n.field("raison"), n.field("uid")), ("non_repliable", "air", Some("2 unités libres"), Some("A4")));
+        let u = parse_repli("t=9 IA4 point urgent sauté : LLM occupé").unwrap();
+        assert_eq!((u.evt.as_str(), u.nature, u.field("raison")), ("urgent", "urgent", Some("sauté : LLM occupé")));
         let g = parse_repli("IA4 groupe Z3 disparu : 9 unités (3, 4)").unwrap();
         assert_eq!((g.field("t"), g.field("raison")), (None, None));
     }

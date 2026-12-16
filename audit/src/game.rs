@@ -124,6 +124,17 @@ impl Game {
                 "signal" => g.signals.push(v),
                 "acu" => g.acu_states.push(v),
                 "acu_death" => g.acu_deaths.push(v),
+                // bilan de l'explosion, émis 12 s après la mort (absent si la partie s'arrête avant) : rattaché par `e`
+                "acu_death_end" => {
+                    let e = v.get("e").cloned();
+                    if let Some(obj) = g.acu_deaths.iter_mut().rev().find(|d| d.get("e") == e.as_ref()).and_then(Value::as_object_mut) {
+                        for k in ["window_s", "own_delta", "base", "blast", "foe_delta", "net"] {
+                            if let Some(x) = v.get(k) {
+                                obj.insert(k.to_string(), x.clone());
+                            }
+                        }
+                    }
+                }
                 "sent" => {
                     g.sent += 1;
                     sent_at.insert(get(&v, "seq").to_string(), tick);
@@ -221,4 +232,22 @@ pub fn lever_ok(l: &Value) -> bool {
 
 pub fn lever_is(l: &Value, typ: &str) -> bool {
     text(l, "type") == typ
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn acu_death_end_merges_into_the_death() {
+        let g = Game::parse(concat!(
+            "info: WAFLLLM {\"k\":\"acu_death\",\"army\":2,\"e\":7,\"tick\":100,\"value_loss\":9000}\n",
+            "info: WAFLLLM {\"k\":\"acu_death_end\",\"army\":2,\"e\":7,\"tick\":220,\"own_delta\":40,\"blast\":30,\"net\":-8970}\n",
+            "info: WAFLLLM {\"k\":\"acu_death\",\"army\":3,\"e\":8,\"tick\":300,\"value_loss\":5}\n",
+        ));
+        assert_eq!(g.acu_deaths.len(), 2);
+        assert_eq!(g.acu_deaths[0]["net"], -8970);
+        assert_eq!(g.acu_deaths[0]["tick"], 100, "the death tick is not overwritten");
+        assert!(g.acu_deaths[1].get("net").is_none(), "a death with no end keeps no balance");
+    }
 }
