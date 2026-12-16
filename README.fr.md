@@ -1,11 +1,11 @@
-# [WAFL] LLM Commander — 0.2.0-preview
+# [WAFL] LLM Commander — 0.3.0-preview
 
 🇬🇧 [English version](README.md)
 
 Pont entre une partie FAF et un LLM. Une IA alliée répond dans le chat et pilote ses leviers
 (ordres de groupe, dons, production, posture, ACU, économie, recherche, rôles) par appels d'outils.
-Version courante : fichier `VERSION` (`0.2.0-preview` « Colossus », pré-version ;
-`version = 0.2` dans `mod_info.lua`). Historique : `CHANGELOG.md`.
+Version courante : fichier `VERSION` (`0.3.0-preview` « Ythotha », pré-version ;
+`version = 0.3` dans `mod_info.lua`). Historique : `CHANGELOG.md`.
 
 ## Contenu du dépôt
 - `mod/WAFL_LLMCommander/` : le mod (sim + UI), signé Wafèlmolt. À copier dans `mods/`.

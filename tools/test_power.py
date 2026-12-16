@@ -49,8 +49,8 @@ sh = P.CombatProfile(bp('sh', 500, [{'Label': 'G', 'Damage': 5, 'MaxRadius': 20}
 check('bouclier lu', sh.sh == 1000)
 
 check('alpha plein à 100 %', P.Alpha(100) == 1 and P.Alpha(75) == 1)
-check('alpha 60 % = 0,70 puis 0,49', P.Alpha(70) == 0.70 and P.Alpha(55) == 0.49)
-check('alpha à sec = 0,10', P.Alpha(0) == 0.10 and P.Alpha(3) == 0.10)
+check('alpha courbe v3 : 50 % = 0,99 ; 35 % = 0,5 ; 12 % = 0,165', P.Alpha(50) == 0.99 and P.Alpha(35) == 0.5 and P.Alpha(12) == 0.165)
+check('alpha à sec = plancher 0,16', P.Alpha(0) == 0.16 and P.Alpha(3) == 0.16)
 check('alpha non soumise = 1', P.Alpha(None) == 1)
 
 def side(n, prof, hp, alpha=1, air=False):
@@ -71,9 +71,9 @@ check('confiance 1 → mélange = quadratique, 0 → linéaire',
 check('peu de grosses unités : le nombre seul ne suffit pas (comptes 10 contre 40)', r.quad > 10 / 40)
 check('classe vide → pas de rapport', P.Ratios(a.air, b.air, 1.0) is None)
 
-# ravitaillement : alpha 0,1 divise le DPS par 10
+# ravitaillement : alpha 0,16 (plancher) divise le DPS par 6,25
 dry = side(10, tank, 200, alpha=P.Alpha(0))
-check('unités à sec : DPS ÷ 10', abs(dry.sol.dps - a.sol.dps / 10) < 1e-9)
+check('unités à sec : DPS × 0,16', abs(dry.sol.dps - a.sol.dps * 0.16) < 1e-9)
 
 # air et aa séparés
 s = P.NewSide()
@@ -106,6 +106,6 @@ check('surface et sous-marins séparés', n1.sea.n == 1 and n1.sub.n == 1 and n1
 check('asw = armes anti-marine seulement', n1.asw.n == 2 and n1.asw.dps == 40)
 check('AddNaval ne touche pas sol/air/aa', n1.sol.n == 0 and n1.air.n == 0 and n1.aa.n == 0)
 dry_n = P.NewSide(); P.AddNaval(dry_n, ship, 800, P.Alpha(0), False, True)
-check('navire à sec : DPS ÷ 10', abs(dry_n.sea.dps - 6) < 1e-9 and abs(dry_n.asw.dps - 2) < 1e-9)
+check('navire à sec : DPS × 0,16', abs(dry_n.sea.dps - 60 * 0.16) < 1e-9 and abs(dry_n.asw.dps - 20 * 0.16) < 1e-9)
 print('OK' if ok else 'ÉCHEC')
 sys.exit(0 if ok else 1)

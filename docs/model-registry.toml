@@ -1,0 +1,32 @@
+# Registre public des réglages conseillés par modèle (LLM Commander, pont wafl-llm-bridge).
+# Public registry of recommended per-model settings.
+#
+# Une section [identifiant du modèle] (préfixe fournisseur facultatif, « 5.5 » = « 5-5 »).
+# Clés :
+#   reasoning = auto | off | required | minimal | low | medium | high
+#       off      : le modèle accepte qu'on coupe le raisonnement (le plus rapide)
+#       required : le serveur refuse de le couper (HTTP 400 « Reasoning is mandatory … »),
+#                  le pont envoie l'effort minimal avec de la marge de jetons
+#   status   = verified (constaté en partie) | unverified
+#   seen     = partie ou source de la constatation
+#   note     = remarque libre
+# Le pont lit ce fichier (compilé dans le binaire) pour tout modèle de models.toml sans clé
+# `reasoning` ; la clé de models.toml l'emporte. Contribuer : une PR par modèle, avec la partie.
+
+[google/gemini-3.5-flash-lite]
+reasoning = "required"
+status = "verified"
+seen = "partie 28251973 (OpenRouter) : 29 HTTP 400 sur 35 appels"
+note = "refuse reasoning.enabled=false"
+
+[deepseek/deepseek-v4-flash]
+reasoning = "required"
+status = "verified"
+seen = "partie 28251973 (OpenRouter) : 9 HTTP 400 sur 18 appels"
+note = "refuse reasoning.enabled=false"
+
+[anthropic/claude-haiku-5.5]
+reasoning = "off"
+status = "verified"
+seen = "partie 28251973 (OpenRouter) : 0 HTTP 400 sur 28 appels"
+note = "accepte la coupure du raisonnement"

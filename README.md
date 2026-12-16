@@ -1,17 +1,19 @@
-# [WAFL] LLM Commander — 0.2.0-preview
+# [WAFL] LLM Commander — 0.3.0-preview
 
 🇫🇷 [Version française](README.fr.md)
 
 Bridge between a FAF game and an LLM. An allied AI answers in chat and drives its levers
 (group orders, gifts, production, posture, ACU, economy, research, roles) through tool calls.
-Current version: `VERSION` file (`0.2.0-preview` "Colossus", pre-release;
-`version = 0.2` in `mod_info.lua`). History: [`CHANGELOG.md`](CHANGELOG.md).
+Current version: `VERSION` file (`0.3.0-preview` "Ythotha", pre-release;
+`version = 0.3` in `mod_info.lua`). History: [`CHANGELOG.md`](CHANGELOG.md).
 
 > Note: the in-game keywords the AI and players use (`ordre`, `don`, `production`, `posture`, `acu`, `eco`,
 > `recherche`, `role`, `dire`, `[[defendre ZONE]]`, `ia ping`…) are kept in French, as they are in the code.
 > The knowledge base files `bridge/kb/*.md` are data read by the AI and stay in French.
 
 ## Repository contents
+> **Contributors and AI agents: read [`docs/CODEMAP.md`](docs/CODEMAP.md) first** (generated code map: files, signatures, data flow, where to change what, pitfalls). Regenerate with `python3 tools/codemap.py`; CI fails if it is stale.
+
 - `mod/WAFL_LLMCommander/`: the mod (sim + UI), signed Wafèlmolt. Copy it into `mods/`.
 - `bridge/`: bridge program in Rust (`cargo build --release`; Windows: `--target x86_64-pc-windows-gnu`).
 - `tools/check_lua50.sh`: checks that every `.lua` file of the mod loads under Lua 5.0 (the game's version), compiled from lua/lua.
@@ -298,6 +300,9 @@ XML output by default, conforming to `tools/audit-1.1.xsd` (namespace
 `urn:wafl:llmcommander:audit:1`, attribute `schemaVersion`). Check:
 `xmllint --noout --schema tools/audit-1.1.xsd audit-NNN.xml`. An optional addition to the report keeps
 the schema at 1.x; an incompatible change goes to 2.0 with a new namespace.
+
+### Audit as a `wafl-reporting` plugin (WASM, issue #153)
+`audit/` is the same audit in Rust (XML only, same output as `tools/audit.py` byte for byte, tested on three reference games), built as `wafl_llmc_audit.wasm` and published with every release as `wafl-llmc-audit-plugin_<version>.zip` (`wafl_llmc_audit.wasm` + `wafl_llmc_audit.errors.json`). It is a middleware plugin (ABI 1.0, see `contract/plugin-abi/CONTRACT.md` in faf-WAFL_Reporting): it reads `game_<id>.log` and `bridge.log` and adds `audit-<id>.xml`; a game without any `WAFLLLM` line gets no audit. Reporting never downloads it: put both files in the Reporting plugins folder and enable it (`--plugins wafl_llmc_audit` or `WAFL_ENABLE_PLUGINS=wafl_llmc_audit`). The generation date comes from the host (`now`), a plugin has no clock. Build and test: `cd audit && cargo test --release && cargo build --release --target wasm32-unknown-unknown`. Check against the contract: `wafl-reporting plugin-check wafl_llmc_audit.wasm --vectors audit/vectors`. `tools/audit.py` stays until the Rust port is validated on more games.
 
 ## Tests done (state as of 07/12/2026)
 - `cargo test` and `tools/e2e.sh` green in CI on the release branch (0.1.0-preview).

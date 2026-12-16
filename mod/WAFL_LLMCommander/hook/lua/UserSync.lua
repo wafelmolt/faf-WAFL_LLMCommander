@@ -15,5 +15,21 @@ do
             end)
             if not ok then WARN('[WAFL LLM] etiquettes ACU : ' .. tostring(err)) end
         end
+        local pos = Sync.WAFL_ModelPos
+        if pos then
+            local ok, err = pcall(function()
+                local M = import('/mods/WAFL_LLMCommander/lua/ui/ModelTags.lua')
+                for _, e in pos do M.Pos(e) end
+            end)
+            if not ok then WARN('[WAFL LLM] position des etiquettes ACU : ' .. tostring(err)) end
+        end
+        local pois = Sync.WAFL_POIMarks
+        if pois then
+            local ok, err = pcall(function()
+                local M = import('/mods/WAFL_LLMCommander/lua/ui/POIMarks.lua')
+                for _, t in pois do M.Set(t) end
+            end)
+            if not ok then WARN('[WAFL LLM] marqueurs POI : ' .. tostring(err)) end
+        end
     end
 end

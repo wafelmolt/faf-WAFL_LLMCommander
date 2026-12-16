@@ -13,10 +13,15 @@ mod launch;
 mod levers;
 mod llm;
 mod packet;
+mod ping;
 mod pool;
+mod attack;
 mod retreat;
+mod sesslog;
+mod sight;
 mod trade;
 mod tts;
+mod vtarget;
 
 use follow::LogEvent;
 use inbox::{Action, Inbox};
@@ -64,8 +69,6 @@ const JOIN_EVIDENCE: i64 = 500;
 /// progression (%) du barycentre de la force vers la cible à partir de laquelle une frappe sans combat
 /// compte comme « en poussée » : un renfort peut la suivre
 const JOIN_PUSH: i64 = 30;
-/// un commentaire de signal au plus par joueur pendant ce délai
-const SIGNAL_COOLDOWN: Duration = Duration::from_secs(30);
 
 #[derive(PartialEq, Clone, Copy)]
 enum Mode {
@@ -138,6 +141,45 @@ struct Limits {
     cooldown: Duration,
 }
 
+/// Journal de l'existence d'un groupe (formation, fusion de petits amas, disparition) : lu par l'audit
+/// (`audit_repli`) pour juger la fusion des groupes. `air` = « aérien » ou vide.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RetreatKind {
+    Land,
+    Air,
+    Navy,
+}
+
+/// Suivi d'un nom de groupe : `CHASSE-…`/`FRAPPE-…` = air, `M<bassin>-…` = flotte, sinon une zone du sol.
+fn retreat_kind(id: &str) -> RetreatKind {
+    let u = id.to_uppercase();
+    if u.starts_with("CHASSE-") || u.starts_with("FRAPPE-") {
+        RetreatKind::Air
+    } else if u.starts_with('M') && u.contains('-') {
+        RetreatKind::Navy
+    } else {
+        RetreatKind::Land
+    }
+}
+
+fn log_group_change(now_s: f64, nick: &str, air: &str, c: &retreat::Change) {
+    let more = match (c.kind, &c.successor) {
+        ("fusion", _) => format!(", {} unités absorbées", c.absorbed),
+        ("disparu", Some(s)) => format!(", successeur {s}"),
+        ("disparu", None) => ", sans successeur".into(),
+        _ => String::new(),
+    };
+    // lignée en suffixe `clé=valeur` (les lecteurs existants s'arrêtent avant) : voir docs/group-log.md
+    let mut lineage = format!(" uid={}", c.uid);
+    if let Some(s) = &c.successor_uid {
+        lineage += &format!(" succ={s}");
+    }
+    if !c.from.is_empty() {
+        lineage += &format!(" from={}", c.from.join(","));
+    }
+    println!("[repli] t={now_s:.0} {nick} groupe {air}{} {} : {} unités ({:.0}, {:.0}){more}{lineage}", c.id, c.kind, c.n, c.x, c.z);
+}
+
 fn home() -> PathBuf {
     std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
@@ -202,7 +244,8 @@ const USAGE: &str = "wafl-llm-bridge [options]
   --model ID             modèle (obligatoire avec openai ; défaut anthropic : claude-haiku-5-5) ;
                          répétable : pool de modèles, un par IA choisi dans le lobby (colonne LLM)
   --models FICHIER       pool en TOML (défaut ~/.config/wafl-llm/models.toml), une section [id] par
-                         modèle : model, provider, base_url, key_env, effort, label ; --model l'emporte
+                         modèle : model, provider, base_url, key_env, effort, reasoning, label ;
+                         reasoning = auto|off|required|minimal|low|medium|high ; --model l'emporte
   --api-key-env VAR      variable d'environnement qui contient la clé
                          (défaut : OPENAI_API_KEY ou ANTHROPIC_API_KEY ; facultative en local)
   --effort NIVEAU        effort de raisonnement, envoyé seulement s'il est donné
@@ -451,6 +494,20 @@ enum Ev {
     Llm { army: i64, chunk: llm::Chunk },
 }
 
+/// Signal d'un joueur dont on observe la réaction des pilotes DLAI alliés avant de faire parler le LLM.
+struct PendingPing {
+    from: String,
+    army: i64,
+    kind: String,
+    zone: String,
+    at_base: String,
+    responder: i64,
+    started: Instant,
+    /// IA alliées du joueur : (armée, pseudo) ; leur ordre est lu dans leur chat
+    allies: Vec<(i64, String)>,
+    seen: HashMap<i64, ping::Outcome>,
+}
+
 /// Un lot écrit dans l'inbox, en attente de lecture puis d'accusé.
 struct InFlight {
     seq: u64,
@@ -474,6 +531,9 @@ struct Bridge {
     game_tick: i64,
     /// période d'envoi de l'état (secondes de jeu) annoncée par le sim dans `sim_hello` ; mise à jour à chaque nouvel envoi
     state_period: Option<f64>,
+    /// fraîcheur du renseignement par entrée d'intel (sight.rs) et état d'éclairage par IA
+    sight: HashMap<i64, sight::Sight>,
+    lighting: HashMap<i64, sight::Lighting>,
     /// fenêtre (secondes de jeu) des tendances `d` du renseignement, annoncée par le sim
     trend_secs: Option<f64>,
     /// derniers messages du chat et notes du pont : (tick, auteur, texte)
@@ -548,8 +608,12 @@ struct Bridge {
     warned_unknown_cost: bool,
     /// dernière question adressée au LLM, par joueur
     last_ask: HashMap<String, Instant>,
-    /// dernier signal commenté, par joueur humain
-    signal_at: HashMap<i64, Instant>,
+    /// signaux de joueurs en attente de l'ordre de DLAI (issue #122)
+    pending_pings: Vec<PendingPing>,
+    /// signaux (zone, type) déjà traités : rouverts seulement si la situation change
+    handled_pings: HashMap<(String, String), (ping::Handled, Instant)>,
+    /// phrase de secours d'un signal en cours d'appel LLM, dite si le LLM ne parle pas
+    ping_fallback: HashMap<i64, String>,
     /// alternance des demandes entre IA alliées, par joueur
     ai_rr: HashMap<String, usize>,
     /// synthèse vocale (--tts ou --mode ecoute)
@@ -576,7 +640,21 @@ struct Bridge {
     call_req: HashMap<i64, u64>,
     /// repli par groupe (issue #106) : un suivi par IA, et dernière erreur du LLM par IA (repli sans LLM)
     retreat: HashMap<i64, retreat::Tracker>,
+    /// cibles virtuelles (issue #114, étape A) : un registre par armée, vue d'équipe à la lecture, observation seule (aucun ordre)
+    vtargets: vtarget::Tracker,
+    /// derniers marqueurs envoyés au sim par armée (on ne renvoie que s'ils changent)
+    vmarks_sent: HashMap<i64, Vec<(i64, i64, String)>>,
+    /// idem pour les groupes aériens (issue #111)
+    retreat_air: HashMap<i64, retreat::Tracker>,
+    /// repli naval par flotte (issue #110) : un suivi par IA
+    retreat_navy: HashMap<i64, retreat::Tracker>,
+    /// attaque par groupe terrestre (issue #149) : un suivi par IA, mêmes groupes que le repli
+    attack: HashMap<i64, attack::Tracker>,
+    /// groupes entrés en déficit dont le point urgent n'est pas encore parti, par IA (issue #134)
+    deficit_due: HashMap<i64, Vec<String>>,
     llm_fail: HashMap<i64, Instant>,
+    /// modèles dont la proposition `reasoning` a déjà été écrite pendant cette session
+    reasoning_hinted: std::collections::HashSet<String>,
 }
 
 impl Bridge {
@@ -826,6 +904,10 @@ impl Bridge {
     }
 
     fn on_new_game(&mut self, path: PathBuf) {
+        // sous le lanceur : bridge.log garde le général, la session va dans bridge_<id>.log
+        if let Some(f) = sesslog::switch(&path) {
+            println!("[pont] session : {}", f.display());
+        }
         println!("\n[pont] === partie : {} ===", path.display());
         self.armies.clear();
         self.intel.clear();
@@ -834,7 +916,12 @@ impl Bridge {
         self.acted.clear();
         self.current.clear();
         self.alert_at.clear();
+        self.pending_pings.clear();
+        self.handled_pings.clear();
+        self.ping_fallback.clear();
         self.poi_lvl.clear();
+        self.vtargets.reset();
+        self.vmarks_sent.clear();
         self.feats.clear();
         self.feat_said.clear();
         self.feat_queue.clear();
@@ -896,6 +983,14 @@ impl Bridge {
                     "[pont] jeu prêt (sim), état toutes les {} s de jeu",
                     self.period()
                 );
+                match v["mod"].as_str() {
+                    Some(m) if m == env!("WAFL_VERSION") => println!("[pont] mod WAFL_LLMCommander {m}"),
+                    Some(m) => eprintln!(
+                        "[pont] ⚠ mod WAFL_LLMCommander {m} ≠ pont {} : versions différentes",
+                        env!("WAFL_VERSION")
+                    ),
+                    None => eprintln!("[pont] ⚠ mod WAFL_LLMCommander sans numéro de version (0.2 ou avant)"),
+                }
             }
             "poll" => {
                 self.live = !self.host_refused;
@@ -953,9 +1048,11 @@ impl Bridge {
                 }
                 if let Some(i) = v["intel"].as_array() {
                     self.intel = i.clone();
+                    self.update_sight();
                     self.check_alerts();
                 }
                 self.update_retreats();
+                self.update_vtargets();
                 if let Some(a) = v["armies"].as_array() {
                     let first = self.armies.is_empty();
                     self.armies = a.clone();
@@ -1058,6 +1155,32 @@ impl Bridge {
     /// Résultat d'un levier appliqué (ou refusé) par le sim.
     fn on_lever(&mut self, v: Value) {
         let army = v["army"].as_i64().unwrap_or(-1);
+        // repli : le sim accepte (état « en repli » confirmé) ou refuse (le repli n'a pas eu lieu)
+        if v["type"] == "retreat" && v["why"] != "fin" {
+            if let Some(id) = v["group"].as_str() {
+                let map = match retreat_kind(id) {
+                    RetreatKind::Air => &mut self.retreat_air,
+                    RetreatKind::Navy => &mut self.retreat_navy,
+                    RetreatKind::Land => &mut self.retreat,
+                };
+                if let Some(t) = map.get_mut(&army) {
+                    if v["ok"] == true {
+                        t.ack(id);
+                    } else {
+                        t.refuse(id);
+                    }
+                }
+            }
+        }
+        if v["type"] == "attack" && v["why"] != "fin" {
+            if let (Some(id), Some(t)) = (v["group"].as_str(), self.attack.get_mut(&army)) {
+                if v["ok"] == true {
+                    t.ack(id);
+                } else {
+                    t.refuse(id);
+                }
+            }
+        }
         let nick = self.nick(army);
         let what = format!(
             "{} {}{}",
@@ -1274,29 +1397,146 @@ impl Bridge {
         if self.cfg.mode != Mode::Llm || !self.live {
             return;
         }
-        let Some(ai) = self.ai_for(&from, "") else { return };
+        let cands = self.allied_ais(&from);
+        if cands.is_empty() {
+            return;
+        }
+        // B : l'alliée la plus proche de la zone signalée répond (repli : alternance)
+        let near: Vec<(i64, Vec<String>)> = cands.iter().map(|&i| (i, self.presence_zones(i))).collect();
+        let responder = match ping::nearest(&zone, &near) {
+            Some(i) => i,
+            None => match self.ai_for(&from, "") {
+                Some(i) => i,
+                None => return,
+            },
+        };
+        // A : on attend l'ordre de DLAI (sa phrase de chat) avant de faire parler le LLM
+        let allies: Vec<(i64, String)> = cands.iter().map(|&i| (i, self.nick(i))).collect();
+        self.pending_pings.push(PendingPing {
+            from,
+            army,
+            kind: kind.to_string(),
+            zone,
+            at_base,
+            responder,
+            started: Instant::now(),
+            allies,
+            seen: HashMap::new(),
+        });
+    }
+
+    /// Zones où l'armée a des forces (terre ou air), à défaut sa base.
+    fn presence_zones(&self, army: i64) -> Vec<String> {
+        let mut zs: Vec<String> = self
+            .intel
+            .iter()
+            .find(|t| t["army"] == army)
+            .map(retreat::parse_forces)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|f| f.land > 0 || f.chasse.n > 0 || f.frappe.n > 0)
+            .map(|f| f.zone)
+            .collect();
+        if zs.is_empty() {
+            if let Some(h) = self.army(|a| a["i"] == army).and_then(|a| a["home"].as_str().map(String::from)) {
+                zs.push(h);
+            }
+        }
+        zs
+    }
+
+    /// Phrase de chat d'un pilote DLAI allié : s'il répond à un signal en attente, on retient son ordre.
+    fn observe_ping_reply(&mut self, from: &str, text: &str) {
+        if self.spoken.iter().any(|t| t == text) {
+            return; // une phrase du LLM, pas celle de DLAI
+        }
+        let Some(o) = ping::classify(text) else { return };
+        for p in &mut self.pending_pings {
+            if let Some((i, _)) = p.allies.iter().find(|(_, n)| n == from) {
+                p.seen.entry(*i).or_insert(o);
+            }
+        }
+    }
+
+    /// Un signal est prêt dès que l'IA répondante a un ordre observé ; sinon au plafond de sécurité.
+    fn poll_pings(&mut self) {
+        if self.pending_pings.is_empty() {
+            return;
+        }
+        let (ready, wait): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pending_pings).into_iter().partition(|p| {
+            p.seen.contains_key(&p.responder)
+                || p.seen.len() == p.allies.len()
+                || p.started.elapsed() >= ping::OBSERVE_CAP
+        });
+        self.pending_pings = wait;
+        for p in ready {
+            self.answer_ping(p);
+        }
+    }
+
+    fn answer_ping(&mut self, p: PendingPing) {
+        let outcome = p.seen.get(&p.responder).copied();
+        let enemy = self
+            .intel
+            .iter()
+            .find(|t| t["army"] == p.responder)
+            .and_then(retreat::parse_power)
+            .and_then(|pw| pw.zones.get(&p.zone).map(|z| z.1.n))
+            .unwrap_or(0.0);
+        let key = (p.zone.clone(), p.kind.clone());
+        if let Some((h, at)) = self.handled_pings.get(&key) {
+            if !ping::reopen(h, outcome, enemy, at.elapsed()) {
+                println!(
+                    "[signal] {} en zone {} déjà traité, situation inchangée : pas de nouveau commentaire",
+                    p.kind, p.zone
+                );
+                return;
+            }
+        }
+        self.handled_pings.insert(key, (ping::Handled { outcome, enemy }, Instant::now()));
+        let ai = p.responder;
+        println!(
+            "[signal] {} répond ({} ) : ordre DLAI {:?}",
+            self.nick(ai),
+            p.kind,
+            outcome
+        );
         if self.busy.contains_key(&ai) {
             return; // l'IA répond déjà à quelqu'un : un signal ne prend pas son tour
         }
-        if self
-            .signal_at
-            .get(&army)
-            .is_some_and(|t| t.elapsed() < SIGNAL_COOLDOWN)
-        {
-            println!(
-                "[signal] (moins de {} s depuis le précédent de {from} : pas de commentaire)",
-                SIGNAL_COOLDOWN.as_secs()
-            );
+        let fb = ping::fallback(&p.kind, &p.from, &p.zone, outcome);
+        if self.over_limit().is_some() || self.at_capacity() {
+            self.say(ai, fb, None);
             return;
         }
-        self.signal_at.insert(army, Instant::now());
-        let question = format!("SIGNAL {kind} de {from} en zone {zone}{at_base}.");
+        let others: Vec<String> = p
+            .seen
+            .iter()
+            .filter(|(i, _)| **i != ai)
+            .map(|(i, o)| {
+                let what = match o {
+                    ping::Outcome::Strike => "frappe",
+                    ping::Outcome::Defend => "défend",
+                    ping::Outcome::Refuse => "refuse",
+                };
+                format!("{} {what}", self.nick(*i))
+            })
+            .collect();
+        let question = format!(
+            "SIGNAL {} de {} en zone {}{}.\n{}",
+            p.kind,
+            p.from,
+            p.zone,
+            p.at_base,
+            ping::order_line(outcome, &others.join(", "))
+        );
+        self.ping_fallback.insert(ai, fb);
         self.ask_llm(
             ai,
             Ask {
-                from,
+                from: p.from,
                 question,
-                requester: Some(army),
+                requester: Some(p.army),
                 scope: Scope::Signal,
                 urgent: false,
                 internal: false,
@@ -1376,6 +1616,7 @@ impl Bridge {
         }
         if ai && !engine {
             self.read_aloud(&from, &text);
+            self.observe_ping_reply(&from, &text);
         }
         if ai || text.is_empty() || self.cfg.mode == Mode::Listen {
             return;
@@ -2008,6 +2249,7 @@ Ils meurent probablement en construisant hors de ta base ou sous le feu : "
         let mut s = String::from(
             "Ennemis repérés par notre équipe (vue, radar, sonar), carte en 3x3 (NO, N, NE, O, C, E, SO, S, SE) : \
 unités mobiles vues depuis moins de 30 s (à leur dernière position connue) et bâtiments connus. \
+Chaque zone porte l'âge de sa dernière confirmation ; une zone PÉRIMÉE n'est plus à frapper (le pont refuse). \
 Évolution = unités mobiles en plus ou en moins sur les 15 dernières secondes :\n",
         );
         let zones = intel["zones"].as_array().cloned().unwrap_or_default();
@@ -2034,9 +2276,10 @@ unités mobiles vues depuis moins de 30 s (à leur dernière position connue) et
             } else {
                 parts.join(", ")
             };
+            let zname = z["z"].as_str().unwrap_or("?");
+            let note = self.sight_of(me).map(|sg| sg.zone_note(zname)).unwrap_or_default();
             s.push_str(&format!(
-                "- zone {} : {what}{}\n",
-                z["z"].as_str().unwrap_or("?"),
+                "- zone {zname} : {what}{}{note}\n",
                 trend(z["d"].as_i64().unwrap_or(0))
             ));
         }
@@ -2120,6 +2363,9 @@ le marqueur suit leur centre) :\n",
                     ival(b, "tz")
                 )),
                 None => line.push_str(", immobile (se masse)"),
+            }
+            if let Some(sg) = self.sight_of(me) {
+                line.push_str(&sg.blob_note(ival(b, "id")));
             }
             s.push_str(&line);
             s.push('\n');
@@ -2212,6 +2458,8 @@ le marqueur suit leur centre) :\n",
                 line.push_str(&format!(", ravitaillement {r} %"));
                 if r < DRY {
                     line.push_str(" (À SEC : ne peut ni se replier ni rejoindre seul)");
+                } else if r < CRITICAL {
+                    line.push_str(" (CRITIQUE : se retirer vers un relais maintenant)");
                 }
             }
             line.push_str(&format!(", danger {}", DANGER[lvl.min(4)]));
@@ -2526,7 +2774,8 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                     .filter(|t| duo || t["name"] != "role")
                     .filter(|t| !(no_scout && t["name"] == "eclaireur"))
                     // repli : seulement si un groupe de l'IA est en déficit (faisabilité calculée par le pont)
-                    .filter(|t| t["name"] != "repli" || self.retreat.get(&army).is_some_and(|r| !r.deficits().is_empty()))
+                    .filter(|t| t["name"] != "attaque" || self.attack.get(&army).is_some_and(|a| !a.eligibles().is_empty()))
+                    .filter(|t| t["name"] != "repli" || [&self.retreat, &self.retreat_air, &self.retreat_navy].iter().any(|m| m.get(&army).is_some_and(|r| !r.deficits().is_empty())))
                     // pas de consigne en chaîne ; pas de don à un humain pour une consigne d'IA
                     .filter(|t| !(ask_internal && (t["name"] == "consigne" || t["name"] == "don")))
                     .filter(|t| duo || t["name"] != "consigne")
@@ -2748,6 +2997,19 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             }
             return;
         }
+        if let Some(arg) = tag.trim().strip_prefix("attaque") {
+            let arg = arg.trim().to_uppercase();
+            match self.start_attack(army, (!arg.is_empty()).then_some(arg.as_str()), "LLM") {
+                Ok(_) => {
+                    self.acted.insert(ctx);
+                }
+                Err(e) => {
+                    eprintln!("[levier] {nick} : attaque refusée : {e}");
+                    self.note(format!("(levier de {nick} refusé par le pont : {e})"));
+                }
+            }
+            return;
+        }
         if let Some(why) = self.team_duplicate(ctx, army, &tag.to_lowercase()) {
             println!("[levier] {nick} → {tag} : refusé ({why})");
             self.note(format!("(levier de {nick} refusé par le pont : {why})"));
@@ -2778,6 +3040,11 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             .collect();
         match levers::parse(tag, army, requester, scope, &players) {
             Ok(t) => {
+                if let Some(why) = self.stale_strike(army, &t.action) {
+                    println!("[vue] {nick} → {} : refusé ({why})", t.label);
+                    self.note(format!("(levier de {nick} refusé par le pont : cible plus vue, {why})"));
+                    return;
+                }
                 if let Some(why) = self.already_active(army, &t.action) {
                     println!("[levier] {nick} → {} : ignoré ({why})", t.label);
                     return;
@@ -2828,6 +3095,58 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         }
     }
 
+    /// Cibles virtuelles (issue #114, étape A), observation seule : les blobs ennemis vus alimentent le
+    /// registre de chaque armée (la vue d'équipe se calcule à la lecture, alliances dynamiques) ; une ligne `[cible]` par changement d'état. N'émet aucun ordre et ne touche
+    /// ni les prompts ni le LLM. Un blob absent du relevé est « disparu » (pas forcément détruit : l'attribution
+    /// des destructions viendra avec l'engagement des ressources).
+    fn update_vtargets(&mut self) {
+        if !self.live || self.cfg.mode == Mode::Listen {
+            return;
+        }
+        let armies: Vec<i64> = self.intel.iter().filter_map(|t| t["army"].as_i64()).collect();
+        for army in armies {
+            let Some(t) = self.intel.iter().find(|t| t["army"] == army) else {
+                continue;
+            };
+            let blobs = t["blobs"].as_array().cloned().unwrap_or_default();
+            let reg = self.vtargets.army(army);
+            let mut scan: Vec<vtarget::Obs> = blobs
+                .iter()
+                .map(|b| vtarget::blob_obs(ival(b, "id") as u32, b["x"].as_f64().unwrap_or(0.0), b["z"].as_f64().unwrap_or(0.0), b["m"].as_f64().unwrap_or(0.0)))
+                .collect();
+            for st in t["sites"].as_array().cloned().unwrap_or_default() {
+                if let Some(o) = vtarget::site_obs(st["k"].as_str().unwrap_or(""), st["x"].as_f64().unwrap_or(0.0), st["z"].as_f64().unwrap_or(0.0), st["m"].as_f64().unwrap_or(0.0)) {
+                    scan.push(o);
+                }
+            }
+            scan.extend(reg.missing(&scan));
+            for id in reg.observe(&scan) {
+                if let Some(g) = reg.get(id) {
+                    println!(
+                        "[cible] armée {army} cible {id} {:?} ({:.0}, {:.0}) valeur {:.0} : {:?}",
+                        g.kind, g.x, g.z, g.value, g.state
+                    );
+                }
+            }
+        }
+        // marqueurs en jeu : une seule IA par alliance ACTUELLE (le plus petit numéro) les pose, les autres
+        // retirent les leurs ; on ne renvoie que ce qui change
+        let with_intel: Vec<i64> = self.intel.iter().filter_map(|t| t["army"].as_i64()).collect();
+        for &army in &with_intel {
+            let allies = allies_of(&self.armies, army);
+            let owner = allies.iter().copied().filter(|a| with_intel.contains(a)).chain(std::iter::once(army)).min().unwrap_or(army);
+            let want = if owner == army { vtarget::marks(&self.vtargets.team_view(army, &allies)) } else { Vec::new() };
+            let known = self.vmarks_sent.get(&army);
+            if known != Some(&want) && !(known.is_none() && want.is_empty()) {
+                println!("[cible] marqueurs armée {army} : {} -> {} envoyés au sim", known.map_or(0, |k| k.len()), want.len());
+                self.vmarks_sent.insert(army, want.clone());
+                self.queue(Action::Marks { army, items: want }, None);
+            } else if known.is_none() {
+                self.vmarks_sent.insert(army, want);
+            }
+        }
+    }
+
     /// Repli par groupe (issue #106) : met à jour le suivi de chaque IA à chaque relevé, termine les
     /// replis dont une condition de sortie est vraie, et, si le LLM échoue, replie sans lui avec les
     /// mêmes seuils. Journal : une ligne par transition, avec le rapport R et les seuils calculés.
@@ -2849,21 +3168,29 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             team.push(army);
             let (killed, lost) = self.trade.trade(&team).map_or((0, 0), |t| (t.killed, t.lost));
             let nick = self.nick(army);
+            self.update_air_retreat(army, now_s, (&forces, power.clone()), (killed, lost));
+            self.update_navy_retreat(army, now_s, power.clone(), (killed, lost));
+            let atk_in = power.clone();
             let up = self.retreat.entry(army).or_default().update(now_s, &forces, power, killed, lost);
+            self.update_attack(army, now_s, &forces, atk_in);
+            self.note_deficit_entries(army, &up.entered);
             let tr = &self.retreat[&army];
             for id in &up.entered {
                 if let Some(e) = tr.last.iter().find(|e| &e.id == id) {
                     println!(
-                        "[repli] {nick} groupe {id} en déficit : R {:.2} < seuil {:.2} (sortie {:.2}), {} unités contre ≈ {:.0} estimées",
-                        e.ratio, e.th.enter, e.th.exit, e.land, e.est_n
+                        "[repli] t={now_s:.0} {nick} groupe {id} en déficit : R {:.2} < seuil {:.2} (sortie {:.2}), {} unités contre ≈ {:.0} estimées uid={}",
+                        e.ratio, e.th.enter, e.th.exit, e.land, e.est_n, tr.uid(id)
                     );
                 }
             }
+            for c in &up.changes {
+                log_group_change(now_s, &nick, "", c);
+            }
             for id in &up.left {
-                println!("[repli] {nick} groupe {id} sorti du déficit");
+                println!("[repli] t={now_s:.0} {nick} groupe {id} sorti du déficit uid={}", tr.uid(id));
             }
             for end in up.ends {
-                println!("[repli] {nick} groupe {} : fin ({})", end.id, end.reason);
+                println!("[repli] t={now_s:.0} {nick} groupe {} : fin ({}) uid={}", end.id, end.reason, self.retreat[&army].uid(&end.id));
                 self.queue(
                     Action::Lever {
                         army,
@@ -2874,12 +3201,16 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 );
             }
             if let Some(why) = up.general_end {
-                println!("[repli] {nick} repli général : fin ({why})");
+                println!("[repli] t={now_s:.0} {nick} repli général : fin ({why})");
                 self.queue(
                     Action::Lever { army, kind: "posture", fields: vec![("phase", "NORMAL".into()), ("minutes", "1".into())] },
                     None,
                 );
                 if self.ai_kind(army) == "m28" {
+                    self.queue(
+                        Action::Lever { army, kind: "eco", fields: vec![("mode", "normal".into()), ("minutes", "1".into())] },
+                        None,
+                    );
                     self.queue(
                         Action::Lever { army, kind: "focus", fields: vec![("focus", "none".into()), ("minutes", "1".into())] },
                         None,
@@ -2902,16 +3233,164 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         }
     }
 
+    /// Attaque par groupe terrestre (issue #149) : mêmes groupes et mêmes seuils que le repli. L'état décide des
+    /// fins ; le départ vient du LLM (outil attaque) ou, sans LLM, de l'éligibilité confirmée sur `CONFIRM` relevés.
+    fn update_attack(&mut self, army: i64, now_s: f64, forces: &[retreat::ZoneForce], power: Option<retreat::Power>) {
+        let Some(p) = power else { return };
+        let nick = self.nick(army);
+        let tr = &self.retreat[&army];
+        let th = tr.last.first().map(|e| e.th).unwrap_or_else(|| retreat::thresholds(p.conf, 0.0, 0));
+        let retreating: Vec<(f64, f64)> = tr.last.iter().filter(|e| e.deficit || e.active).map(|e| (e.x, e.z)).collect();
+        let gs = retreat::groups(forces, &p);
+        let ends = self.attack.entry(army).or_default().update(now_s, &gs, &p, th, &retreating);
+        for end in ends {
+            println!("[attaque] {nick} groupe {} : fin ({})", end.id, end.reason);
+            self.queue(Action::Lever { army, kind: "attack", fields: vec![("mode", "end".into()), ("group", end.id)] }, None);
+        }
+        let failing = self.llm_fail.get(&army).is_some_and(|t| t.elapsed() < LLM_FAIL_WINDOW)
+            || self.rate_until.is_some_and(|t| Instant::now() < t);
+        if failing {
+            for id in self.attack[&army].auto_candidates() {
+                let _ = self.start_attack(army, Some(&id), "sans LLM");
+            }
+        }
+    }
+
+    /// Envoie un groupe terrestre attaquer (nom de groupe, ou le meilleur éligible). Err = raison du refus.
+    fn start_attack(&mut self, army: i64, id: Option<&str>, via: &str) -> Result<(), String> {
+        let now_s = self.game_tick as f64 / 10.0;
+        let nick = self.nick(army);
+        let tr = self.attack.get_mut(&army).ok_or("aucun groupe terrestre suivi")?;
+        let e = tr.start(now_s, id)?;
+        let cap = tr.cap_of(&e.id).unwrap_or(attack::CAP_MAX_S);
+        let t = e.target.clone().ok_or("aucune cible")?;
+        println!(
+            "[attaque] {nick} groupe {} : attaque ({via}) vers {}, R {:.2} ≥ {:.2} contre ≈ {:.0} estimés, plafond {cap:.0} s",
+            e.id, t.zone, t.ratio, e.engage, t.est.n
+        );
+        let fields = vec![
+            ("mode", "start".into()),
+            ("group", e.id),
+            ("x", format!("{:.0}", e.x)),
+            ("z", format!("{:.0}", e.z)),
+            ("r", format!("{:.0}", e.r)),
+            ("zone", t.zone),
+            ("cap", format!("{cap:.0}")),
+        ];
+        self.queue(Action::Lever { army, kind: "attack", fields }, None);
+        Ok(())
+    }
+
+    /// Un groupe qui entre en déficit appelle un point stratégique tout de suite : l'état déclenche,
+    /// pas l'horloge du point périodique.
+    fn note_deficit_entries(&mut self, army: i64, entered: &[String]) {
+        let due = self.deficit_due.entry(army).or_default();
+        for id in entered {
+            if !due.contains(id) {
+                due.push(id.clone());
+            }
+        }
+    }
+
+    /// Groupes de `ais` encore en déficit sans repli : purge les autres (sortis, détruits, repliés).
+    fn deficits_due(&mut self, ai: i64) -> Vec<String> {
+        let pending = self.deficit_due.get(&ai).cloned().unwrap_or_default();
+        let trackers: Vec<&retreat::Tracker> = [self.retreat.get(&ai), self.retreat_air.get(&ai), self.retreat_navy.get(&ai)].into_iter().flatten().collect();
+        let keep = retreat::still_in_deficit(&pending, &trackers);
+        self.deficit_due.insert(ai, keep.clone());
+        keep
+    }
+
+    /// Repli des groupes aériens (issue #111) : mêmes transitions, journal et repli sans LLM que le sol.
+    fn update_air_retreat(&mut self, army: i64, now_s: f64, (forces, power): (&[retreat::ZoneForce], Option<retreat::Power>), (killed, lost): (i64, i64)) {
+        let nick = self.nick(army);
+        let up = self.retreat_air.entry(army).or_insert_with(|| retreat::Tracker::new(true)).update(now_s, forces, power, killed, lost);
+        self.note_deficit_entries(army, &up.entered);
+        for id in &up.entered {
+            if let Some(e) = self.retreat_air[&army].last.iter().find(|e| &e.id == id) {
+                println!(
+                    "[repli] t={now_s:.0} {nick} groupe aérien {id} en déficit : R {:.2} < seuil {:.2} (sortie {:.2}), {} unités contre ≈ {:.0} anti-air estimés uid={}",
+                    e.ratio, e.th.enter, e.th.exit, e.land, e.est_n, self.retreat_air[&army].uid(id)
+                );
+            }
+        }
+        for c in &up.changes {
+            log_group_change(now_s, &nick, "aérien ", c);
+        }
+        for id in &up.left {
+            println!("[repli] t={now_s:.0} {nick} groupe aérien {id} sorti du déficit uid={}", self.retreat_air[&army].uid(id));
+        }
+        for end in up.ends {
+            println!("[repli] t={now_s:.0} {nick} groupe aérien {} : fin ({}) uid={}", end.id, end.reason, self.retreat_air[&army].uid(&end.id));
+            self.queue(Action::Lever { army, kind: "retreat", fields: vec![("mode", "end".into()), ("group", end.id)] }, None);
+        }
+        let failing = self.llm_fail.get(&army).is_some_and(|t| t.elapsed() < LLM_FAIL_WINDOW)
+            || self.rate_until.is_some_and(|t| Instant::now() < t);
+        if failing {
+            for id in self.retreat_air[&army].auto_candidates() {
+                let _ = self.start_retreat(army, Some(&id), "sans LLM");
+            }
+        }
+    }
+
+    /// Repli des flottes (issue #110) : mêmes transitions, journal et repli sans LLM que le sol et l'air.
+    /// L'ennemi vu et la part vue sont navals (`navy`, `c.nav`) ; les flottes ne passent pas par le repli général.
+    fn update_navy_retreat(&mut self, army: i64, now_s: f64, power: Option<retreat::Power>, (killed, lost): (i64, i64)) {
+        let nick = self.nick(army);
+        let up = self.retreat_navy.entry(army).or_insert_with(retreat::Tracker::naval).update(now_s, &[], power, killed, lost);
+        self.note_deficit_entries(army, &up.entered);
+        for id in &up.entered {
+            if let Some(e) = self.retreat_navy[&army].last.iter().find(|e| &e.id == id) {
+                println!(
+                    "[repli] t={now_s:.0} {nick} flotte {id} en déficit (axe {}) : R {:.2} < seuil {:.2} (sortie {:.2}), {} navires contre ≈ {:.0} estimés uid={}",
+                    e.axis, e.ratio, e.th.enter, e.th.exit, e.land, e.est_n, self.retreat_navy[&army].uid(id)
+                );
+            }
+        }
+        for c in &up.changes {
+            log_group_change(now_s, &nick, "naval ", c);
+        }
+        for id in &up.left {
+            println!("[repli] t={now_s:.0} {nick} flotte {id} sortie du déficit uid={}", self.retreat_navy[&army].uid(id));
+        }
+        for end in up.ends {
+            println!("[repli] t={now_s:.0} {nick} flotte {} : fin ({}) uid={}", end.id, end.reason, self.retreat_navy[&army].uid(&end.id));
+            self.queue(Action::Lever { army, kind: "retreat", fields: vec![("mode", "end".into()), ("group", end.id)] }, None);
+        }
+        let failing = self.llm_fail.get(&army).is_some_and(|t| t.elapsed() < LLM_FAIL_WINDOW)
+            || self.rate_until.is_some_and(|t| Instant::now() < t);
+        if failing {
+            for id in self.retreat_navy[&army].auto_candidates() {
+                let _ = self.start_retreat(army, Some(&id), "sans LLM");
+            }
+        }
+    }
+
     /// Commence le repli d'un groupe de l'IA `army` (nom de groupe, ou le plus faible en déficit).
+    /// Un nom « CHASSE-… » ou « FRAPPE-… » désigne un groupe aérien ; sans nom, le sol passe avant l'air.
     fn start_retreat(&mut self, army: i64, id: Option<&str>, via: &str) -> Result<(), String> {
         let now_s = self.game_tick as f64 / 10.0;
         let nick = self.nick(army);
-        let tr = self.retreat.get_mut(&army).ok_or("aucun groupe terrestre suivi")?;
+        let has_deficit = |m: &HashMap<i64, retreat::Tracker>| m.get(&army).is_some_and(|t| !t.deficits().is_empty());
+        let kind = match id {
+            Some(i) => retreat_kind(i),
+            None if has_deficit(&self.retreat) => RetreatKind::Land,
+            None if has_deficit(&self.retreat_air) => RetreatKind::Air,
+            None if has_deficit(&self.retreat_navy) => RetreatKind::Navy,
+            None => RetreatKind::Land,
+        };
+        let air = kind == RetreatKind::Air;
+        let map = match kind {
+            RetreatKind::Air => &mut self.retreat_air,
+            RetreatKind::Navy => &mut self.retreat_navy,
+            RetreatKind::Land => &mut self.retreat,
+        };
+        let tr = map.get_mut(&army).ok_or("aucun groupe suivi")?;
         let e = tr.start(now_s, id)?;
         let cap = tr.cap_of(&e.id).unwrap_or(retreat::CAP_MAX_S);
         println!(
-            "[repli] {nick} groupe {} : repli ({via}), R {:.2} < {:.2}, sortie à {:.2}, plafond {:.0} s, centre ({:.0}, {:.0}) rayon {:.0}",
-            e.id, e.ratio, e.th.enter, e.th.exit, cap, e.x, e.z, e.r
+            "[repli] t={now_s:.0} {nick} groupe {} : repli ({via}), R {:.2} < {:.2}, sortie à {:.2}, plafond {:.0} s, centre ({:.0}, {:.0}) rayon {:.0} uid={}",
+            e.id, e.ratio, e.th.enter, e.th.exit, cap, e.x, e.z, e.r, tr.uid(&e.id)
         );
         let mut fields = vec![
             ("mode", "start".into()),
@@ -2921,10 +3400,12 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             ("r", format!("{:.0}", e.r)),
             ("cap", format!("{cap:.0}")),
         ];
-        if e.domain == retreat::Domain::Naval {
+        if air {
+            fields.extend([("kind", "air".into()), ("role", e.role.into())]);
+        }
+        if kind == RetreatKind::Navy {
             // flotte : le sim ne prend que les navires du bassin et replie vers un port allié de ce bassin
-            fields.push(("domain", "naval".into()));
-            fields.push(("pond", e.pond.to_string()));
+            fields.extend([("kind", "naval".into()), ("pond", e.pond.to_string())]);
         }
         self.queue(Action::Lever { army, kind: "retreat", fields }, None);
         Ok(())
@@ -2938,7 +3419,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         let tr = self.retreat.get_mut(&army).ok_or("aucun groupe terrestre suivi")?;
         tr.start_general(now_s)?;
         println!(
-            "[repli] {nick} repli général ({via}) : {:.0} % des unités en déficit, seuil d'entrée {:.0} %, de sortie {:.0} %",
+            "[repli] t={now_s:.0} {nick} repli général ({via}) : {:.0} % des unités en déficit, seuil d'entrée {:.0} %, de sortie {:.0} %",
             100.0 * tr.share,
             100.0 * tr.share_in,
             100.0 * tr.share_out
@@ -2966,6 +3447,13 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 None,
             );
         }
+        // éco (garde) : seulement le drapeau d'alliés, sans TECH ; état posé ici, rétabli à la sortie
+        if self.ai_kind(army) == "m28" && ival(&lv, "eco_s") <= GENERAL_RENEW_S {
+            self.queue(
+                Action::Lever { army, kind: "eco", fields: vec![("mode", "guard".into()), ("minutes", GENERAL_HOLD_MIN.into())] },
+                None,
+            );
+        }
         if !defence && self.ai_kind(army) == "m28" {
             self.queue(
                 Action::Lever { army, kind: "focus", fields: vec![("focus", "defence".into()), ("minutes", GENERAL_HOLD_MIN.into())] },
@@ -2978,8 +3466,21 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
     fn describe_groups(&self, me: i64) -> Option<String> {
         let tr = self.retreat.get(&me)?;
         let mut parts = Vec::new();
-        for e in &tr.last {
-            let kind = if e.domain == retreat::Domain::Naval { "flotte" } else { "groupe" };
+        for e in self.attack.get(&me).map_or(&[][..], |a| &a.last[..]) {
+            let Some(t) = &e.target else { continue };
+            if let Some(ph) = e.phase {
+                parts.push(format!("groupe {} ({} unités) attaque {} ({}) : il se termine tout seul", e.id, e.land, t.zone, ph.label()));
+            } else if e.eligible {
+                parts.push(format!(
+                    "groupe {} ({} unités) PEUT ATTAQUER {} : R {:.2} ≥ seuil d'engagement {:.2} contre ≈ {:.0} ennemis estimés ; outil attaque possible",
+                    e.id, e.land, t.zone, t.ratio, e.engage, t.est.n
+                ));
+            }
+        }
+        let air = self.retreat_air.get(&me).map_or(&[][..], |t| &t.last[..]);
+        let navy = self.retreat_navy.get(&me).map_or(&[][..], |t| &t.last[..]);
+        for e in tr.last.iter().chain(air).chain(navy) {
+            let kind = if e.role == "mer" { "flotte" } else { "groupe" };
             if e.active {
                 parts.push(format!(
                     "{kind} {} ({} unités) en repli, R {:.2} (sortie à {:.2}) : il se termine tout seul",
@@ -3198,7 +3699,7 @@ choisis une autre cible ou un autre levier (ou attends que sa frappe avance ou e
         let get = |k: &str| fields.iter().find(|(f, _)| *f == k).map(|(_, v)| v.clone());
         match *kind {
             "posture" => get("phase"),
-            "eco" if get("mode").as_deref() != Some("normal") => Some("TECH".into()),
+            "eco" if !matches!(get("mode").as_deref(), Some("normal") | Some("guard")) => Some("TECH".into()),
             _ => None,
         }
     }
@@ -3239,10 +3740,17 @@ choisis une autre cible ou un autre levier (ou attends que sa frappe avance ou e
             }
             // le premier point arrive un intervalle après le début du suivi
             let last = *self.review_at.entry(ai).or_insert_with(Instant::now);
-            if last.elapsed() < every {
+            let due = self.deficits_due(ai);
+            if last.elapsed() < every && due.is_empty() {
                 continue;
             }
             let team = if self.cfg.tools { self.team_ais(ai) } else { vec![ai] };
+            for i in &team {
+                if let Some(v) = self.deficit_due.get_mut(i) {
+                    v.clear();
+                }
+            }
+            self.deficit_due.insert(ai, Vec::new());
             let team_mode = team.len() >= 2;
             let now = Instant::now();
             for i in &team {
@@ -3254,17 +3762,23 @@ choisis une autre cible ou un autre levier (ou attends que sa frappe avance ou e
                 self.think_next.insert(ai);
             }
             *n += 1;
+            let note = if due.is_empty() {
+                String::new()
+            } else {
+                println!("[stratégie] déficit de {} : point urgent ({})", self.nick(ai), due.join(", "));
+                format!(" Groupe(s) entré(s) en déficit : {}. Donne un ordre (frappe, défense ou repli) ou dis pourquoi tu n'en donnes pas.", due.join(", "))
+            };
             let question = if team_mode {
                 println!(
                     "[stratégie] point d'équipe décidé par {} pour {} IA",
                     self.nick(ai),
                     team.len()
                 );
-                "Fais le point stratégique de TOUTE ton équipe d'IA (liste ci-dessus) et répartis les ordres.".to_string()
+                "Fais le point stratégique de TOUTE ton équipe d'IA (liste ci-dessus) et répartis les ordres.".to_string() + &note
             } else {
                 self.auto_roles(ai);
                 println!("[stratégie] point périodique de {}", self.nick(ai));
-                "Fais ton point stratégique.".to_string()
+                "Fais ton point stratégique.".to_string() + &note
             };
             self.ask_llm(
                 ai,
@@ -3336,6 +3850,96 @@ choisis une autre cible ou un autre levier (ou attends que sa frappe avance ou e
     /// Menace qui grossit près d'une base alliée : l'IA qui la voit prévient, et peut défendre.
     /// Période d'envoi de l'état, en secondes de jeu : celle du sim (`sim_hello`), sinon
     /// {STATE_PERIOD_FALLBACK} (vieux sim sans annonce).
+    /// Frappe décidée seule (blob, ou zone avec `seen`) contre le dernier relevé d'équipe : refus immédiat
+    /// dans le pont, avec la zone voisine où des ennemis sont vus. Sans suivi de l'équipe : laisse passer.
+    fn stale_strike(&self, army: i64, action: &Action) -> Option<String> {
+        let Action::Lever { kind: "order", fields, .. } = action else {
+            return None;
+        };
+        strike_check(self.sight_of(army)?, fields)
+    }
+
+    /// Relevé d'équipe suivi par `sight.rs` pour l'équipe de `me` (même entrée que `team_intel`).
+    fn sight_of(&self, me: i64) -> Option<&sight::Sight> {
+        let allies = allies_of(&self.armies, me);
+        let team: Vec<i64> = std::iter::once(me).chain(allies).collect();
+        let a = self
+            .intel
+            .iter()
+            .find_map(|t| t["army"].as_i64().filter(|a| team.contains(a)))?;
+        self.sight.get(&a)
+    }
+
+    /// À chaque relevé : fraîcheur des cibles de chaque équipe, puis éclairage automatique (machine à états
+    /// `sight::Lighting`, seuils calculés par le pont) des zones mal connues quand un éclaireur est libre.
+    fn update_sight(&mut self) {
+        let tick = self.game_tick;
+        let period = self.period();
+        let entries: Vec<(i64, Value)> = self
+            .intel
+            .iter()
+            .filter_map(|t| Some((t["army"].as_i64()?, t.clone())))
+            .collect();
+        for (army, t) in &entries {
+            self.sight.entry(*army).or_default().update(tick, period, t);
+        }
+        if !self.live || self.cfg.mode == Mode::Listen {
+            return;
+        }
+        for (army, t) in entries {
+            if self.ai_kind(army) == "vanilla" {
+                continue;
+            }
+            let allies = allies_of(&self.armies, army);
+            let team_air = |ids: Vec<i64>, k: &str| -> i64 {
+                self.armies
+                    .iter()
+                    .filter(|a| a["i"].as_i64().is_some_and(|i| ids.contains(&i)) && a["dead"] != true)
+                    .map(|a| ival(a, k))
+                    .sum()
+            };
+            let mut team = allies.clone();
+            team.push(army);
+            let our_air = team_air(team, "air");
+            let enemy_air: i64 = t["enemies"]
+                .as_array()
+                .map(|v| v.iter().map(|o| ival(o, "air")).sum())
+                .unwrap_or(0);
+            let share = t["share"]["air"].as_f64();
+            let scouts = t["levers"]["scouts"].as_i64().unwrap_or(0);
+            let Some(sg) = self.sight.get(&army) else {
+                continue;
+            };
+            let evs = self.lighting.entry(army).or_default().step(
+                sg,
+                tick as f64 / 10.0,
+                share,
+                enemy_air,
+                our_air,
+                scouts,
+            );
+            let nick = self.nick(army);
+            for e in evs {
+                match e {
+                    sight::LightEvent::Start { zone, share, enter } => {
+                        println!(
+                            "[vue] {nick} éclairage de la zone {zone} : part vue de l'air {:.0} % < seuil {:.0} %",
+                            100.0 * share,
+                            100.0 * enter
+                        );
+                        self.queue(
+                            Action::Lever { army, kind: "scout", fields: vec![("zone", zone)] },
+                            None,
+                        );
+                    }
+                    sight::LightEvent::End { zone, reason } => {
+                        println!("[vue] {nick} éclairage de la zone {zone} : fin ({reason})");
+                    }
+                }
+            }
+        }
+    }
+
     fn period(&self) -> f64 {
         self.state_period.unwrap_or(STATE_PERIOD_FALLBACK)
     }
@@ -3797,6 +4401,32 @@ suis le tableau d'arbitrage."
                 self.llm_fail.insert(army, Instant::now());
                 eprintln!("[llm] erreur : {e}")
             }
+            llm::Chunk::ReasoningRequired { model } => {
+                println!(
+                    "[raisonnement] {model} refuse qu'on coupe la réflexion (HTTP 400) : nouvel essai en effort minimal, \
+                     retenu pour la suite de la partie"
+                );
+                if self.reasoning_hinted.insert(model.clone()) {
+                    println!(
+                        "[raisonnement] proposition pour models.toml : modèle « {model} » → reasoning = \"required\""
+                    );
+                    let path = home()
+                        .join(".config")
+                        .join("wafl-llm")
+                        .join("reasoning-suggestions.toml");
+                    let line = format!(
+                        "# constaté en partie : HTTP 400, raisonnement obligatoire\n# à copier dans la section de ce modèle de models.toml, et dans docs/model-registry.toml du dépôt\nmodel = \"{model}\"\nreasoning = \"required\"\n\n"
+                    );
+                    let wrote = std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(&path)
+                        .and_then(|mut f| std::io::Write::write_all(&mut f, line.as_bytes()));
+                    if let Err(e) = wrote {
+                        eprintln!("[raisonnement] {} illisible en écriture : {e}", path.display());
+                    }
+                }
+            }
             llm::Chunk::Retry { code, wait_ms } => {
                 self.llm_fail.insert(army, Instant::now());
                 if code == 429 {
@@ -3813,8 +4443,9 @@ suis le tableau d'arbitrage."
                 provider,
             } => {
                 println!(
-                    "[llm] fini ({stop}) : premier texte {} ms, total {total_ms} ms{}",
+                    "[llm] fini ({stop}) : premier texte {} ms, total {total_ms} ms, IA {}{}",
                     first_ms.map_or("-".into(), |m| m.to_string()),
+                    self.nick(army),
                     provider.map_or(String::new(), |p| format!(", fournisseur {p}"))
                 );
                 if let Some(u) = usage {
@@ -3834,7 +4465,29 @@ suis le tableau d'arbitrage."
                         self.on_sentence(army, t);
                     }
                 }
-                match self.cost_of(usage) {
+                let cost = self.cost_of(usage);
+                if let Some(u) = usage {
+                    // une ligne par appel pour le reporting : armée, modèle, type, instant de jeu, jetons, coût
+                    let label = pool::find(&self.cfg.pool, self.army(|a| a["i"] == army).and_then(|a| a["llm"].as_str()))
+                        .label
+                        .clone();
+                    let kind = match self.current.get(&army).map(|a| a.scope) {
+                        Some(Scope::Alert) => "alerte",
+                        Some(Scope::Review) => "point",
+                        Some(Scope::Signal) => "signal",
+                        Some(Scope::Feat) => "fait",
+                        _ => "demande",
+                    };
+                    println!(
+                        "[appel] {} [{label}] {kind} t={} in={} out={} cout={}",
+                        self.nick(army),
+                        self.game_tick / 10,
+                        u.input,
+                        u.output,
+                        cost.map_or("?".to_string(), |c| format!("{c:.6}"))
+                    );
+                }
+                match cost {
                     Some(c) => {
                         self.spent += c;
                         let budget = self
@@ -3890,7 +4543,11 @@ suis le tableau d'arbitrage."
                     .current
                     .remove(&army)
                     .is_some_and(|a| a.scope != Scope::Request || a.internal);
-                if auto {
+                let fb = self.ping_fallback.remove(&army);
+                if let Some(fb) = fb.filter(|_| !spoke) {
+                    // signal de joueur : appel échoué ou muet, on répond quand même (sans LLM)
+                    self.say(army, fb, None);
+                } else if auto {
                     // une alerte ou un point stratégique sans réponse reste silencieux
                 } else if llm::is_refusal(&stop) {
                     self.say(army, "(je ne peux pas répondre à ça)", None);
@@ -4054,8 +4711,11 @@ impl FeatTrack {
 }
 
 /// Réserve de ravitaillement (%) sous laquelle un groupe est « à sec » (Supply Network) :
-/// cadence 0,10 et vitesse 0,05, il ne peut plus se replier seul.
+/// vitesse < 0,27 et cadence au plancher 0,16, il ne peut plus se replier seul.
 const DRY: i64 = 5;
+/// Réserve (%) sous laquelle une unité est « critique » (marge de sécurité : il reste ~2 % à drain
+/// réduit avant la chute de vitesse sous 10 %) : se retirer maintenant.
+const CRITICAL: i64 = 12;
 /// Niveau de danger (0 à 4) à partir duquel un point clé compte comme menacé.
 const THREAT_LVL: u64 = 2;
 /// lignes d'arbitrage, groupes de points clés et cibles ennemies montrés au plus
@@ -4241,8 +4901,8 @@ fn arbitrage(team: &[Value], forces: &[Value], who: impl Fn(i64) -> String) -> S
     }
     s.push_str(
         "Règles d'arbitrage : l'ACU passe avant tout, puis le Centre logistique. Compare l'enjeu et la menace : \
-ne sacrifie pas un groupe plus précieux que ce qu'il protège. Un groupe à sec (ravitaillement < 5 %) tire à 10 % \
-et avance à 5 % de sa vitesse : il ne peut ni rejoindre ni se replier, n'engage que des groupes ravitaillés \
+ne sacrifie pas un groupe plus précieux que ce qu'il protège. Un groupe critique (ravitaillement < 12 %) doit se retirer vers un relais avant la chute de vitesse ; \
+un groupe à sec (< 5 %) tire à 16 % de sa cadence au mieux et avance à moins de 27 % de sa vitesse : il ne peut ni rejoindre ni se replier, n'engage que des groupes ravitaillés \
 ou déjà sur place. Choisis où intervenir et dis en une phrase ce que tu protèges et ce que tu laisses.\n",
     );
     s
@@ -4550,6 +5210,23 @@ fn real_ai_team(armies: &[Value], piloted: &[i64], me: i64) -> Vec<i64> {
     team
 }
 
+/// Champs d'un ordre `order` : refus si c'est une frappe (blob, ou zone avec `seen`) sur une cible que le
+/// dernier relevé d'équipe ne confirme plus.
+fn strike_check(sg: &sight::Sight, fields: &[(&str, String)]) -> Option<String> {
+    if !fields.iter().any(|(f, v)| *f == "kind" && v == "strike") {
+        return None;
+    }
+    let get = |k: &str| fields.iter().find(|(f, _)| *f == k).map(|(_, v)| v.as_str());
+    let res = if let Some(b) = get("blob") {
+        sg.check_blob(b.parse().ok()?)
+    } else if get("seen").is_some() {
+        sg.check_zone(get("zone")?)
+    } else {
+        return None;
+    };
+    res.err().map(|r| r.text())
+}
+
 fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
     let inbox = Inbox::new(cfg.mods.join("WAFL_LLMCommander").join("inbox"));
     let mods_dir = cfg.mods.clone();
@@ -4561,6 +5238,8 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         intel: Vec::new(),
         game_tick: 0,
         state_period: None,
+        sight: HashMap::new(),
+        lighting: HashMap::new(),
         trend_secs: None,
         history: VecDeque::new(),
         debug: false,
@@ -4590,7 +5269,14 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         alert_llm_at: HashMap::new(),
         no_force: HashMap::new(),
         retreat: HashMap::new(),
+        vtargets: vtarget::Tracker::default(),
+        vmarks_sent: HashMap::new(),
+        retreat_air: HashMap::new(),
+        retreat_navy: HashMap::new(),
+        attack: HashMap::new(),
+        deficit_due: HashMap::new(),
         llm_fail: HashMap::new(),
+        reasoning_hinted: Default::default(),
         recent_said: VecDeque::new(),
         alert_backlog: HashMap::new(),
         mex_spot: HashMap::new(),
@@ -4601,7 +5287,9 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         last_ask: HashMap::new(),
         spoken: VecDeque::new(),
         marked: HashMap::new(),
-        signal_at: HashMap::new(),
+        pending_pings: Vec::new(),
+        handled_pings: HashMap::new(),
+        ping_fallback: HashMap::new(),
         ai_rr: HashMap::new(),
         promised: HashMap::new(),
         consent: HashMap::new(),
@@ -4646,6 +5334,7 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
             Err(RecvTimeoutError::Disconnected) => break,
         }
         b.check_timeouts();
+        b.poll_pings();
         b.flush();
     }
 }
@@ -4683,8 +5372,10 @@ fn main() {
         }
     }
     println!(
-        "[WAFL] pont LLM v{} — auteur Wafèlmolt",
-        env!("CARGO_PKG_VERSION")
+        "[WAFL] pont LLM v{} (commit {}, branche {}) — auteur Wafèlmolt",
+        env!("WAFL_VERSION"),
+        env!("WAFL_GIT_SHA"),
+        env!("WAFL_GIT_BRANCH")
     );
     match cfg.pool.first().map(|e| &e.provider) {
         Some(p) => {
@@ -4789,6 +5480,33 @@ mod tests {
         FeatTrack, FEAT_SUSTAIN_SECS,
     };
     use std::time::{Duration, Instant};
+    /// Éco « garde » du repli général : ne force ni TECH ni changement de posture (contrairement à « on »).
+    #[test]
+    fn strike_on_vanished_target_is_refused_with_neighbour() {
+        let z = |n: &str, l: i64| serde_json::json!({"z": n, "land": l, "air": 0, "naval": 0, "eng": 0, "exp": 0, "struct": 0, "mob": l});
+        let mut sg = super::sight::Sight::default();
+        sg.update(100, 10.0, &serde_json::json!({"blobs": [{"id": 7, "zone": "E"}], "zones": [z("E", 9), z("SE", 3)]}));
+        let f = |extra: (&'static str, &str)| -> Vec<(&'static str, String)> {
+            vec![("kind", "strike".into()), (extra.0, extra.1.into()), ("seen", "1".into())]
+        };
+        assert!(super::strike_check(&sg, &f(("blob", "7"))).is_none());
+        assert!(super::strike_check(&sg, &f(("zone", "E"))).is_none());
+        sg.update(200, 10.0, &serde_json::json!({"blobs": [], "zones": [z("SE", 3)]}));
+        let why = super::strike_check(&sg, &f(("blob", "7"))).unwrap();
+        assert!(why.contains("blob 7") && why.contains("zone SE"), "{why}");
+        let why = super::strike_check(&sg, &f(("zone", "E"))).unwrap();
+        assert!(why.contains("aucun ennemi") && why.contains("zone SE"), "{why}");
+        // défendre, ou frappe demandée par un joueur (sans `seen`) : jamais refusée par le pont
+        assert!(super::strike_check(&sg, &[("kind", "defend".into()), ("zone", "E".into())]).is_none());
+        assert!(super::strike_check(&sg, &[("kind", "strike".into()), ("zone", "E".into())]).is_none());
+    }
+    #[test]
+    fn eco_garde_ne_force_pas_la_posture() {
+        let eco = |m: &str| super::Action::Lever { army: 2, kind: "eco", fields: vec![("mode", m.into())] };
+        assert_eq!(super::Bridge::posture_of(&eco("on")).as_deref(), Some("TECH"));
+        assert_eq!(super::Bridge::posture_of(&eco("guard")), None);
+        assert_eq!(super::Bridge::posture_of(&eco("normal")), None);
+    }
     /// 2 équipes réelles de 2 IA (1+3 contre 2+4), les 4 pilotées : aucune équipe ne mélange les camps.
     #[test]
     fn equipe_ia_suit_les_alliances_reelles() {

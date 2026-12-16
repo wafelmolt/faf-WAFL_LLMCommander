@@ -14,7 +14,7 @@ REPLY = "Bien reçu, je garde un œil sur la mer. Ton flanc nord me paraît lég
 
 def reply_for(prompt):
     last = prompt.strip().split('\n')[-1].lower()
-    if last.startswith('signal'):
+    if last.startswith('signal') or last.startswith('ordre dlai'):
         # promesse de don sans balise : le pont doit la retirer
         return "Vu, rien de repéré en zone NE pour l'instant. Je t'envoie 500 de masse pour suivre."
     if 'fais ton point stratégique' in last:

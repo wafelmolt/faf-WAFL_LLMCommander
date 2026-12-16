@@ -129,6 +129,7 @@ fn deficit_then_rebuild_ends_without_timer() {
     feed(&mut t, 5.0, &intel(12.0, 24.0, 1.0), 0, 0);
     assert_eq!(t.auto_candidates(), vec!["NE".to_string()]);
     let e = t.start(5.0, Some("ne")).unwrap();
+    t.ack(&e.id);
     assert!(e.ratio < e.th.enter);
     assert!(t.is_active("NE") && t.cap_of("NE").is_some());
     // renfort à 30 contre 24 : R = 1,25 ; sortie = 0,9 + 0,2 + 0,1 (1 repli récent) = 1,2 → 2 relevés
@@ -143,7 +144,7 @@ fn deficit_then_rebuild_ends_without_timer() {
 fn no_yoyo_between_enter_and_exit() {
     let mut t = Tracker::default();
     feed(&mut t, 0.0, &intel(12.0, 24.0, 1.0), 0, 0);
-    t.start(0.0, None).unwrap();
+    { let e = t.start(0.0, None).unwrap(); t.ack(&e.id); }
     // R = 1,0 : au-dessus de l'entrée (0,9) mais sous la sortie (1,2) : le repli continue
     for k in 1..6 {
         let up = feed(&mut t, k as f64 * 5.0, &intel(24.0, 24.0, 1.0), 0, 0);
@@ -153,22 +154,38 @@ fn no_yoyo_between_enter_and_exit() {
 }
 
 #[test]
-fn threat_gone_ends() {
+fn no_news_is_not_threat_gone() {
     let mut t = Tracker::default();
     feed(&mut t, 0.0, &intel(12.0, 24.0, 1.0), 0, 0);
-    t.start(0.0, None).unwrap();
-    feed(&mut t, 15.0, &intel(12.0, 0.0, 1.0), 0, 0);
-    let up = feed(&mut t, 30.0, &intel(12.0, 0.0, 1.0), 0, 0);
-    assert_eq!(up.ends.len(), 1);
-    // l'ennemi disparaît aussi du ratio (infini) : la première condition vraie l'emporte, jamais le plafond
-    assert_ne!(up.ends[0].reason, "plafond de sécurité");
+    { let e = t.start(0.0, None).unwrap(); t.ack(&e.id); }
+    // le groupe a quitté la zone : plus aucun ennemi vu, mais la menace figée (24) reste : pas de sortie
+    for k in 1..6 {
+        let up = feed(&mut t, k as f64 * 15.0, &intel(12.0, 0.0, 1.0), 0, 0);
+        assert!(up.ends.is_empty(), "sortie à tort au relevé {k}");
+    }
+    // renfort à 30 contre la menace figée (24) : R = 1,25 ≥ sortie (1,2) sur 2 mesures
+    assert!(feed(&mut t, 90.0, &intel(30.0, 0.0, 1.0), 0, 0).ends.is_empty());
+    let up = feed(&mut t, 105.0, &intel(30.0, 0.0, 1.0), 0, 0);
+    assert_eq!(up.ends, vec![End { id: "NE".into(), reason: "force reconstituée" }]);
+}
+
+#[test]
+fn frozen_threat_follows_enemy_seen_again() {
+    let mut t = Tracker::default();
+    feed(&mut t, 0.0, &intel(12.0, 24.0, 1.0), 0, 0);
+    { let e = t.start(0.0, None).unwrap(); t.ack(&e.id); }
+    // l'ennemi revient plus nombreux (60) : la menace passe à 60, un renfort à 30 ne suffit plus
+    for k in 1..5 {
+        let up = feed(&mut t, k as f64 * 15.0, &intel(30.0, 60.0, 1.0), 0, 0);
+        assert!(up.ends.is_empty(), "relevé {k}");
+    }
 }
 
 #[test]
 fn safety_cap_ends_stuck_retreat() {
     let mut t = Tracker::default();
     feed(&mut t, 0.0, &intel(12.0, 24.0, 1.0), 0, 0);
-    t.start(0.0, None).unwrap();
+    { let e = t.start(0.0, None).unwrap(); t.ack(&e.id); }
     let cap = t.cap_of("NE").unwrap();
     let up = feed(&mut t, cap + 1.0, &intel(12.0, 24.0, 1.0), 0, 0);
     assert_eq!(up.ends[0].reason, "plafond de sécurité");
@@ -178,7 +195,7 @@ fn safety_cap_ends_stuck_retreat() {
 fn group_destroyed_closes_state() {
     let mut t = Tracker::default();
     feed(&mut t, 0.0, &intel(12.0, 24.0, 1.0), 0, 0);
-    t.start(0.0, None).unwrap();
+    { let e = t.start(0.0, None).unwrap(); t.ack(&e.id); }
     let up = feed(&mut t, 5.0, &intel(3.0, 24.0, 1.0), 0, 0);
     assert_eq!(up.ends[0].reason, "groupe disparu");
     assert!(t.last.is_empty() && !t.is_active("NE"));
@@ -233,10 +250,11 @@ fn groups_merge_by_proximity_and_skip_small() {
     });
     let mut t = Tracker::default();
     feed(&mut t, 0.0, &v, 0, 0);
-    // C et E (à 82) forment un groupe de 18 nommé C ; SO (4 unités) est ignoré ; NE sans terrestre aussi
+    // C et E (à 82) forment un groupe de 18 nommé C ; SO (4 unités) s'y joint, faute d'un groupe de 6 ; NE sans terrestre
+    // n'existe pas
     assert_eq!(t.last.len(), 1);
     assert_eq!(t.last[0].id, "C");
-    assert_eq!(t.last[0].land, 18);
+    assert_eq!(t.last[0].land, 22);
     assert!(t.last[0].r >= 30.0 && t.last[0].r <= 100.0);
     assert!(t.start(0.0, Some("SO")).is_err());
 }
@@ -341,6 +359,311 @@ fn general_ends_on_cap_and_when_groups_vanish() {
     assert_eq!(up.general_end, Some("groupe disparu"));
 }
 
+// ---- Air (issue #111) ----
+
+/// Une escadrille de frappe de `own_n` unités en zone NE (hp 400, dps 30) contre `aa_n` anti-air vus (hp 300, dps 20).
+fn air_intel(own_n: f64, aa_n: f64, conf: f64) -> Value {
+    json!({
+        "forces": [{ "zone": "NE", "n": own_n, "af": own_n as i64, "afx": 700.0, "afz": 100.0 }],
+        "power": { "c": { "sol": conf }, "zones": [{ "z": "NE",
+            "air": { "o": { "n": own_n, "hp": own_n * 400.0, "dps": own_n * 30.0 } },
+            "aae": { "n": aa_n, "hp": aa_n * 300.0, "dps": aa_n * 20.0 } }] }
+    })
+}
+
+fn air_feed(t: &mut Tracker, now: f64, v: &Value, killed: i64, lost: i64) -> Update {
+    t.update(now, &parse_forces(v), parse_power(v), killed, lost)
+}
+
+#[test]
+fn air_groups_split_by_role_and_merge_small_into_nearest() {
+    let v = json!({
+        "forces": [
+            { "zone": "C", "af": 5, "afx": 400.0, "afz": 400.0, "ac": 6, "acx": 420.0, "acz": 400.0 },
+            { "zone": "NE", "af": 2, "afx": 900.0, "afz": 100.0 },
+            { "zone": "SO", "af": 8, "afx": 100.0, "afz": 900.0 },
+            { "zone": "S", "ac": 2, "acx": 450.0, "acz": 900.0 }
+        ],
+        "power": { "c": { "sol": 1.0 }, "zones": [] }
+    });
+    let gs = air_groups(&parse_forces(&v), &parse_power(&v).unwrap());
+    let ids: Vec<(&str, i64)> = gs.iter().map(|g| (g.id.as_str(), g.land)).collect();
+    // frappe : C (5) et NE (2, trop petit) sont à plus de 150 ; NE rejoint le plus proche (C, 7) ; SO reste (8)
+    assert!(ids.contains(&("FRAPPE-C", 7)) && ids.contains(&("FRAPPE-SO", 8)), "{ids:?}");
+    // chasse : S (2) fusionne dans C (6) → 8, nommé par la zone la plus lourde
+    assert!(ids.contains(&("CHASSE-C", 8)), "{ids:?}");
+    assert_eq!(gs.len(), 3);
+    assert!(gs.iter().all(|g| g.r >= 60.0 && g.r <= 200.0));
+}
+
+#[test]
+fn air_deficit_decision_agrees_with_ode() {
+    // même escadrille de frappe (hp 400, dps 30) contre une défense anti-air (hp 300, dps 20), part vue 100 %
+    for (own, aa) in [(8.0, 16.0), (12.0, 12.0), (20.0, 8.0), (10.0, 30.0)] {
+        let a = Side { n: own, hp: own * 400.0, dps: own * 30.0 };
+        let b = Side { n: aa, hp: aa * 300.0, dps: aa * 20.0 };
+        let (fa, fb) = ode(a, b);
+        let mut t = Tracker::new(true);
+        air_feed(&mut t, 0.0, &air_intel(own, aa, 1.0), 0, 0);
+        let e = &t.last[0];
+        assert_eq!(e.id, "FRAPPE-NE");
+        assert!((e.ratio - ratio(a, b)).abs() < 1e-9);
+        // en déficit seulement si l'intégration donne la défaite (ou un gain trop mince pour passer le seuil d'entrée)
+        if e.deficit {
+            assert!(e.ratio < e.th.enter);
+        }
+        if fa <= 0.0 {
+            assert!(e.deficit, "own {own} contre {aa} : l'escadrille perd, le pont doit le voir");
+        }
+        if fb <= 0.0 && e.ratio >= e.th.enter {
+            assert!(!e.deficit);
+        }
+    }
+}
+
+#[test]
+fn air_retreat_lifecycle_without_timer() {
+    let mut t = Tracker::new(true);
+    air_feed(&mut t, 0.0, &air_intel(6.0, 16.0, 1.0), 0, 0);
+    assert_eq!(t.deficits().len(), 1);
+    let e = t.start(0.0, Some("frappe-ne")).unwrap();
+    t.ack(&e.id);
+    assert_eq!(e.role, "frappe");
+    assert!(t.is_active("FRAPPE-NE"));
+    // l'anti-air n'est plus vu : la menace figée reste, pas de sortie
+    air_feed(&mut t, 5.0, &air_intel(6.0, 0.0, 1.0), 0, 0);
+    let up = air_feed(&mut t, 10.0, &air_intel(6.0, 0.0, 1.0), 0, 0);
+    assert!(up.ends.is_empty() && t.is_active("FRAPPE-NE"));
+    // l'escadrille se reforme (20 contre la menace figée de 16 anti-air estimés) : sortie sur 2 mesures
+    air_feed(&mut t, 15.0, &air_intel(20.0, 0.0, 1.0), 0, 0);
+    let up = air_feed(&mut t, 20.0, &air_intel(20.0, 0.0, 1.0), 0, 0);
+    assert_eq!(up.ends.len(), 1);
+    assert!(!t.is_active("FRAPPE-NE"));
+}
+
+#[test]
+fn air_group_below_minimum_is_ignored_and_ground_tracker_ignores_air() {
+    let mut t = Tracker::new(true);
+    air_feed(&mut t, 0.0, &air_intel(3.0, 16.0, 1.0), 0, 0);
+    assert!(t.last.is_empty(), "3 unités < {AIR_MIN_UNITS}, aucun groupe voisin à fusionner");
+    let mut g = Tracker::default();
+    feed(&mut g, 0.0, &air_intel(8.0, 16.0, 1.0), 0, 0);
+    assert!(g.last.is_empty(), "le suivi terrestre ne voit que les unités terrestres");
+}
+
+#[test]
+fn air_estimate_stays_fuzzy_only_through_vision_share() {
+    // aucune perturbation : le même relevé donne le même rapport ; seule la part vue le change
+    let mut a = Tracker::new(true);
+    let mut b = Tracker::new(true);
+    air_feed(&mut a, 0.0, &air_intel(10.0, 10.0, 0.5), 0, 0);
+    air_feed(&mut b, 0.0, &air_intel(10.0, 10.0, 0.5), 0, 0);
+    assert_eq!(a.last[0].ratio, b.last[0].ratio);
+    air_feed(&mut b, 5.0, &air_intel(10.0, 10.0, 1.0), 0, 0);
+    assert!(b.last[0].ratio > a.last[0].ratio);
+}
+
+#[test]
+fn deficit_entry_triggers_urgent_point_until_state_changes() {
+    // 12 contre 24 : Lanchester linéaire donne R = 0,5, l'ODE confirme que le groupe perd
+    let (a, b) = (side(12.0, 300.0, 20.0), side(24.0, 300.0, 20.0));
+    let (fa, fb) = ode(a, b);
+    assert!(fa < fb && ratio(a, b) < 1.0);
+    let mut t = Tracker::default();
+    let up = feed(&mut t, 0.0, &intel(12.0, 24.0, 1.0), 0, 0);
+    let pending = up.entered.clone();
+    assert_eq!(pending, vec!["NE".to_string()]);
+    // tant que l'état dure, le groupe reste dû ; aucun délai en jeu
+    feed(&mut t, 5.0, &intel(12.0, 24.0, 1.0), 0, 0);
+    assert_eq!(still_in_deficit(&pending, &[&t]), pending);
+    // repli commencé : le point n'est plus dû (le repli est déjà décidé)
+    { let e = t.start(5.0, Some("NE")).unwrap(); t.ack(&e.id); }
+    assert!(still_in_deficit(&pending, &[&t]).is_empty());
+}
+
+#[test]
+fn deficit_entry_is_dropped_when_group_recovers() {
+    let mut t = Tracker::default();
+    let pending = feed(&mut t, 0.0, &intel(12.0, 24.0, 1.0), 0, 0).entered;
+    // renfort 30 contre 24 : R = 1,25, au-dessus de la sortie, l'état revient à stable
+    feed(&mut t, 5.0, &intel(30.0, 24.0, 1.0), 0, 0);
+    feed(&mut t, 10.0, &intel(30.0, 24.0, 1.0), 0, 0);
+    assert!(still_in_deficit(&pending, &[&t]).is_empty());
+}
+
+// ---- partie 28254878 : repli demandé mais impossible, relevés désynchronisés ----
+
+fn intel_free(own_n: f64, enemy_n: f64, free: i64) -> Value {
+    let mut v = intel(own_n, enemy_n, 1.0);
+    v["forces"][0]["lfree"] = json!(free);
+    v
+}
+
+#[test]
+fn group_with_too_few_free_units_is_not_proposed() {
+    // 12 contre 24 mesuré, mais 4 unités seulement hors mission : pas de déficit offert, pas d'entrée
+    let mut t = Tracker::default();
+    let up = feed(&mut t, 0.0, &intel_free(12.0, 24.0, 4), 0, 0);
+    assert!(t.deficits().is_empty() && up.entered.is_empty());
+    assert!(t.start(0.0, Some("NE")).unwrap_err().contains("pas en déficit"));
+    // les unités se libèrent : le groupe devient proposable
+    feed(&mut t, 15.0, &intel_free(12.0, 24.0, 9), 0, 0);
+    assert_eq!(t.deficits().len(), 1);
+}
+
+#[test]
+fn refused_retreat_never_happened() {
+    let mut t = Tracker::default();
+    feed(&mut t, 0.0, &intel_free(12.0, 24.0, 8), 0, 0);
+    let e = t.start(0.0, None).unwrap();
+    assert!(t.is_active(&e.id));
+    t.refuse(&e.id);
+    // aucun repli fantôme : pas de fin, pas dans les replis récents (marge d'hystérésis intacte)
+    assert!(!t.is_active(&e.id));
+    let up = feed(&mut t, 15.0, &intel_free(12.0, 24.0, 8), 0, 0);
+    assert!(up.ends.is_empty());
+    // même taille libre : le groupe n'est pas reproposé (pas de boucle de refus)
+    assert!(t.deficits().is_empty());
+    // la taille libre change : il l'est de nouveau, avec la marge de départ
+    feed(&mut t, 30.0, &intel_free(12.0, 24.0, 10), 0, 0);
+    let e2 = t.start(30.0, None).unwrap();
+    assert!((e2.th.exit - e2.th.enter - MARGIN_MIN).abs() < 1e-9, "le repli refusé ne compte pas comme un repli récent");
+}
+
+#[test]
+fn unacked_retreat_is_dropped_and_never_ends_on_balance() {
+    let mut t = Tracker::default();
+    feed(&mut t, 0.0, &intel_free(12.0, 24.0, 8), 0, 0);
+    t.start(0.0, None).unwrap();
+    // R très favorable (renfort), mais sans accusé du sim aucune condition de sortie n'est évaluée
+    let a = feed(&mut t, 15.0, &intel_free(40.0, 24.0, 40), 100, 0);
+    assert!(a.ends.is_empty());
+    let b = feed(&mut t, 30.0, &intel_free(40.0, 24.0, 40), 100, 0);
+    assert_eq!(b.ends, vec![End { id: "NE".into(), reason: "sans accusé du sim" }]);
+}
+
+#[test]
+fn nothing_moves_between_power_samples() {
+    // forces seules (pas de mesure de puissance) : ni groupe, ni déficit, ni sortie
+    let mut t = Tracker::default();
+    feed(&mut t, 0.0, &intel(12.0, 24.0, 1.0), 0, 0);
+    { let e = t.start(0.0, None).unwrap(); t.ack(&e.id); }
+    let mut only_forces = intel(30.0, 0.0, 1.0);
+    only_forces.as_object_mut().unwrap().remove("power");
+    for k in 1..6 {
+        let up = feed(&mut t, k as f64 * 5.0, &only_forces, 0, 0);
+        assert_eq!(up, Update::default());
+    }
+    assert!(t.is_active("NE") && t.last.len() == 1);
+}
+
+#[test]
+fn small_ground_groups_join_the_nearest_group() {
+    let v = json!({
+        "forces": [
+            { "zone": "NE", "land": 14, "x": 800.0, "z": 100.0, "gr": 10.0 },
+            { "zone": "SO", "land": 3, "x": 100.0, "z": 900.0, "gr": 5.0 },
+            { "zone": "O", "land": 4, "x": 120.0, "z": 500.0, "gr": 5.0 }
+        ],
+        "power": { "c": { "sol": 1.0 }, "zones": [] }
+    });
+    let g = groups(&parse_forces(&v), &parse_power(&v).unwrap());
+    // SO (3) se joint à O (4, le plus proche) puis le groupe de 7 reste séparé de NE (14)
+    assert_eq!(g.len(), 2);
+    assert_eq!(g[0].land, 14);
+    assert_eq!(g[1].land, 7);
+}
+
+#[test]
+fn group_existence_changes_are_reported_once() {
+    let kinds = |u: &Update| u.changes.iter().map(|c| (c.id.clone(), c.kind, c.n, c.absorbed)).collect::<Vec<_>>();
+    let mut t = Tracker::default();
+    let up = feed(&mut t, 0.0, &intel(12.0, 0.0, 1.0), 0, 0);
+    assert_eq!(kinds(&up), vec![("NE".to_string(), "formé", 12, 0)]);
+    // même groupe au relevé suivant : rien à journaliser
+    assert!(feed(&mut t, 5.0, &intel(12.0, 0.0, 1.0), 0, 0).changes.is_empty());
+    // plus de terrestre : le groupe disparaît, avec ses dernières unités
+    let gone = json!({ "forces": [], "power": { "c": { "sol": 1.0 }, "zones": [] } });
+    assert_eq!(kinds(&feed(&mut t, 10.0, &gone, 0, 0)), vec![("NE".to_string(), "disparu", 12, 0)]);
+}
+
+#[test]
+fn small_group_absorbed_is_reported_as_fusion_once() {
+    let with_small = |small: i64| {
+        json!({
+            "forces": [
+                { "zone": "C", "land": 10, "x": 400.0, "z": 400.0, "gr": 15.0 },
+                { "zone": "SO", "land": small, "x": 100.0, "z": 900.0, "gr": 5.0 }
+            ],
+            "power": { "c": { "sol": 1.0 }, "zones": [] }
+        })
+    };
+    let mut t = Tracker::default();
+    feed(&mut t, 0.0, &with_small(0), 0, 0);
+    let up = feed(&mut t, 5.0, &with_small(4), 0, 0);
+    assert_eq!(up.changes.len(), 1);
+    assert_eq!((up.changes[0].id.as_str(), up.changes[0].kind, up.changes[0].n, up.changes[0].absorbed), ("C", "fusion", 14, 4));
+    assert!(feed(&mut t, 10.0, &with_small(4), 0, 0).changes.is_empty(), "l'absorption continue : pas de nouvelle ligne");
+}
+
+#[test]
+fn air_small_group_absorbed_is_reported() {
+    let v = json!({
+        "forces": [
+            { "zone": "C", "ac": 6, "acx": 400.0, "acz": 400.0 },
+            { "zone": "S", "ac": 2, "acx": 450.0, "acz": 900.0 }
+        ],
+        "power": { "c": { "sol": 1.0 }, "zones": [] }
+    });
+    let mut t = Tracker::new(true);
+    let up = air_feed(&mut t, 0.0, &v, 0, 0);
+    let c = up.changes.iter().find(|c| c.id == "CHASSE-C").expect("groupe formé");
+    assert_eq!((c.kind, c.n, c.absorbed), ("formé", 8, 2));
+}
+
+#[test]
+fn vanished_group_names_its_successor_or_none() {
+    // FRAPPE-C (5 unités) disparaît ; FRAPPE-NE (6) est plus loin que merge_dist × 1,5 → aucun successeur
+    let v = |zones: &[(&str, i64, f64, f64)]| {
+        json!({
+            "forces": zones.iter().map(|(z, n, x, zz)| json!({ "zone": z, "af": n, "afx": x, "afz": zz })).collect::<Vec<_>>(),
+            "power": { "c": { "sol": 1.0 }, "zones": [] }
+        })
+    };
+    let mut t = Tracker::new(true);
+    air_feed(&mut t, 0.0, &v(&[("C", 5, 400.0, 400.0), ("NE", 6, 900.0, 100.0)]), 0, 0);
+    let up = air_feed(&mut t, 5.0, &v(&[("NE", 6, 900.0, 100.0)]), 0, 0);
+    let c = up.changes.iter().find(|c| c.kind == "disparu").expect("disparu");
+    assert_eq!((c.id.as_str(), c.successor.clone()), ("FRAPPE-C", None));
+    // renommage : même position, autre zone la plus lourde → même groupe, même uid, rien à journaliser
+    let mut t = Tracker::new(true);
+    air_feed(&mut t, 0.0, &v(&[("C", 5, 400.0, 400.0)]), 0, 0);
+    let uid = t.uid("FRAPPE-C").to_string();
+    let up = air_feed(&mut t, 5.0, &v(&[("E", 5, 410.0, 400.0)]), 0, 0);
+    assert!(up.changes.is_empty());
+    assert_eq!((uid.as_str(), t.uid("FRAPPE-E")), ("A1", "A1"));
+    // absorption par un voisin : le disparu nomme son successeur, avec son uid ; le successeur existant garde le sien
+    let mut t = Tracker::new(true);
+    air_feed(&mut t, 0.0, &v(&[("C", 5, 400.0, 400.0), ("E", 6, 600.0, 400.0)]), 0, 0);
+    let up = air_feed(&mut t, 5.0, &v(&[("E", 11, 600.0, 400.0)]), 0, 0);
+    let c = up.changes.iter().find(|c| c.kind == "disparu").expect("disparu");
+    assert_eq!((c.id.as_str(), c.uid.as_str(), c.successor.as_deref(), c.successor_uid.as_deref()), ("FRAPPE-C", "A2", Some("FRAPPE-E"), Some("A1")));
+}
+
+#[test]
+fn group_uid_is_stable_across_renames_and_new_after_a_gap() {
+    let mut t = Tracker::default();
+    feed(&mut t, 0.0, &intel(12.0, 0.0, 1.0), 0, 0);
+    assert_eq!(t.uid("NE"), "G1");
+    feed(&mut t, 5.0, &intel(12.0, 0.0, 1.0), 0, 0);
+    assert_eq!(t.uid("NE"), "G1", "même groupe, même uid");
+    let gone = json!({ "forces": [], "power": { "c": { "sol": 1.0 }, "zones": [] } });
+    feed(&mut t, 10.0, &gone, 0, 0);
+    // le groupe se reforme sous le même nom : c'est un nouveau groupe, donc un nouvel uid
+    let up = feed(&mut t, 15.0, &intel(12.0, 0.0, 1.0), 0, 0);
+    assert_eq!((up.changes[0].kind, up.changes[0].uid.as_str(), t.uid("NE")), ("formé", "G2", "G2"));
+}
+
 // ---- repli naval (issue #110) ----
 
 fn nz(pond: i64, zone: &str, n: i64, pos: (f64, f64), sea: (Side, Side), sub: (Side, Side), asw: (Side, Side)) -> Value {
@@ -373,7 +696,7 @@ fn fleet_ratio_matches_linear_ode_surface() {
         let (fa, fb) = ode(a, b);
         assert!((g.ratio - ratio(a, b)).abs() < 1e-9, "{own} contre {en}");
         assert_eq!(g.ratio > 1.0, fa > fb, "{own} contre {en} : R={}", g.ratio);
-        assert_eq!(g.domain, Domain::Naval);
+        assert_eq!(g.role, "mer");
         assert_eq!(g.id, "M1-SE");
     }
 }
@@ -456,42 +779,61 @@ fn fleets_of_different_ponds_never_merge_or_share_enemies() {
 
 #[test]
 fn naval_lifecycle_uses_same_fsm_as_land() {
-    let mut t = Tracker::default();
+    let mut t = Tracker::naval();
     let up = feed(&mut t, 0.0, &sea_fight(12.0, 24.0, 1.0), 0, 0);
     assert_eq!(up.entered, vec!["M1-SE".to_string()]);
     feed(&mut t, 5.0, &sea_fight(12.0, 24.0, 1.0), 0, 0);
     assert_eq!(t.auto_candidates(), vec!["M1-SE".to_string()]);
     let e = t.start(5.0, Some("m1-se")).unwrap();
-    assert_eq!((e.domain, e.pond), (Domain::Naval, 1));
-    // même seuil d'entrée que le terrestre pour les mêmes entrées (0,9 + 0,2·(1 - c) avec c = 1)
+    assert_eq!((e.role, e.axis, e.pond), ("mer", "sea", 1));
+    // même seuil d'entrée que le terrestre pour les mêmes entrées (0,9 avec part vue 1)
     assert!((e.th.enter - 0.9).abs() < 1e-9);
     assert!(t.is_active("M1-SE") && t.cap_of("M1-SE").is_some());
+    t.ack("M1-SE");
     // renfort 30 contre 24 : R = 1,25 ≥ sortie 1,2 sur deux relevés
     assert!(feed(&mut t, 15.0, &sea_fight(30.0, 24.0, 1.0), 0, 0).ends.is_empty());
     let b = feed(&mut t, 20.0, &sea_fight(30.0, 24.0, 1.0), 0, 0);
     assert_eq!(b.ends, vec![End { id: "M1-SE".into(), reason: "force reconstituée" }]);
-    // le même scénario terrestre donne la même décision à chaque relevé (seuils alignés)
+    // le même scénario terrestre donne la même décision d'entrée (seuils alignés)
     let mut l = Tracker::default();
     assert_eq!(feed(&mut l, 0.0, &intel(12.0, 24.0, 1.0), 0, 0).entered.len(), 1);
 }
 
 #[test]
-fn land_and_naval_states_stay_separate() {
-    // un groupe terrestre NE et une flotte, proches l'un de l'autre : le repli de l'un ne s'attache pas à l'autre
-    let mut v = intel(12.0, 24.0, 1.0);
-    v["power"]["c"]["nav"] = json!(1.0);
-    v["power"]["navy"] = json!([nz(1, "NE", 12, (710.0, 110.0), (side(12.0, 800.0, 40.0), side(24.0, 800.0, 40.0)), none(), none())]);
-    let mut t = Tracker::default();
-    feed(&mut t, 0.0, &v, 0, 0);
-    assert_eq!(t.last.len(), 2);
-    t.start(0.0, Some("M1-NE")).unwrap();
-    assert!(t.is_active("M1-NE") && !t.is_active("NE"));
-    // la flotte se reconstitue : seule la sienne se termine, le groupe terrestre reste en déficit
-    let mut w = v.clone();
-    w["power"]["navy"][0]["sea"]["o"] = json!({ "n": 40.0, "hp": 32000.0, "dps": 1600.0 });
-    w["power"]["navy"][0]["n"] = json!(40);
-    feed(&mut t, 10.0, &w, 0, 0);
-    let up = feed(&mut t, 15.0, &w, 0, 0);
-    assert_eq!(up.ends, vec![End { id: "M1-NE".into(), reason: "force reconstituée" }]);
-    assert!(t.last.iter().any(|e| e.id == "NE" && e.deficit));
+fn naval_exit_follows_the_entry_axis() {
+    // flotte mixte : les sous-marins perdent (axe asw), la surface gagne ; renfort de surface seulement → pas de sortie
+    let (sea_o, sea_e) = (side(10.0, 800.0, 40.0), side(10.0, 800.0, 20.0));
+    let (sub_o, asw_e) = (side(6.0, 400.0, 30.0), side(12.0, 800.0, 40.0));
+    let mk = |sea_n: f64| {
+        navy_intel(1.0, vec![nz(3, "S", 16, (400.0, 900.0), (side(sea_n, 800.0, 40.0), sea_e), (sub_o, Side::default()), (Side::default(), asw_e))])
+    };
+    let mut t = Tracker::naval();
+    feed(&mut t, 0.0, &mk(10.0), 0, 0);
+    let e = t.start(0.0, None).unwrap();
+    assert_eq!(e.axis, "asw");
+    t.ack(&e.id);
+    for k in 1..5 {
+        let u = feed(&mut t, 10.0 * k as f64, &mk(40.0), 0, 0);
+        assert!(u.ends.is_empty(), "la surface renforcée ne règle pas le déficit sous-marin");
+    }
+    let _ = sea_o;
+}
+
+#[test]
+fn threat_refresh_reads_navy_zones() {
+    let p = parse_power(&sea_fight(12.0, 24.0, 1.0)).unwrap();
+    let near = vec!["1:sea:SE".to_string(), "1:sea:C".to_string(), "2:sea:SE".to_string(), "1:asw:SE".to_string()];
+    assert_eq!(p.seen_near(&near).n, 24.0, "bassin 1, classe sea : 24 ; ni bassin 2 ni asw ne comptent");
+    assert_eq!(p.seen_near(&["SE".to_string()]).n, 0.0, "une zone seule est terrestre");
+}
+
+#[test]
+fn small_fleet_merge_is_counted_as_absorbed() {
+    let sea = |n: f64| (side(n, 800.0, 40.0), Side::default());
+    let v = navy_intel(1.0, vec![
+        nz(1, "NE", 10, (700.0, 100.0), sea(10.0), none(), none()),
+        nz(1, "SO", 3, (100.0, 900.0), sea(3.0), none(), none()),
+    ]);
+    let g = &navy::fleets(&parse_power(&v).unwrap())[0];
+    assert_eq!((g.land, g.absorbed), (13, 3));
 }

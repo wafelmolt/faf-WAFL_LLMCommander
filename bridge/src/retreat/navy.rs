@@ -60,6 +60,8 @@ pub fn parse(power: &Value) -> Vec<NavyZone> {
 struct Fleet {
     pond: i64,
     members: Vec<usize>,
+    /// navires de petites flottes fusionnées dans celle-ci
+    absorbed: i64,
 }
 
 fn weight(z: &NavyZone) -> f64 {
@@ -118,7 +120,7 @@ fn clusters(zs: &[NavyZone]) -> Vec<Fleet> {
         }
         done.push(comp[a]);
         let members = idx.iter().zip(&comp).filter(|(_, c)| **c == comp[a]).map(|(m, _)| *m).collect();
-        fleets.push(Fleet { pond: zs[i].pond, members });
+        fleets.push(Fleet { pond: zs[i].pond, members, absorbed: 0 });
     }
     // petites flottes : fusion avec la plus proche de même rôle dans le bassin, la plus petite d'abord
     loop {
@@ -137,7 +139,9 @@ fn clusters(zs: &[NavyZone]) -> Vec<Fleet> {
             })
             .min_by_key(|(_, _, n)| *n);
         let Some((k, t, _)) = small else { break };
+        let units = count(zs, &fleets[k]);
         let moved = std::mem::take(&mut fleets[k].members);
+        fleets[t].absorbed += fleets[k].absorbed + units;
         fleets[t].members.extend(moved);
         fleets.remove(k);
     }
@@ -165,46 +169,55 @@ pub fn fleets(power: &Power) -> Vec<Group> {
             .fold(0.0, f64::max)
             .clamp(R_MIN, NAVY_R_MAX);
         let heavy = f.members.iter().max_by_key(|&&m| zs[m].n).map(|&m| zs[m].zone.clone()).unwrap_or_default();
-        let mut near: Vec<&str> = Vec::new();
+        let mut near_z: Vec<&str> = Vec::new();
         for &m in &f.members {
             for nz in around(&zs[m].zone) {
-                if !near.contains(&nz) {
-                    near.push(nz);
+                if !near_z.contains(&nz) {
+                    near_z.push(nz);
                 }
             }
         }
         let own = |g: fn(&NavyZone) -> Side| sum(f.members.iter().map(|&m| g(&zs[m])));
         let seen = |g: fn(&NavyZone) -> Side| {
-            sum(zs.iter().filter(|e| e.pond == f.pond && near.contains(&e.zone.as_str())).map(g))
+            sum(zs.iter().filter(|e| e.pond == f.pond && near_z.contains(&e.zone.as_str())).map(g))
         };
         let (own_sea, own_sub) = (own(|e| e.sea.0), own(|e| e.sub.0));
         let (en_sea, en_asw) = (seen(|e| e.sea.1), seen(|e| e.asw.1));
-        let (est_sea, est_asw) = (en_sea.scale(1.0 / conf), en_asw.scale(1.0 / conf));
-        let mut ratios = Vec::new();
-        let mut seen_n = Side::default();
-        let mut est_n = Side::default();
+        // axes définis : les deux camps ont la classe. Le plus défavorable fait foi (sans axe : surface, ou sous-marins si seuls)
+        let mut axes: Vec<(&'static str, Side, Side)> = Vec::new();
         if own_sea.n > 0.0 && en_sea.n > 0.0 {
-            ratios.push(ratio(own_sea, est_sea));
-            seen_n.add(en_sea);
-            est_n.add(est_sea);
+            axes.push(("sea", own_sea, en_sea));
         }
         if own_sub.n > 0.0 && en_asw.n > 0.0 {
-            ratios.push(ratio(own_sub, est_asw));
-            seen_n.add(en_asw);
-            est_n.add(est_asw);
+            axes.push(("asw", own_sub, en_asw));
         }
-        let worst = ratios.into_iter().fold(f64::INFINITY, f64::min);
+        let worst = axes
+            .iter()
+            .copied()
+            .min_by(|a, b| {
+                ratio(a.1, a.2.scale(1.0 / conf)).partial_cmp(&ratio(b.1, b.2.scale(1.0 / conf))).unwrap_or(std::cmp::Ordering::Equal)
+            })
+            .unwrap_or(if own_sea.n > 0.0 { ("sea", own_sea, Side::default()) } else { ("asw", own_sub, Side::default()) });
+        let (axis, own_axis, seen_axis) = worst;
+        let est = seen_axis.scale(1.0 / conf);
         out.push(Group {
-            domain: Domain::Naval,
-            pond: f.pond,
             id: format!("M{}-{}", f.pond, heavy),
             x,
             z,
             r,
             land: n,
-            seen: seen_n,
-            est: est_n,
-            ratio: worst,
+            free: n,
+            absorbed: f.absorbed,
+            role: "mer",
+            own: own_axis,
+            near: near_z.iter().map(|nz| format!("{}:{axis}:{nz}", f.pond)).collect(),
+            seen: seen_axis,
+            est,
+            ratio: ratio(own_axis, est),
+            axis,
+            own_sea,
+            own_sub,
+            pond: f.pond,
         });
     }
     out.sort_by(|a, b| b.land.cmp(&a.land));

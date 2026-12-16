@@ -385,7 +385,8 @@ Une orientation déjà en cours (voir « Tes leviers ») n'a pas à être renouv
 Ne change pas d'avis sans fait nouveau par rapport à tes décisions récentes (voir le chat). \
 Aucun don ni aucune autre action n'est possible ici : n'en promets pas.",
         Scope::Signal => "SIGNAL D'UN JOUEUR : ton pilote DLAI exécute déjà ce signal avec tes unités, \
-ne redonne pas l'ordre. Réponds avec dire en UNE phrase courte à ce joueur : ce que tu sais de la zone d'après l'état \
+ne redonne pas l'ordre. La ligne « ORDRE DLAI » de la question dit ce qu'il a réellement fait : décris-le sans le contredire. \
+Réponds avec dire en UNE phrase courte à ce joueur : cet ordre, puis ce que tu sais de la zone d'après l'état \
 (ennemis repérés, ou rien de repéré), ou une réserve utile. Si le signal le justifie vraiment, tu peux ajuster :\n\
 - [[production terre|air|mer|tech|rush|defense|normale MINUTES]] (10 min au plus)\n\
 - [[posture rush|tech|tortue|contre MINUTES]] (10 min au plus)\n\
@@ -576,14 +577,29 @@ numéro de blob) et justifiée par ce que TON équipe a vu. Une toutes les 30 s 
     });
     let repli = json!({
         "name": "repli",
-        "description": "Replie UN groupe de tes unités terrestres (vers ta base) ou UNE flotte (vers un port allié du même bassin) qui perd (voir « Groupes » dans « Tes leviers » : \
+        "description": "Replie vers ta base UN groupe de tes unités terrestres ou aériennes, ou UNE flotte (vers un port allié du même bassin), qui perd (voir « Groupes » dans « Tes leviers » : \
     seuls les groupes et flottes en déficit sont proposés). Le jeu mesure le rapport de force du groupe contre l'ennemi estimé ; \
     le repli s'arrête de lui-même quand le groupe est reconstitué, que la menace est levée ou que le bilan se renverse : \
     il n'y a pas de durée à donner. Sans groupe : si la part des unités en déficit le justifie (voir « Groupes »), c'est un repli général (tous les groupes en déficit, posture tortue et production défense, rétablies à la fin) ; sinon le groupe le plus faible. Les unités déjà en mission ne sont pas prises.",
         "parameters": {
             "type": "object",
             "properties": {
-                "groupe": { "type": "string", "description": "nom du groupe tel qu'écrit dans « Groupes » : zone la plus lourde (NE, C…) ou flotte (M3-NE)" },
+                "groupe": { "type": "string", "description": "nom du groupe tel qu'écrit dans « Groupes » : une zone (NE, C…) pour le sol, CHASSE-NE ou FRAPPE-C… pour l'air (chasse = anti-air, frappe = bombardiers et canonnières), M3-NE… pour une flotte (bassin d'eau 3)" },
+            },
+            "additionalProperties": false,
+        }
+    });
+    let attaque = json!({
+        "name": "attaque",
+        "description": "Envoie UN groupe de tes unités terrestres attaquer en marche agressive (voir « Groupes » dans « Tes leviers » : \
+    seuls les groupes qui PEUVENT ATTAQUER sont proposés, avec leur cible). Le pont n'accepte que si le rapport de force du groupe \
+    contre l'ennemi estimé de la cible dépasse le seuil d'engagement (au-dessus du seuil de repli). L'attaque s'arrête d'elle-même : \
+    cible détruite ou perdue de vue, passage au repli si le groupe perd, ou groupe disparu ; il n'y a pas de durée à donner. \
+    Sans groupe : le plus favorable. Les unités déjà en mission ne sont pas prises.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "groupe": { "type": "string", "description": "nom du groupe tel qu'écrit dans « Groupes » (une zone : NE, C…)" },
             },
             "additionalProperties": false,
         }
@@ -592,6 +608,7 @@ numéro de blob) et justifiée par ce que TON équipe a vu. Une toutes les 30 s 
         Scope::Request => vec![
             ordre(&["defendre", "tenir", "frapper"]),
             repli,
+            attaque.clone(),
             eclaireur,
             don,
             production,
@@ -603,7 +620,7 @@ numéro de blob) et justifiée par ce que TON équipe a vu. Une toutes les 30 s 
             consigne.clone(),
         ],
         Scope::Alert => vec![ordre(&["defendre", "frapper"]), repli, consigne.clone()],
-        Scope::Review => vec![ordre(&["frapper"]), repli, eclaireur, production, posture, acu, eco, recherche, role, consigne],
+        Scope::Review => vec![ordre(&["frapper"]), repli, attaque, eclaireur, production, posture, acu, eco, recherche, role, consigne],
         Scope::Signal => vec![repli, production, posture, acu, eco, recherche, role],
         Scope::Feat => Vec::new(),
     };
@@ -645,6 +662,7 @@ pub fn tool_to_tag(name: &str, args: &Value) -> Result<String, String> {
         },
         "eclaireur" => format!("eclaireur {}", s("zone").ok_or("zone manquante")?),
         "repli" => format!("repli {}", s("groupe").unwrap_or("")).trim().to_string(),
+        "attaque" => format!("attaque {}", s("groupe").unwrap_or("")).trim().to_string(),
         "don" => {
             let mut t = format!("donner {}", s("ressource").ok_or("ressource manquante")?);
             if let Some(m) = n("montant") {
@@ -729,7 +747,7 @@ pas un conseil ou une alerte que tu as déjà donnés dans le chat récent : ils
 pub fn help_tools(scope: Scope) -> &'static str {
     match scope {
         Scope::Request => "Leviers : tu agis seulement en appelant les outils fournis (ordre, don, production, posture, recherche), \
-jamais en écrivant une balise. Pour voir une zone mal connue (renseignement faible), l'outil eclaireur y envoie une unité d'éclairage. Un appel est exécuté tout de suite : ne le fais que pour une action que tu fais maintenant, \
+jamais en écrivant une balise. Pour voir une zone mal connue (renseignement faible), l'outil eclaireur y envoie une unité d'éclairage. Le pont éclaire déjà seul les zones où la part vue de l'air est faible quand un éclaireur est libre : n'ajoute le tien que pour un autre besoin. Un appel est exécuté tout de suite : ne le fais que pour une action que tu fais maintenant, \
 jamais pour une proposition ni une condition. Un ordre ou un accord du joueur \
 (« vas-y », « défends ma base ») suffit : exécute-le sans redemander ; annonce ce que tu fais en une phrase (outil dire), sans montant pour un don. Sans demande d'action, n'appelle aucun autre outil que dire. \
 Pour frapper un groupe ennemi vu, donne le numéro de son blob. Aucun autre levier n'existe : pas de repli de l'ACU, de construction ni de micro ; ne dis jamais que tu le fais, \
@@ -765,7 +783,7 @@ tu les engages et tu gagnes des points de recherche ; défendre (zone « base »
 danger est une zone sans ennemi visible, et un ordre défendre immobilise ton groupe 40 s une fois arrivé. Sinon aucun \
 ordre : ton pilote DLAI défend seul. Aucun autre levier n'est permis ici.",
         Scope::Signal => "SIGNAL D'UN JOUEUR : ton pilote DLAI exécute déjà ce signal avec tes unités, ne redonne pas \
-l'ordre. Réponds avec dire en UNE phrase courte à ce joueur : ce que tu sais de la zone d'après l'état (ennemis repérés, ou rien \
+l'ordre. La ligne « ORDRE DLAI » de la question dit ce qu'il a réellement fait : décris-le sans le contredire. Réponds avec dire en UNE phrase courte à ce joueur : cet ordre, puis ce que tu sais de la zone d'après l'état (ennemis repérés, ou rien \
 de repéré), ou une réserve utile. Si le signal le justifie vraiment, tu peux ajuster ta production ou ta posture avec \
 leurs outils. Aucun don ni aucun autre levier ici.",
         Scope::Feat => "HAUT FAIT : personne ne t'a parlé. Réagis en UNE phrase courte et naturelle, sans flatterie \
@@ -782,7 +800,7 @@ mod tests {
     fn pilot_filters_tools() {
         assert!(tool_allowed("m28", "acu"));
         assert!(!tool_allowed("dlai", "eco") && tool_allowed("dlai", "ordre"));
-        for t in ["ordre", "eclaireur", "production", "posture", "acu", "eco", "role", "repli"] {
+        for t in ["ordre", "eclaireur", "production", "posture", "acu", "eco", "role", "repli", "attaque"] {
             assert!(!tool_allowed("vanilla", t), "{t}");
         }
         for t in ["recherche", "don", "dire"] {
@@ -800,6 +818,15 @@ mod tests {
             assert!(tools(sc).iter().any(|t| t["name"] == "repli"), "{sc:?}");
         }
         assert!(!tools(Scope::Feat).iter().any(|t| t["name"] == "repli"));
+    }
+
+    #[test]
+    fn attaque_tool_becomes_tag() {
+        assert_eq!(tool_to_tag("attaque", &json!({ "groupe": "NE" })).unwrap(), "attaque NE");
+        assert_eq!(tool_to_tag("attaque", &json!({})).unwrap(), "attaque");
+        assert!(tools(Scope::Request).iter().any(|t| t["name"] == "attaque"));
+        assert!(tools(Scope::Review).iter().any(|t| t["name"] == "attaque"));
+        assert!(!tools(Scope::Alert).iter().any(|t| t["name"] == "attaque"));
     }
 
     #[test]
@@ -828,7 +855,7 @@ mod tests {
             .map(|t| t["name"].as_str().unwrap().to_string())
             .collect();
         assert_eq!(names, vec!["ordre", "repli", "consigne", "dire"]);
-        assert_eq!(tools(Scope::Review).len(), 11);
+        assert_eq!(tools(Scope::Review).len(), 12);
         let team = with_ia(tools(Scope::Review), &["A".into(), "B".into()]);
         let has_ia = |n: &str| team.iter().find(|t| t["name"] == n).is_some_and(|t| t["parameters"]["properties"]["ia"].is_object());
         assert!(has_ia("ordre") && has_ia("production") && !has_ia("role") && !has_ia("dire") && !has_ia("consigne"));
