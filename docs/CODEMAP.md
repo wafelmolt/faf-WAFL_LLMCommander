@@ -225,6 +225,19 @@ Public/module:
 
 Local: Side::add, Side::scale
 
+### `bridge/src/safety.rs`
+Zone safety and ACU refuge choice (root of the 0.4 sub-project "ACU refuge + great plan", issue #114).
+
+Public/module:
+- `struct ByClass`
+- `struct Place`
+- `pub fn safety(p: &Place) -> f64`
+- `struct Candidate`
+- `struct Refuge`
+- `pub fn choose_refuge(x: f64, z: f64, speed: f64, here: &Place, cands: &[Candidate], current: Option<u32>) -> Option<Refu…`
+
+Local: ByClass::total, ByClass::zip, dist
+
 ### `bridge/src/sesslog.rs`
 Journal par partie : sous le lanceur (`--jeu`), `bridge.log` garde les messages généraux du pont (lancement, arrêt) et, dès que le pont a trouvé la partie en cours, stdout/stderr sont redirigés vers `…
 
