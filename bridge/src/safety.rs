@@ -34,6 +34,9 @@ pub const SAFE_ENTER: f64 = 1.5;
 pub const SAFE_EXIT: f64 = 1.1;
 /// a candidate must beat the current place by this factor to be worth moving to
 pub const IMPROVE: f64 = 1.25;
+/// a refuge farther than this in travel time is no refuge: the ACU would die on the way or cross the map
+/// (game 28278151: median 40-170 s, up to 275 s, for an ACU at 1.7 units/s)
+pub const MAX_ETA_S: f64 = 90.0;
 
 /// Per threat class: land, air, naval (sub-surface counts as naval).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -142,17 +145,21 @@ pub fn choose_refuge(x: f64, z: f64, speed: f64, here: &Place, cands: &[Candidat
         return None;
     }
     let here_s = safety(here);
+    // a place that already holds is not a reason to move
+    if here_s >= SAFE_ENTER {
+        return None;
+    }
     let eval = |c: &Candidate| Refuge { id: c.id, safety: safety(&c.place), eta_s: dist(x, z, c.x, c.z) / speed };
     // keep the previous refuge while it holds
     if let Some(id) = current {
         if let Some(c) = cands.iter().find(|c| c.id == id) {
             let r = eval(c);
-            if r.safety >= SAFE_EXIT && r.safety >= here_s {
+            if r.safety >= SAFE_EXIT && r.safety >= here_s && r.eta_s <= MAX_ETA_S {
                 return Some(r);
             }
         }
     }
-    let mut scored: Vec<Refuge> = cands.iter().map(eval).filter(|r| r.safety > here_s * IMPROVE).collect();
+    let mut scored: Vec<Refuge> = cands.iter().map(eval).filter(|r| r.safety > here_s * IMPROVE && r.eta_s <= MAX_ETA_S).collect();
     // nearest in time among the safe ones, ties on safety
     if let Some(best) = scored
         .iter()
@@ -257,20 +264,20 @@ mod tests {
         let team = serde_json::json!([
             {"k":"acu","o":1,"x":100,"z":100,"danger":{"cl":{"land":5000},"ci":{}}},
             {"k":"base","o":1,"x":110,"z":100,"danger":{"cl":{"land":5000},"ci":{}},"def":{"l":800,"a":0,"n":0,"s":0,"w":0}},
-            {"k":"base","o":3,"x":600,"z":100,"danger":{"cl":{},"ci":{}},"def":{"l":2000,"a":500,"n":0,"s":0,"w":0}},
+            {"k":"base","o":3,"x":230,"z":100,"danger":{"cl":{},"ci":{}},"def":{"l":2000,"a":500,"n":0,"s":0,"w":0}},
         ]);
         let team = team.as_array().unwrap();
         let (r, x, z) = plan(team, 1, 1.7, None).unwrap();
-        assert_eq!((x, z), (600.0, 100.0), "the allied base, not the one the ACU is in");
-        assert!(r.safety >= SAFE_ENTER && (r.eta_s - 500.0 / 1.7).abs() < 1e-6);
+        assert_eq!((x, z), (230.0, 100.0), "the allied base, not the one the ACU is in");
+        assert!(r.safety >= SAFE_ENTER && (r.eta_s - 130.0 / 1.7).abs() < 1e-6);
         // no danger around: stays
         // allied mobile forces at the other base count, and the ACU's own speed is used
         let team2 = serde_json::json!([
             {"k":"acu","o":1,"x":100,"z":100,"spd":3.4,"danger":{"cl":{"land":5000},"ci":{}}},
-            {"k":"base","o":3,"x":600,"z":100,"danger":{"cl":{},"ci":{}},"def":{"l":0},"mob":{"l":4000,"a":0,"n":0}},
+            {"k":"base","o":3,"x":230,"z":100,"danger":{"cl":{},"ci":{}},"def":{"l":0},"mob":{"l":4000,"a":0,"n":0}},
         ]);
         let (r, _, _) = plan(team2.as_array().unwrap(), 1, 1.7, None).unwrap();
-        assert!((r.eta_s - 500.0 / 3.4).abs() < 1e-6, "reported speed wins");
+        assert!((r.eta_s - 130.0 / 3.4).abs() < 1e-6, "reported speed wins");
         let calm = serde_json::json!([{"k":"acu","o":1,"x":100,"z":100,"danger":{}},{"k":"base","o":1,"x":110,"z":100,"danger":{},"def":{"l":800}}]);
         assert!(plan(calm.as_array().unwrap(), 1, 1.7, None).is_none());
         // another army's ACU is not ours
@@ -284,12 +291,24 @@ mod tests {
     #[test]
     fn besieged_acu_leaves_a_base_that_is_not_safe_for_a_nearer_safe_one() {
         let here = Place { enemy_now: c(5000.0, 0.0, 0.0), defense: c(2000.0, 0.0, 0.0), ..Default::default() }; // 0.4
-        let far_safe = cand(1, 800.0, 0.0, 3000.0); // 3.0, 800 away
-        let near_safe = cand(2, 300.0, 0.0, 2000.0); // 2.0, 300 away
-        let near_unsafe = cand(3, 100.0, 0.0, 800.0); // 0.8
+        let far_safe = cand(1, 150.0, 0.0, 3000.0); // 3.0, 150 away
+        let near_safe = cand(2, 60.0, 0.0, 2000.0); // 2.0, 60 away
+        let near_unsafe = cand(3, 20.0, 0.0, 800.0); // 0.8
         let r = choose_refuge(0.0, 0.0, 1.7, &here, &[far_safe, near_safe, near_unsafe], None).unwrap();
         assert_eq!(r.id, 2, "the nearest safe one, not the nearest one, not the safest one");
-        assert!((r.eta_s - 300.0 / 1.7).abs() < 1e-9);
+        assert!((r.eta_s - 60.0 / 1.7).abs() < 1e-9);
+    }
+
+    #[test]
+    fn too_far_or_already_safe_means_stay() {
+        let here = Place { enemy_now: c(5000.0, 0.0, 0.0), defense: c(2000.0, 0.0, 0.0), ..Default::default() }; // 0.4
+        // 400 away at 1.7 = 235 s: out of reach
+        assert_eq!(choose_refuge(0.0, 0.0, 1.7, &here, &[cand(1, 400.0, 0.0, 9000.0)], None), None);
+        // 100 away = 59 s: fine
+        assert!(choose_refuge(0.0, 0.0, 1.7, &here, &[cand(1, 100.0, 0.0, 9000.0)], None).is_some());
+        // the ACU's place holds (ratio 2): stay whatever the candidates
+        let safe = Place { enemy_now: c(1000.0, 0.0, 0.0), defense: c(2000.0, 0.0, 0.0), ..Default::default() };
+        assert_eq!(choose_refuge(0.0, 0.0, 1.7, &safe, &[cand(1, 10.0, 0.0, 9000.0)], None), None);
     }
 
     #[test]
@@ -302,16 +321,16 @@ mod tests {
     #[test]
     fn least_bad_when_none_is_safe_and_hysteresis_keeps_the_choice() {
         let here = Place { enemy_now: c(5000.0, 0.0, 0.0), defense: c(500.0, 0.0, 0.0), ..Default::default() }; // 0.1
-        let a = cand(1, 100.0, 0.0, 2500.0); // 0.5
-        let b = cand(2, 200.0, 0.0, 3500.0); // 0.7 (enemy of the candidate is 1000: ratios are 2.5 and 3.5)
+        let a = cand(1, 50.0, 0.0, 2500.0); // 0.5
+        let b = cand(2, 100.0, 0.0, 3500.0); // 0.7 (enemy of the candidate is 1000: ratios are 2.5 and 3.5)
         let r = choose_refuge(0.0, 0.0, 1.7, &here, &[a.clone(), b.clone()], None).unwrap();
         assert_eq!(r.id, 1, "both are safe against their own 1000 enemy: nearest wins");
         // the previous refuge is kept while it holds, even if another one is now nearer or safer
         let r = choose_refuge(0.0, 0.0, 1.7, &here, &[a, b], Some(2)).unwrap();
         assert_eq!(r.id, 2);
         // ...and dropped when it stops holding (ratio under SAFE_EXIT)
-        let weak = cand(2, 200.0, 0.0, 900.0);
-        let near = cand(1, 100.0, 0.0, 2500.0);
+        let weak = cand(2, 100.0, 0.0, 900.0);
+        let near = cand(1, 50.0, 0.0, 2500.0);
         assert_eq!(choose_refuge(0.0, 0.0, 1.7, &here, &[weak, near], Some(2)).unwrap().id, 1);
     }
 }
