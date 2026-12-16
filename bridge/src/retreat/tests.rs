@@ -663,3 +663,25 @@ fn group_uid_is_stable_across_renames_and_new_after_a_gap() {
     let up = feed(&mut t, 15.0, &intel(12.0, 0.0, 1.0), 0, 0);
     assert_eq!((up.changes[0].kind, up.changes[0].uid.as_str(), t.uid("NE")), ("formé", "G2", "G2"));
 }
+
+#[test]
+fn outmatched_army_on_missions_can_still_retreat_in_general() {
+    // 12 contre 24 mesuré, 2 unités libres seulement : aucun repli de groupe offert, mais l'armée est submergée
+    let mut t = Tracker::default();
+    let up = feed(&mut t, 0.0, &intel_free(12.0, 24.0, 2), 0, 0);
+    assert!(t.deficits().is_empty() && up.entered.is_empty() && !t.last[0].deficit);
+    assert!(t.last[0].measured);
+    assert!(t.share >= t.share_in, "part {} seuil {}", t.share, t.share_in);
+    assert!(t.general_feasible());
+    assert!(t.start(0.0, None).is_err(), "pas de repli de groupe sans unités libres");
+    t.start_general(0.0).unwrap();
+    assert!(t.general_active());
+}
+
+#[test]
+fn unmeasured_enemy_is_neither_measured_nor_general() {
+    // aucun ennemi vu : R n'est pas mesurable, ni déficit ni repli général
+    let mut t = Tracker::default();
+    feed(&mut t, 0.0, &intel_free(12.0, 0.0, 2), 0, 0);
+    assert!(!t.last[0].measured && !t.general_feasible());
+}

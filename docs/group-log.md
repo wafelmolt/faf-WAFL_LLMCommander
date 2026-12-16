@@ -30,3 +30,13 @@ change. Audit XML (`evenement`): optional attributes `uid`, `succ`, `from` (XSD 
 
 Lineage reads from either side: a vanished group says `succ`, the group that took over says `from`.
 Retreat levers still carry the group name (`groupe`); tie a lever to its uid with the `[repli] ... repli` line of the same reading.
+
+## Why a group does not retreat (0.3 patch, issue #191)
+
+| Line | Meaning |
+|---|---|
+| `... groupe [aérien ]<name> non repliable : <k> unités libres[, refusé par le sim] uid=<uid>` | The group is measured in deficit (R under the entry threshold, enemy seen) but a group retreat cannot be offered: fewer free units than the minimum (the others are on a long mission) or the sim refused for this free count. One line per entry into that state. Audit event `non_repliable`. |
+| `[repli] t=<s> <nick> point urgent émis : <names>` | The urgent point (groups entered a deficit) was sent to the LLM. Audit event `urgent`, nature `urgent`. |
+| `[repli] t=<s> <nick> point urgent sauté : LLM occupé\|capacité atteinte : <names>` | A due urgent point did not start (the army's LLM call is in flight, or the global call limit is reached). One line per change of the group set. |
+
+The general retreat share (`share`) now counts every measured deficit, not only groups with enough free units: it is a posture (turtle, defence production, economy), not a move order.

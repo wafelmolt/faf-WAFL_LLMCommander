@@ -143,6 +143,11 @@ struct Limits {
 
 /// Journal de l'existence d'un groupe (formation, fusion de petits amas, disparition) : lu par l'audit
 /// (`audit_repli`) pour juger la fusion des groupes. `air` = « aérien » ou vide.
+/// Pourquoi un groupe en déficit mesuré ne peut pas se replier (lu par l'audit : `raison`).
+fn stuck_reason(free: i64, blocked: bool) -> String {
+    if blocked { format!("refusé par le sim, {free} unités libres") } else { format!("{free} unités libres") }
+}
+
 fn log_group_change(now_s: f64, nick: &str, air: &str, c: &retreat::Change) {
     let more = match (c.kind, &c.successor) {
         ("fusion", _) => format!(", {} unités absorbées", c.absorbed),
@@ -587,6 +592,8 @@ struct Bridge {
     spent: f64,
     requests: u64,
     warned_unknown_cost: bool,
+    /// codes d'erreur d'appel déjà annoncés dans le chat (une alerte par code et par partie)
+    llm_alerted: HashSet<String>,
     /// dernière question adressée au LLM, par joueur
     last_ask: HashMap<String, Instant>,
     /// signaux de joueurs en attente de l'ordre de DLAI (issue #122)
@@ -631,6 +638,8 @@ struct Bridge {
     attack: HashMap<i64, attack::Tracker>,
     /// groupes entrés en déficit dont le point urgent n'est pas encore parti, par IA (issue #134)
     deficit_due: HashMap<i64, Vec<String>>,
+    /// groupes pour lesquels un point urgent sauté a déjà été journalisé (une ligne par changement)
+    urgent_skipped: HashMap<i64, Vec<String>>,
     llm_fail: HashMap<i64, Instant>,
     /// modèles dont la proposition `reasoning` a déjà été écrite pendant cette session
     reasoning_hinted: std::collections::HashSet<String>,
@@ -893,6 +902,7 @@ impl Bridge {
         self.live = false;
         self.review_text.clear();
         self.acted.clear();
+        self.llm_alerted.clear();
         self.current.clear();
         self.alert_at.clear();
         self.pending_pings.clear();
@@ -2750,7 +2760,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                     .filter(|t| !(no_scout && t["name"] == "eclaireur"))
                     // repli : seulement si un groupe de l'IA est en déficit (faisabilité calculée par le pont)
                     .filter(|t| t["name"] != "attaque" || self.attack.get(&army).is_some_and(|a| !a.eligibles().is_empty()))
-                    .filter(|t| t["name"] != "repli" || [&self.retreat, &self.retreat_air].iter().any(|m| m.get(&army).is_some_and(|r| !r.deficits().is_empty())))
+                    .filter(|t| t["name"] != "repli" || [&self.retreat, &self.retreat_air].iter().any(|m| m.get(&army).is_some_and(|r| !r.deficits().is_empty() || r.general_feasible())))
                     // pas de consigne en chaîne ; pas de don à un humain pour une consigne d'IA
                     .filter(|t| !(ask_internal && (t["name"] == "consigne" || t["name"] == "don")))
                     .filter(|t| duo || t["name"] != "consigne")
@@ -3160,6 +3170,9 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             for c in &up.changes {
                 log_group_change(now_s, &nick, "", c);
             }
+            for (id, free, blocked) in &up.stuck {
+                println!("[repli] t={now_s:.0} {nick} groupe {id} non repliable : {} (uid={})", stuck_reason(*free, *blocked), self.retreat[&army].uid(id));
+            }
             for id in &up.left {
                 println!("[repli] t={now_s:.0} {nick} groupe {id} sorti du déficit uid={}", tr.uid(id));
             }
@@ -3195,7 +3208,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 || self.rate_until.is_some_and(|t| Instant::now() < t);
             if failing {
                 let tr = &self.retreat[&army];
-                if tr.general_feasible() && !tr.auto_candidates().is_empty() {
+                if tr.general_feasible() {
                     let _ = self.start_general(army, "sans LLM");
                 } else {
                     for id in tr.auto_candidates() {
@@ -3266,6 +3279,18 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         }
     }
 
+    /// Un point urgent dû n'est pas parti (LLM occupé, capacité) : une ligne par changement de groupes concernés,
+    /// pour l'audit (`audit_repli`, évènement `urgent`). N'agit sur rien.
+    fn note_urgent_skipped(&mut self, ai: i64, why: &str) {
+        let due = self.deficits_due(ai);
+        if due.is_empty() {
+            self.urgent_skipped.remove(&ai);
+        } else if self.urgent_skipped.get(&ai) != Some(&due) {
+            println!("[repli] t={} {} point urgent sauté : {why} : {}", self.game_tick / 10, self.nick(ai), due.join(", "));
+            self.urgent_skipped.insert(ai, due);
+        }
+    }
+
     /// Groupes de `ais` encore en déficit sans repli : purge les autres (sortis, détruits, repliés).
     fn deficits_due(&mut self, ai: i64) -> Vec<String> {
         let pending = self.deficit_due.get(&ai).cloned().unwrap_or_default();
@@ -3290,6 +3315,9 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         }
         for c in &up.changes {
             log_group_change(now_s, &nick, "aérien ", c);
+        }
+        for (id, free, blocked) in &up.stuck {
+            println!("[repli] t={now_s:.0} {nick} groupe aérien {id} non repliable : {} (uid={})", stuck_reason(*free, *blocked), self.retreat_air[&army].uid(id));
         }
         for id in &up.left {
             println!("[repli] t={now_s:.0} {nick} groupe aérien {id} sorti du déficit uid={}", self.retreat_air[&army].uid(id));
@@ -3420,6 +3448,11 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 parts.push(format!(
                     "groupe {} ({} unités) EN DÉFICIT : R {:.2} sous le seuil {:.2} (R = force du groupe ÷ ennemi estimé ; sous 1, il perd) ; outil repli possible",
                     e.id, e.land, e.ratio, e.th.enter
+                ));            } else if e.measured {
+                parts.push(format!(
+                    "groupe {} ({} unités) EN DÉFICIT : R {:.2} sous le seuil {:.2}, mais seulement {} unités libres (les autres sont en mission longue) : repli de ce groupe impossible{}",
+                    e.id, e.land, e.ratio, e.th.enter, e.free,
+                    if e.role.is_empty() { ", le repli général reste possible" } else { "" }
                 ));
             }
         }
@@ -3656,16 +3689,20 @@ choisis une autre cible ou un autre levier (ou attends que sa frappe avance ou e
         let Some(every) = self.cfg.alerts.review else {
             return;
         };
-        if self.at_capacity() {
-            return;
-        }
         let ais: Vec<i64> = self
             .intel
             .iter()
             .filter_map(|t| t["army"].as_i64())
             .collect();
+        if self.at_capacity() {
+            for ai in ais {
+                self.note_urgent_skipped(ai, "capacité atteinte");
+            }
+            return;
+        }
         for ai in ais {
             if self.busy.contains_key(&ai) {
+                self.note_urgent_skipped(ai, "LLM occupé");
                 continue;
             }
             // le premier point arrive un intervalle après le début du suivi
@@ -3696,6 +3733,8 @@ choisis une autre cible ou un autre levier (ou attends que sa frappe avance ou e
                 String::new()
             } else {
                 println!("[stratégie] déficit de {} : point urgent ({})", self.nick(ai), due.join(", "));
+                println!("[repli] t={} {} point urgent émis : {}", self.game_tick / 10, self.nick(ai), due.join(", "));
+                self.urgent_skipped.remove(&ai);
                 format!(" Groupe(s) entré(s) en déficit : {}. Donne un ordre (frappe, défense ou repli) ou dis pourquoi tu n'en donnes pas.", due.join(", "))
             };
             let question = if team_mode {
@@ -4285,6 +4324,26 @@ suis le tableau d'arbitrage."
         );
     }
 
+    /// Clé refusée (401, 402, 403 dont quota journalier) : les IA se taisent, le chat des joueurs le dit
+    /// une fois par code et par partie, au lieu de laisser croire à des pings ou réponses perdus.
+    fn alert_llm_error(&mut self, army: i64, e: &str) {
+        let Some(code) = e.split("HTTP ").nth(1).map(|r| r.chars().take(3).collect::<String>()) else { return };
+        if !matches!(code.as_str(), "401" | "402" | "403") || !self.llm_alerted.insert(code.clone()) {
+            return;
+        }
+        let why = if e.starts_with("quota journalier") { "quota journalier de la clé atteint" } else { "clé refusée" };
+        let text = format!("⚠ Appels LLM refusés (HTTP {code}, {why}) : les IA ne répondent plus.");
+        println!("[alerte] {text}");
+        // chat « tous », porté par une IA qui a un humain dans son équipe (sinon le sim jette le message)
+        let from = self
+            .intel
+            .iter()
+            .filter_map(|t| t["army"].as_i64())
+            .find(|&i| self.team_has_human(i))
+            .unwrap_or(army);
+        self.queue(Action::Say { army: from, text, group: "all" }, None);
+    }
+
     fn on_llm(&mut self, army: i64, chunk: llm::Chunk) {
         match chunk {
             llm::Chunk::Sentence(s) if self.cfg.tools => {
@@ -4329,7 +4388,8 @@ suis le tableau d'arbitrage."
             },
             llm::Chunk::Error(e) => {
                 self.llm_fail.insert(army, Instant::now());
-                eprintln!("[llm] erreur : {e}")
+                eprintln!("[llm] erreur : {e}");
+                self.alert_llm_error(army, &e);
             }
             llm::Chunk::ReasoningRequired { model } => {
                 println!(
@@ -4481,6 +4541,9 @@ suis le tableau d'arbitrage."
                     // une alerte ou un point stratégique sans réponse reste silencieux
                 } else if llm::is_refusal(&stop) {
                     self.say(army, "(je ne peux pas répondre à ça)", None);
+                } else if !spoke && acted {
+                    // levier appliqué sans phrase (outil dire absent) : l'appel a réussi, pas un échec
+                    self.say(army, "(ordre transmis)", None);
                 } else if !spoke {
                     // le joueur doit savoir que son message est arrivé, même sans réponse du LLM
                     self.say(
@@ -5204,6 +5267,7 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         retreat_air: HashMap::new(),
         attack: HashMap::new(),
         deficit_due: HashMap::new(),
+        urgent_skipped: HashMap::new(),
         llm_fail: HashMap::new(),
         reasoning_hinted: Default::default(),
         recent_said: VecDeque::new(),
@@ -5213,6 +5277,7 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         spent: 0.0,
         requests: 0,
         warned_unknown_cost: false,
+        llm_alerted: HashSet::new(),
         last_ask: HashMap::new(),
         spoken: VecDeque::new(),
         marked: HashMap::new(),
