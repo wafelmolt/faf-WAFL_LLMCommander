@@ -395,6 +395,8 @@
                         <xs:attribute name="appelants" type="xs:string" use="required"/>
                         <!-- Coop Patch v13 : dernière estimation temps avant mort / temps de fuite (texte libre, vide sans Coop Patch v13) -->
                         <xs:attribute name="fuite" type="xs:string" use="required"/>
+                        <xs:attribute name="x" type="xs:integer" use="required"/>
+                        <xs:attribute name="z" type="xs:integer" use="required"/>
                       </xs:complexType>
                     </xs:element>
                   </xs:sequence>
