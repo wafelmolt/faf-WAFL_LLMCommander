@@ -237,7 +237,7 @@ Public/module:
 - `struct Refuge`
 - `pub fn choose_refuge(x: f64, z: f64, speed: f64, here: &Place, cands: &[Candidate], current: Option<u32>) -> Option<Refu…`
 - `pub fn place_id(x: f64, z: f64) -> u32`
-- `pub fn plan(team: &[serde_json::Value], army: i64, speed: f64, current: Option<u32>) -> Option<(Refuge, f64, f64)>`
+- `pub fn plan(team: &[serde_json::Value], army: i64, default_speed: f64, current: Option<u32>) -> Option<(Refuge, f64, f64…`
 
 Local: ByClass::total, ByClass::zip, dist
 
@@ -499,6 +499,8 @@ Public/module:
 - `MarkBlobs(i, found)`
 - `DefClass(u)`
 - `DefScan(brain)`
+- `MobScan(brain)`
+- `MobAround(scan, x, z)`
 - `DefAround(scan, x, z)`
 - `AirCat(role)`
 - `Forces(i)`
