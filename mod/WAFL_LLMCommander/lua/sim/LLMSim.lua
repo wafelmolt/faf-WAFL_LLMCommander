@@ -978,6 +978,38 @@ function DefScan(brain)
     return out
 end
 
+-- Forces mobiles alliees de combat de l'armee (masse par classe), pour la tenue d'un lieu. Hors ACU et ingenieurs.
+MOB_MAX_UNITS = 500
+function MobScan(brain)
+    local out = {}
+    local cat = Memo('combat_nosacu', function()
+        return categories.MOBILE * (categories.LAND + categories.NAVAL + categories.AIR)
+            - categories.ENGINEER - categories.COMMAND - Cat('SUBCOMMANDER')
+    end)
+    for n, u in ipairs(brain:GetListOfUnits(cat, false) or {}) do
+        if n > MOB_MAX_UNITS then break end
+        if not u.Dead then
+            local m = Profile(u).m
+            if m > 0 then
+                local pos = u:GetPosition()
+                local c = EntityCategoryContains(categories.AIR, u) and 'a' or EntityCategoryContains(categories.NAVAL, u) and 'n' or 'l'
+                table.insert(out, { c = c, x = pos[1], z = pos[3], m = m })
+            end
+        end
+    end
+    return out
+end
+
+function MobAround(scan, x, z)
+    local d = { l = 0, a = 0, n = 0 }
+    local r2 = DEF_RADIUS * DEF_RADIUS
+    for _, e in ipairs(scan) do
+        if (e.x - x) ^ 2 + (e.z - z) ^ 2 <= r2 then d[e.c] = d[e.c] + e.m end
+    end
+    for key, v in pairs(d) do d[key] = Round(v) end
+    return d
+end
+
 function DefAround(scan, x, z)
     local d = { l = 0, a = 0, n = 0, s = 0, w = 0 }
     local r2 = DEF_RADIUS * DEF_RADIUS
@@ -1269,6 +1301,10 @@ function Poi(i)
                         pcall(function() done = u:GetFractionComplete() >= 1 end)
                         if done then
                             local extra = { hp = Pct(u), m = Profile(u).m }
+                            if k == 'acu' then
+                                local oks, sbp = pcall(u.GetBlueprint, u)
+                                extra.spd = oks and sbp and sbp.Physics and sbp.Physics.MaxSpeed or nil
+                            end
                             local res = Reserve(u)
                             if res and res < 100 then extra.res = Round(res) end
                             table.insert(list, PoiEntry(k, j, pos[1], pos[3], threats, extra))
@@ -1287,8 +1323,8 @@ function Poi(i)
         end
         -- base de depart et postes avances (usines loin de la base, regroupees par zone)
         local bx, bz = StartPos(brain)
-        local dscan = DefScan(brain)
-        if bx then table.insert(team, PoiEntry('base', j, bx, bz, threats, { def = DefAround(dscan, bx, bz) })) end
+        local dscan, mscan = DefScan(brain), MobScan(brain)
+        if bx then table.insert(team, PoiEntry('base', j, bx, bz, threats, { def = DefAround(dscan, bx, bz), mob = MobAround(mscan, bx, bz) })) end
         local far2 = (math.max(w, h) * POSTE_DIST) ^ 2
         local postes, porder = {}, {}
         for _, u in ipairs(brain:GetListOfUnits(Memo('fact_struct', function() return categories.FACTORY * categories.STRUCTURE end), false) or {}) do
@@ -1305,7 +1341,7 @@ function Poi(i)
         table.sort(porder)
         for n = 1, math.min(table.getn(porder), MAX_POI.poste) do
             local pt = postes[porder[n]]
-            table.insert(team, PoiEntry('poste', j, pt.x / pt.n, pt.z / pt.n, threats, { usines = pt.n, def = DefAround(dscan, pt.x / pt.n, pt.z / pt.n) }))
+            table.insert(team, PoiEntry('poste', j, pt.x / pt.n, pt.z / pt.n, threats, { usines = pt.n, def = DefAround(dscan, pt.x / pt.n, pt.z / pt.n), mob = MobAround(mscan, pt.x / pt.n, pt.z / pt.n) }))
         end
     end
     -- cibles ennemies connues : ACU et experimentaux (vus depuis peu), batiments strategiques et

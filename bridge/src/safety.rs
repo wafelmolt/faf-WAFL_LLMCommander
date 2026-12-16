@@ -72,7 +72,7 @@ pub struct Place {
 impl Place {
     /// From a sim POI entry (`danger.cl` / `danger.ci` = enemy mass by class now / incoming, `def` = allied
     /// defenses l/a/n, shield s, walls w). None when the entry carries no `def` (not a base or an advanced post).
-    /// Allied mobile forces are not reported per place yet: `mobile` stays 0 (step 2b).
+    /// `mob` = allied mobile combat value near the place by class (l/a/n), 0 when absent.
     pub fn from_poi(e: &serde_json::Value) -> Option<Place> {
         let d = e.get("def")?;
         let cls = |v: &serde_json::Value| ByClass {
@@ -83,7 +83,7 @@ impl Place {
         Some(Place {
             enemy_now: cls(&e["danger"]["cl"]),
             enemy_incoming: cls(&e["danger"]["ci"]),
-            mobile: ByClass::default(),
+            mobile: e.get("mob").map(|m| ByClass { land: m["l"].as_f64().unwrap_or(0.0), air: m["a"].as_f64().unwrap_or(0.0), naval: m["n"].as_f64().unwrap_or(0.0) }).unwrap_or_default(),
             defense: ByClass { land: d["l"].as_f64().unwrap_or(0.0), air: d["a"].as_f64().unwrap_or(0.0), naval: d["n"].as_f64().unwrap_or(0.0) },
             shield: d["s"].as_f64().unwrap_or(0.0),
             wall: d["w"].as_f64().unwrap_or(0.0),
@@ -178,9 +178,11 @@ pub fn place_id(x: f64, z: f64) -> u32 {
 /// Candidates are the team entries that carry `def` (bases and advanced posts). The ACU's own place is its
 /// danger plus the defenses of the candidate within `DEF_RADIUS` (none in the open).
 /// Returns the refuge and its position, or None (stay, or no ACU in the list).
-pub fn plan(team: &[serde_json::Value], army: i64, speed: f64, current: Option<u32>) -> Option<(Refuge, f64, f64)> {
+pub fn plan(team: &[serde_json::Value], army: i64, default_speed: f64, current: Option<u32>) -> Option<(Refuge, f64, f64)> {
     let acu = team.iter().find(|e| e["k"] == "acu" && e["o"].as_i64() == Some(army))?;
     let (ax, az) = (acu["x"].as_f64()?, acu["z"].as_f64()?);
+    // real speed of the ACU when the sim reports it (`spd`), else the caller's default
+    let speed = acu["spd"].as_f64().filter(|s| *s > 0.0).unwrap_or(default_speed);
     let mut cands = Vec::new();
     let mut here = Place::from_poi(&serde_json::json!({ "danger": acu["danger"], "def": {} }))?;
     let mut near = f64::MAX;
@@ -189,7 +191,7 @@ pub fn plan(team: &[serde_json::Value], army: i64, speed: f64, current: Option<u
         let d = dist(ax, az, x, z);
         if d <= DEF_RADIUS && d < near {
             near = d;
-            here = Place { enemy_now: here.enemy_now, enemy_incoming: here.enemy_incoming, ..Place { defense: place.defense, shield: place.shield, wall: place.wall, ..Default::default() } };
+            here = Place { enemy_now: here.enemy_now, enemy_incoming: here.enemy_incoming, ..place };
         }
         cands.push(Candidate { id: place_id(x, z), x, z, place });
     }
@@ -262,6 +264,13 @@ mod tests {
         assert_eq!((x, z), (600.0, 100.0), "the allied base, not the one the ACU is in");
         assert!(r.safety >= SAFE_ENTER && (r.eta_s - 500.0 / 1.7).abs() < 1e-6);
         // no danger around: stays
+        // allied mobile forces at the other base count, and the ACU's own speed is used
+        let team2 = serde_json::json!([
+            {"k":"acu","o":1,"x":100,"z":100,"spd":3.4,"danger":{"cl":{"land":5000},"ci":{}}},
+            {"k":"base","o":3,"x":600,"z":100,"danger":{"cl":{},"ci":{}},"def":{"l":0},"mob":{"l":4000,"a":0,"n":0}},
+        ]);
+        let (r, _, _) = plan(team2.as_array().unwrap(), 1, 1.7, None).unwrap();
+        assert!((r.eta_s - 500.0 / 3.4).abs() < 1e-6, "reported speed wins");
         let calm = serde_json::json!([{"k":"acu","o":1,"x":100,"z":100,"danger":{}},{"k":"base","o":1,"x":110,"z":100,"danger":{},"def":{"l":800}}]);
         assert!(plan(calm.as_array().unwrap(), 1, 1.7, None).is_none());
         // another army's ACU is not ours
