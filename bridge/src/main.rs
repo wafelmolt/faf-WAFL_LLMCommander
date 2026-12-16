@@ -540,6 +540,8 @@ struct Bridge {
     current: HashMap<i64, Ask>,
     /// dernière alerte automatique, par (IA, base menacée)
     alert_at: HashMap<(i64, i64), Instant>,
+    /// refuge recommandé à l'ACU de chaque IA (id du lieu, envoyé à) : voir safety.rs
+    refuge: HashMap<i64, (u32, Instant)>,
     /// veille des menaces : dernier niveau de danger vu et dernière alerte, par (IA, point clé)
     poi_lvl: HashMap<(i64, String), u64>,
     /// hauts faits : suivi des destructions par armée, et dernière réaction par IA
@@ -3205,6 +3207,45 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                 }
             }
             self.maintain_general(army);
+            self.maintain_refuge(army);
+        }
+    }
+
+    /// Refuge de l'ACU (safety.rs) : le pont le choisit, le sim ne fait que le poser sur l'IA (`brain.WAFL_Refuge`),
+    /// le Coop Patch le lit et retombe sur la base la plus proche s'il est absent ou périmé. Réémis quand il change
+    /// ou toutes les `REFUGE_RENEW` ; retiré (`clear`) quand l'ACU n'a plus besoin de bouger.
+    fn maintain_refuge(&mut self, army: i64) {
+        if self.ai_kind(army) != "m28" {
+            return;
+        }
+        let team = self.intel.iter().find(|t| t["army"] == army).and_then(|t| t["poi"]["team"].as_array().cloned()).unwrap_or_default();
+        let cur = self.refuge.get(&army).copied();
+        match safety::plan(&team, army, ACU_SPEED, cur.map(|c| c.0)) {
+            Some((r, x, z)) => {
+                if cur.is_none_or(|(id, at)| id != r.id || at.elapsed() >= REFUGE_RENEW) {
+                    println!("[refuge] IA {army} : refuge ({x:.0}, {z:.0}), sécurité {:.1}, à {:.0} s", r.safety, r.eta_s);
+                    self.queue(
+                        Action::Lever {
+                            army,
+                            kind: "refuge",
+                            fields: vec![
+                                ("x", format!("{x:.0}")),
+                                ("z", format!("{z:.0}")),
+                                ("safety", format!("{:.1}", r.safety)),
+                                ("minutes", REFUGE_HOLD_MIN.into()),
+                            ],
+                        },
+                        None,
+                    );
+                    self.refuge.insert(army, (r.id, Instant::now()));
+                }
+            }
+            None => {
+                if self.refuge.remove(&army).is_some() {
+                    println!("[refuge] IA {army} : refuge retiré");
+                    self.queue(Action::Lever { army, kind: "refuge", fields: vec![("clear", "1".into())] }, None);
+                }
+            }
         }
     }
 
@@ -5158,6 +5199,12 @@ fn strike_check(sg: &sight::Sight, fields: &[(&str, String)]) -> Option<String> 
     res.err().map(|r| r.text())
 }
 
+/// vitesse de l'ACU pour le temps de trajet vers un refuge (ACU Legacy 1,7 ; le sim ne la remonte pas encore)
+const ACU_SPEED: f64 = 1.7;
+/// un refuge est réémis au bout de ce délai tant qu'il tient (le sim l'expire après `REFUGE_HOLD_MIN`)
+const REFUGE_RENEW: Duration = Duration::from_secs(60);
+const REFUGE_HOLD_MIN: &str = "3";
+
 fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
     let inbox = Inbox::new(cfg.mods.join("WAFL_LLMCommander").join("inbox"));
     let mods_dir = cfg.mods.clone();
@@ -5223,6 +5270,7 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         ai_rr: HashMap::new(),
         promised: HashMap::new(),
         consent: HashMap::new(),
+        refuge: HashMap::new(),
         poi_lvl: HashMap::new(),
         feats: HashMap::new(),
         trade: trade::TradeTrack::default(),

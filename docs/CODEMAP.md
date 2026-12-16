@@ -170,7 +170,7 @@ Local: Provider::endpoint, Provider::body, Provider::base_body, Provider::reques
 ### `bridge/src/main.rs`
 wafl-llm-bridge : pont entre une partie FAF (mod [WAFL] LLM Commander) et un LLM.
 
-Local: Mode, Config, Alerts, Ask, Limits, log_group_change, home, default_logs, default_mods, num, parse_args, StrikeTrack, Ev, PendingPing, InFlight, Bridge, Bridge::army, Bridge::nick, Bridge::push_history, Bridge::push_history_to, Bridge::note, Bridge::team_of, Bridge::team_has_human, Bridge::shown_to_players, Bridge::render_history, Bridge::allied_ais, Bridge::ai_for, Bridge::queue, Bridge::announce_models, Bridge::say, Bridge::flush, Bridge::check_timeouts, Bridge::on_new_game, Bridge::on_line, Bridge::on_lever, Bridge::refuse_host, Bridge::on_consent, Bridge::redact, Bridge::on_event, Bridge::on_signal, Bridge::presence_zones, Bridge::observe_ping_reply, Bridge::poll_pings, Bridge::answer_ping, Bridge::read_aloud, Bridge::on_chat, Bridge::describe_state, Bridge::describe_ally_ais, Bridge::ai_team, Bridge::describe_roles, Bridge::auto_roles, Bridge::role_conflict, Bridge::apply_role, Bridge::ai_kind, Bridge::findings, Bridge::describe_levers, Bridge::team_intel, Bridge::describe_intel, Bridge::describe_arbitrage, Bridge::describe_blobs, Bridge::describe_poi, Bridge::over_limit, Bridge::cost_of, Bridge::ask_llm, Bridge::on_sentence, Bridge::repeats, Bridge::apply_team_tool, Bridge::apply_tag, Bridge::apply_tag_for, Bridge::update_vtargets, Bridge::update_retreats, Bridge::update_attack, Bridge::start_attack, Bridge::note_deficit_entries, Bridge::deficits_due, Bridge::update_air_retreat, Bridge::start_retreat, Bridge::start_general, Bridge::maintain_general, Bridge::describe_groups, Bridge::kills_losses, Bridge::team_duplicate, Bridge::team_order_mark, Bridge::mark_zones, Bridge::already_active, Bridge::posture_lock_s, Bridge::posture_of, Bridge::posture_locked, Bridge::at_capacity, Bridge::check_review, Bridge::team_ais, Bridge::team_target, Bridge::describe_team, Bridge::stale_strike, Bridge::sight_of, Bridge::update_sight, Bridge::period, Bridge::check_alerts, Bridge::check_poi_threats, Bridge::check_feats, Bridge::on_consigne, Bridge::on_llm, air_gap_finding, Role, Role::parse, Role::other, Role::label, FeatTrack, FeatTrack::update, poi_group_line, stake_rank, stake_label, poi_name, arbitrage, describe_projection, ival, fmt_age, redact_state, trend, eco_alerts, strip_own_name, persona_tone, promises_gift, drop_amounts, mask_numbers, totals_line, allies_of, real_ai_team, strike_check, run, main, describe_estimate
+Local: Mode, Config, Alerts, Ask, Limits, log_group_change, home, default_logs, default_mods, num, parse_args, StrikeTrack, Ev, PendingPing, InFlight, Bridge, Bridge::army, Bridge::nick, Bridge::push_history, Bridge::push_history_to, Bridge::note, Bridge::team_of, Bridge::team_has_human, Bridge::shown_to_players, Bridge::render_history, Bridge::allied_ais, Bridge::ai_for, Bridge::queue, Bridge::announce_models, Bridge::say, Bridge::flush, Bridge::check_timeouts, Bridge::on_new_game, Bridge::on_line, Bridge::on_lever, Bridge::refuse_host, Bridge::on_consent, Bridge::redact, Bridge::on_event, Bridge::on_signal, Bridge::presence_zones, Bridge::observe_ping_reply, Bridge::poll_pings, Bridge::answer_ping, Bridge::read_aloud, Bridge::on_chat, Bridge::describe_state, Bridge::describe_ally_ais, Bridge::ai_team, Bridge::describe_roles, Bridge::auto_roles, Bridge::role_conflict, Bridge::apply_role, Bridge::ai_kind, Bridge::findings, Bridge::describe_levers, Bridge::team_intel, Bridge::describe_intel, Bridge::describe_arbitrage, Bridge::describe_blobs, Bridge::describe_poi, Bridge::over_limit, Bridge::cost_of, Bridge::ask_llm, Bridge::on_sentence, Bridge::repeats, Bridge::apply_team_tool, Bridge::apply_tag, Bridge::apply_tag_for, Bridge::update_vtargets, Bridge::update_retreats, Bridge::maintain_refuge, Bridge::update_attack, Bridge::start_attack, Bridge::note_deficit_entries, Bridge::deficits_due, Bridge::update_air_retreat, Bridge::start_retreat, Bridge::start_general, Bridge::maintain_general, Bridge::describe_groups, Bridge::kills_losses, Bridge::team_duplicate, Bridge::team_order_mark, Bridge::mark_zones, Bridge::already_active, Bridge::posture_lock_s, Bridge::posture_of, Bridge::posture_locked, Bridge::at_capacity, Bridge::check_review, Bridge::team_ais, Bridge::team_target, Bridge::describe_team, Bridge::stale_strike, Bridge::sight_of, Bridge::update_sight, Bridge::period, Bridge::check_alerts, Bridge::check_poi_threats, Bridge::check_feats, Bridge::on_consigne, Bridge::on_llm, air_gap_finding, Role, Role::parse, Role::other, Role::label, FeatTrack, FeatTrack::update, poi_group_line, stake_rank, stake_label, poi_name, arbitrage, describe_projection, ival, fmt_age, redact_state, trend, eco_alerts, strip_own_name, persona_tone, promises_gift, drop_amounts, mask_numbers, totals_line, allies_of, real_ai_team, strike_check, run, main, describe_estimate
 
 ### `bridge/src/packet.rs`
 Paquets d'état du sim : `WAFLLLM Y<type><schéma><seq : 2 lettres><lettres base 52>` (issue #76). type `F` = état complet, `D` = delta (patch) ; schéma `R` = JSON brut, `L` = LZ77 puis base 52 ; seq = …
@@ -236,6 +236,8 @@ Public/module:
 - `struct Candidate`
 - `struct Refuge`
 - `pub fn choose_refuge(x: f64, z: f64, speed: f64, here: &Place, cands: &[Candidate], current: Option<u32>) -> Option<Refu…`
+- `pub fn place_id(x: f64, z: f64) -> u32`
+- `pub fn plan(team: &[serde_json::Value], army: i64, speed: f64, current: Option<u32>) -> Option<(Refuge, f64, f64)>`
 
 Local: ByClass::total, ByClass::zip, dist
 
@@ -526,6 +528,7 @@ Public/module:
 - `Actions.focus(a)`
 - `Actions.posture(a)`
 - `Actions.acu(a)`
+- `Actions.refuge(a)`
 - `Actions.eco(a)`
 - `LLMRetreat.Busy(u, now)`
 - `LLMRetreat.LandCat()`
@@ -625,6 +628,7 @@ Local: Now, Allowed, MakeLabel, EnsureLayer, WaitLayer, Clear
 - `[pont]`: src/follow.rs, src/main.rs
 - `[raisonnement]`: src/main.rs
 - `[ravitaillement]`: src/main.rs
+- `[refuge]`: src/main.rs
 - `[repli]`: src/main.rs
 - `[rôles]`: src/main.rs
 - `[signal]`: src/main.rs

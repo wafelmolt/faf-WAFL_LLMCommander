@@ -166,6 +166,38 @@ pub fn choose_refuge(x: f64, z: f64, speed: f64, here: &Place, cands: &[Candidat
     scored.into_iter().next()
 }
 
+/// Radius within which a base or post defends a point (same as `DEF_RADIUS` in the sim).
+pub const DEF_RADIUS: f64 = 45.0;
+
+/// Stable id of a place from its position (8-unit cells).
+pub fn place_id(x: f64, z: f64) -> u32 {
+    (((x / 8.0).floor().max(0.0) as u32) << 12) | ((z / 8.0).floor().max(0.0) as u32 & 0xfff)
+}
+
+/// Refuge of the ACU of `army` from the team POI list of the sim state (`poi.team`).
+/// Candidates are the team entries that carry `def` (bases and advanced posts). The ACU's own place is its
+/// danger plus the defenses of the candidate within `DEF_RADIUS` (none in the open).
+/// Returns the refuge and its position, or None (stay, or no ACU in the list).
+pub fn plan(team: &[serde_json::Value], army: i64, speed: f64, current: Option<u32>) -> Option<(Refuge, f64, f64)> {
+    let acu = team.iter().find(|e| e["k"] == "acu" && e["o"].as_i64() == Some(army))?;
+    let (ax, az) = (acu["x"].as_f64()?, acu["z"].as_f64()?);
+    let mut cands = Vec::new();
+    let mut here = Place::from_poi(&serde_json::json!({ "danger": acu["danger"], "def": {} }))?;
+    let mut near = f64::MAX;
+    for e in team {
+        let (Some(x), Some(z), Some(place)) = (e["x"].as_f64(), e["z"].as_f64(), Place::from_poi(e)) else { continue };
+        let d = dist(ax, az, x, z);
+        if d <= DEF_RADIUS && d < near {
+            near = d;
+            here = Place { enemy_now: here.enemy_now, enemy_incoming: here.enemy_incoming, ..Place { defense: place.defense, shield: place.shield, wall: place.wall, ..Default::default() } };
+        }
+        cands.push(Candidate { id: place_id(x, z), x, z, place });
+    }
+    let r = choose_refuge(ax, az, speed, &here, &cands, current)?;
+    let c = cands.iter().find(|c| c.id == r.id)?;
+    Some((r, c.x, c.z))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -216,6 +248,24 @@ mod tests {
         assert_eq!((p.defense.land, p.shield, p.wall), (1200.0, 300.0, 600.0));
         assert!(safety(&p) < 1.0, "incoming air raid with no anti-air");
         assert!(Place::from_poi(&serde_json::json!({"k":"acu","danger":{}})).is_none());
+    }
+
+    #[test]
+    fn plan_moves_a_besieged_acu_to_a_safer_allied_base() {
+        let team = serde_json::json!([
+            {"k":"acu","o":1,"x":100,"z":100,"danger":{"cl":{"land":5000},"ci":{}}},
+            {"k":"base","o":1,"x":110,"z":100,"danger":{"cl":{"land":5000},"ci":{}},"def":{"l":800,"a":0,"n":0,"s":0,"w":0}},
+            {"k":"base","o":3,"x":600,"z":100,"danger":{"cl":{},"ci":{}},"def":{"l":2000,"a":500,"n":0,"s":0,"w":0}},
+        ]);
+        let team = team.as_array().unwrap();
+        let (r, x, z) = plan(team, 1, 1.7, None).unwrap();
+        assert_eq!((x, z), (600.0, 100.0), "the allied base, not the one the ACU is in");
+        assert!(r.safety >= SAFE_ENTER && (r.eta_s - 500.0 / 1.7).abs() < 1e-6);
+        // no danger around: stays
+        let calm = serde_json::json!([{"k":"acu","o":1,"x":100,"z":100,"danger":{}},{"k":"base","o":1,"x":110,"z":100,"danger":{},"def":{"l":800}}]);
+        assert!(plan(calm.as_array().unwrap(), 1, 1.7, None).is_none());
+        // another army's ACU is not ours
+        assert!(plan(team, 2, 1.7, None).is_none());
     }
 
     fn cand(id: u32, x: f64, z: f64, hold: f64) -> Candidate {

@@ -11,7 +11,7 @@ Archives not yet validated in a game are named `-SNAPSHOT.yyyymmdd+SHA`.
 ## [0.4.0-preview] — unreleased
 
 ### Added
-- ACU refuge and zone safety, step 1-2a (draft, #201, root #114). `bridge/src/safety.rs`: per-class (land, air, naval) zone safety from allied defenses by threat type, walls, shields and incoming enemies, and refuge choice with hysteresis (`docs/acu-refuge.md`). The sim now reports, on base and advanced-post entries, `def` (allied defense value by class `l`/`a`/`n`, shields `s`, walls `w`, within 45 of the point) and, in `danger`, the enemy mass by class now (`cl`) and incoming (`ci`). Not wired to the ACU yet; not tested in a game.
+- ACU refuge and zone safety, step 1-2a (draft, #201, root #114). `bridge/src/safety.rs`: per-class (land, air, naval) zone safety from allied defenses by threat type, walls, shields and incoming enemies, and refuge choice with hysteresis (`docs/acu-refuge.md`). The sim now reports, on base and advanced-post entries, `def` (allied defense value by class `l`/`a`/`n`, shields `s`, walls `w`, within 45 of the point) and, in `danger`, the enemy mass by class now (`cl`) and incoming (`ci`). The bridge picks the refuge of each M28 ACU (`safety::plan`, logged as `[refuge]`) and sends it as the `refuge` lever, which the sim stores in `brain.WAFL_Refuge` for the Coop Patch (companion PR faf-WAFL_DarkLegacyAIPatch#14). Not tested in a game.
 
 ## [0.3.0-preview] "Ythotha" — 14/12/2026
 

@@ -3119,6 +3119,22 @@ Actions.acu = function(a)
         .. (table.getn(parts) > 0 and (' (' .. table.concat(parts, ', ') .. ')') or ''))
 end
 
+-- Refuge de l'ACU (issue #114, bridge/src/safety.rs) : le pont choisit le lieu le plus sur, le sim ne fait que
+-- le poser sur l'IA. Le Coop Patch (M28ACU) le lit et retombe sur la base la plus proche s'il est absent ou perime.
+Actions.refuge = function(a)
+    local brain = FindAIBrain(a.army)
+    if not brain or not brain.M28AI then return Lever(a, false, 'pas une IA M28', true) end
+    if a.clear then
+        brain.WAFL_Refuge = nil
+        return Lever(a, true, 'retire', true)
+    end
+    local x, z = tonumber(a.x), tonumber(a.z)
+    if not x or not z then return Lever(a, false, 'position manquante', true) end
+    local minutes = math.max(1, math.min(MAX_MINUTES, tonumber(a.minutes) or 3))
+    brain.WAFL_Refuge = { x, z, tonumber(a.safety) or 0, GetGameTimeSeconds() + minutes * 60 }
+    return Lever(a, true, string.format('(%d, %d) sécurité %s', x, z, tostring(a.safety)), true)
+end
+
 -- Eco : priorite a l'economie pendant quelques minutes. Regroupe des reglages deja verifies :
 -- phase DLAI TECH + orientation de production « tech » (M28PersHighTech), et le Coop Patch
 -- (drapeau WAFL_EcoUntil) refuse alors les poings sur signal d'allie (petits groupes sacrifies).
