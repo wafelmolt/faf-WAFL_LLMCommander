@@ -1804,15 +1804,16 @@ local function AcuCmdTick()
                         ord = table.concat(o, ' | ')
                         u.WAFL_OrderLog = nil
                     end
-                    -- trajectoire des 60 dernieres secondes (PV %, ordre en tete, appelants M28), jointe a `acu_death`
+                    -- trajectoire des 180 dernieres secondes, 1 releve / 2 s (position, PV %, ordre en tete, appelants M28), jointe a `acu_death`
                     local watch = AcuWatch[e]
                     local ring = watch and watch.ring
                     if watch and not ring then ring = {}; watch.ring = ring end
                     local mh = u:GetMaxHealth()
                     if ring then
+                        local rp = u:GetPosition()
                         table.insert(ring, { t = Round(now), hp = mh and mh > 0 and math.floor(u:GetHealth() / mh * 100) or nil,
-                            cmd = sig, ord = ord })
-                        if table.getn(ring) > 30 then table.remove(ring, 1) end
+                            cmd = sig, ord = ord, ttd = u.WAFL_TtdInfo, x = Round(rp[1]), z = Round(rp[3]) })
+                        if table.getn(ring) > 90 then table.remove(ring, 1) end
                     end
                     local old = AcuCmd[e]
                     if not old then
