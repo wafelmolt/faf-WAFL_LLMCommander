@@ -69,6 +69,28 @@ pub struct Place {
     pub wall: f64,
 }
 
+impl Place {
+    /// From a sim POI entry (`danger.cl` / `danger.ci` = enemy mass by class now / incoming, `def` = allied
+    /// defenses l/a/n, shield s, walls w). None when the entry carries no `def` (not a base or an advanced post).
+    /// Allied mobile forces are not reported per place yet: `mobile` stays 0 (step 2b).
+    pub fn from_poi(e: &serde_json::Value) -> Option<Place> {
+        let d = e.get("def")?;
+        let cls = |v: &serde_json::Value| ByClass {
+            land: v["land"].as_f64().unwrap_or(0.0),
+            air: v["air"].as_f64().unwrap_or(0.0),
+            naval: v["naval"].as_f64().unwrap_or(0.0),
+        };
+        Some(Place {
+            enemy_now: cls(&e["danger"]["cl"]),
+            enemy_incoming: cls(&e["danger"]["ci"]),
+            mobile: ByClass::default(),
+            defense: ByClass { land: d["l"].as_f64().unwrap_or(0.0), air: d["a"].as_f64().unwrap_or(0.0), naval: d["n"].as_f64().unwrap_or(0.0) },
+            shield: d["s"].as_f64().unwrap_or(0.0),
+            wall: d["w"].as_f64().unwrap_or(0.0),
+        })
+    }
+}
+
 /// Safety ratio of a place: holding power over the weakest-covered enemy class. `SAFE_MAX` with no enemy.
 pub fn safety(p: &Place) -> f64 {
     let enemy = p.enemy_now.zip(&p.enemy_incoming, |n, i| n + ETA_WEIGHT * i);
@@ -183,6 +205,17 @@ mod tests {
         assert!((safety(&p) - 2.0).abs() < 1e-9);
         let p = Place { mobile: c(0.0, 2000.0, 0.0), ..p };
         assert!(safety(&p) < 0.01, "air units do not hold against land enemies");
+    }
+
+    #[test]
+    fn place_from_poi_entry() {
+        let e = serde_json::json!({"k":"base","danger":{"cl":{"land":1000},"ci":{"air":400}},"def":{"l":1200,"a":0,"n":0,"s":300,"w":600}});
+        let p = Place::from_poi(&e).unwrap();
+        assert_eq!(p.enemy_now.land, 1000.0);
+        assert_eq!(p.enemy_incoming.air, 400.0);
+        assert_eq!((p.defense.land, p.shield, p.wall), (1200.0, 300.0, 600.0));
+        assert!(safety(&p) < 1.0, "incoming air raid with no anti-air");
+        assert!(Place::from_poi(&serde_json::json!({"k":"acu","danger":{}})).is_none());
     }
 
     fn cand(id: u32, x: f64, z: f64, hold: f64) -> Candidate {

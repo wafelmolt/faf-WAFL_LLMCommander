@@ -8,6 +8,11 @@ Archives not yet validated in a game are named `-SNAPSHOT.yyyymmdd+SHA`.
 
 > Identifiers, lobby options, tool names, log lines and in-game keywords (`ordre`, `frapper`, `defendre`, `point stratégique`…) are kept in French, as they appear in the code and logs.
 
+## [0.4.0-preview] — unreleased
+
+### Added
+- ACU refuge and zone safety, step 1-2a (draft, #201, root #114). `bridge/src/safety.rs`: per-class (land, air, naval) zone safety from allied defenses by threat type, walls, shields and incoming enemies, and refuge choice with hysteresis (`docs/acu-refuge.md`). The sim now reports, on base and advanced-post entries, `def` (allied defense value by class `l`/`a`/`n`, shields `s`, walls `w`, within 45 of the point) and, in `danger`, the enemy mass by class now (`cl`) and incoming (`ci`). Not wired to the ACU yet; not tested in a game.
+
 ## [0.3.0-preview] "Ythotha" — 14/12/2026
 
 _Known limits: naval fallback and the LLM choice of virtual targets move to 0.4; the extractor-engineer economy guard during the general retreat is not done. Several entries below are marked "not tested in a game"._

@@ -231,6 +231,7 @@ Zone safety and ACU refuge choice (root of the 0.4 sub-project "ACU refuge + gre
 Public/module:
 - `struct ByClass`
 - `struct Place`
+- `pub fn Place::from_poi(e: &serde_json::Value) -> Option<Place>`
 - `pub fn safety(p: &Place) -> f64`
 - `struct Candidate`
 - `struct Refuge`
@@ -489,10 +490,14 @@ Public/module:
 - `WAFL_LLMSite.Tag(u)`
 - `WAFL_LLMSite.Cost(u)`
 - `Sites(i)`
+- `ClassAdd(t, f)`
 - `BlobMinUnits(i)`
 - `Blobs(i, now)`
 - `ProjectBlobs(found, team)`
 - `MarkBlobs(i, found)`
+- `DefClass(u)`
+- `DefScan(brain)`
+- `DefAround(scan, x, z)`
 - `AirCat(role)`
 - `Forces(i)`
 - `PowerIntel(i, now)`

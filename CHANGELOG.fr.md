@@ -6,6 +6,11 @@ Toutes les évolutions du mod `WAFL_LLMCommander` et du pont `wafl-llm-bridge`.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Depuis la 0.1.0-preview, la version est celle du fichier `VERSION` (semver) ; avant, vN (`version` de `mod_info.lua`, suffixe `vN` de l'uid).
 Les archives non validées en partie s'appellent `-SNAPSHOT.aaaammjj+SHA`.
 
+## [0.4.0-preview] — non publiée
+
+### Ajouté
+- Refuge de l'ACU et sécurité de zone, étapes 1-2a (brouillon, #201, racine #114). `bridge/src/safety.rs` : sécurité de zone par classe (terre, air, naval) à partir des défenses alliées selon le type de menace, des murs, des boucliers et des ennemis en approche, et choix du refuge avec hystérésis (`docs/acu-refuge.md`). Le sim remonte sur les bases et postes avancés `def` (valeur des défenses alliées par classe `l`/`a`/`n`, boucliers `s`, murs `w`, à 45 du point) et, dans `danger`, la masse ennemie par classe présente (`cl`) et en approche (`ci`). Pas encore relié à l'ACU ; non testé en jeu.
+
 ## [0.3.0-preview] « Ythotha » — 14/12/2026
 
 _Limites connues : le repli naval et le choix des cibles virtuelles par le LLM passent en 0.4 ; la garde économique des ingénieurs d'extracteurs pendant le repli général n'est pas faite. Plusieurs entrées ci-dessous sont marquées « non testé en partie »._
