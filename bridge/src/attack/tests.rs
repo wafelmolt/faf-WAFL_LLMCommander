@@ -27,6 +27,7 @@ fn group(id: &str, own: Side, seen_near: Side, conf: f64) -> Group {
         seen: seen_near,
         est,
         ratio: retreat::ratio(own, est),
+        ..Default::default()
     }
 }
 

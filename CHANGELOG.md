@@ -8,6 +8,9 @@ Archives not yet validated in a game are named `-SNAPSHOT.yyyymmdd+SHA`.
 
 > Identifiers, lobby options, tool names, log lines and in-game keywords (`ordre`, `frapper`, `defendre`, `point stratégique`…) are kept in French, as they appear in the code and logs.
 
+## [0.4.0-preview] — unreleased (not validated in a game)
+- Naval fallback by fleet (#110, #113). The `repli` tool now also covers naval forces (own tracker, like air; fleets do not enter the general retreat). A fleet = an AI's armed ships of one water basin (`NavUtils.GetLabel('Water', pos)` label, 0 without navmesh), clustered by proximity inside the basin (`bridge/src/retreat/navy.rs`); a fleet under 6 ships merges into the nearest fleet of the same role (surface or submarine, by majority) in the same basin, none reachable = no order. Linear Lanchester computed separately, surface vs surface and submarines vs anti-submarine DPS (anti-navy weapons), the fleet takes the worst defined ratio; same thresholds, state machine and safety cap as the land fallback, no artificial noise (blur = enemy share not seen, `c.nav`). Fleets are named `M<basin>-<heaviest zone>`. The sim adds the `navy` list to `power` (per basin and zone: ships, centroid, radius, `sea`/`sub`/`asw`), one label lookup per own ship every 15 s; at order time it takes the AI's free ships of the basin and calls `DLAIPlatoons.MarchAsPlatoon` toward the nearest allied naval factory of the same basin (none = order refused). Limit: enemy submarines are not counted against our surface ships. Offline tests: `cargo test retreat` (fleets vs the linear Lanchester ODE), `tools/test_power.py`. Not tested in a game.
+
 ## [0.3.0-preview] "Ythotha" — 14/12/2026
 
 _Known limits: naval fallback and the LLM choice of virtual targets move to 0.4; the extractor-engineer economy guard during the general retreat is not done. Several entries below are marked "not tested in a game"._

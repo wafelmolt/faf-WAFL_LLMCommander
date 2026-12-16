@@ -143,6 +143,25 @@ struct Limits {
 
 /// Journal de l'existence d'un groupe (formation, fusion de petits amas, disparition) : lu par l'audit
 /// (`audit_repli`) pour juger la fusion des groupes. `air` = « aérien » ou vide.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RetreatKind {
+    Land,
+    Air,
+    Navy,
+}
+
+/// Suivi d'un nom de groupe : `CHASSE-…`/`FRAPPE-…` = air, `M<bassin>-…` = flotte, sinon une zone du sol.
+fn retreat_kind(id: &str) -> RetreatKind {
+    let u = id.to_uppercase();
+    if u.starts_with("CHASSE-") || u.starts_with("FRAPPE-") {
+        RetreatKind::Air
+    } else if u.starts_with('M') && u.contains('-') {
+        RetreatKind::Navy
+    } else {
+        RetreatKind::Land
+    }
+}
+
 fn log_group_change(now_s: f64, nick: &str, air: &str, c: &retreat::Change) {
     let more = match (c.kind, &c.successor) {
         ("fusion", _) => format!(", {} unités absorbées", c.absorbed),
@@ -627,6 +646,8 @@ struct Bridge {
     vmarks_sent: HashMap<i64, Vec<(i64, i64, String)>>,
     /// idem pour les groupes aériens (issue #111)
     retreat_air: HashMap<i64, retreat::Tracker>,
+    /// repli naval par flotte (issue #110) : un suivi par IA
+    retreat_navy: HashMap<i64, retreat::Tracker>,
     /// attaque par groupe terrestre (issue #149) : un suivi par IA, mêmes groupes que le repli
     attack: HashMap<i64, attack::Tracker>,
     /// groupes entrés en déficit dont le point urgent n'est pas encore parti, par IA (issue #134)
@@ -1137,7 +1158,11 @@ impl Bridge {
         // repli : le sim accepte (état « en repli » confirmé) ou refuse (le repli n'a pas eu lieu)
         if v["type"] == "retreat" && v["why"] != "fin" {
             if let Some(id) = v["group"].as_str() {
-                let map = if id.contains('-') { &mut self.retreat_air } else { &mut self.retreat };
+                let map = match retreat_kind(id) {
+                    RetreatKind::Air => &mut self.retreat_air,
+                    RetreatKind::Navy => &mut self.retreat_navy,
+                    RetreatKind::Land => &mut self.retreat,
+                };
                 if let Some(t) = map.get_mut(&army) {
                     if v["ok"] == true {
                         t.ack(id);
@@ -2750,7 +2775,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
                     .filter(|t| !(no_scout && t["name"] == "eclaireur"))
                     // repli : seulement si un groupe de l'IA est en déficit (faisabilité calculée par le pont)
                     .filter(|t| t["name"] != "attaque" || self.attack.get(&army).is_some_and(|a| !a.eligibles().is_empty()))
-                    .filter(|t| t["name"] != "repli" || [&self.retreat, &self.retreat_air].iter().any(|m| m.get(&army).is_some_and(|r| !r.deficits().is_empty())))
+                    .filter(|t| t["name"] != "repli" || [&self.retreat, &self.retreat_air, &self.retreat_navy].iter().any(|m| m.get(&army).is_some_and(|r| !r.deficits().is_empty())))
                     // pas de consigne en chaîne ; pas de don à un humain pour une consigne d'IA
                     .filter(|t| !(ask_internal && (t["name"] == "consigne" || t["name"] == "don")))
                     .filter(|t| duo || t["name"] != "consigne")
@@ -3144,6 +3169,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             let (killed, lost) = self.trade.trade(&team).map_or((0, 0), |t| (t.killed, t.lost));
             let nick = self.nick(army);
             self.update_air_retreat(army, now_s, (&forces, power.clone()), (killed, lost));
+            self.update_navy_retreat(army, now_s, power.clone(), (killed, lost));
             let atk_in = power.clone();
             let up = self.retreat.entry(army).or_default().update(now_s, &forces, power, killed, lost);
             self.update_attack(army, now_s, &forces, atk_in);
@@ -3269,7 +3295,7 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
     /// Groupes de `ais` encore en déficit sans repli : purge les autres (sortis, détruits, repliés).
     fn deficits_due(&mut self, ai: i64) -> Vec<String> {
         let pending = self.deficit_due.get(&ai).cloned().unwrap_or_default();
-        let trackers: Vec<&retreat::Tracker> = [self.retreat.get(&ai), self.retreat_air.get(&ai)].into_iter().flatten().collect();
+        let trackers: Vec<&retreat::Tracker> = [self.retreat.get(&ai), self.retreat_air.get(&ai), self.retreat_navy.get(&ai)].into_iter().flatten().collect();
         let keep = retreat::still_in_deficit(&pending, &trackers);
         self.deficit_due.insert(ai, keep.clone());
         keep
@@ -3307,20 +3333,58 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         }
     }
 
+    /// Repli des flottes (issue #110) : mêmes transitions, journal et repli sans LLM que le sol et l'air.
+    /// L'ennemi vu et la part vue sont navals (`navy`, `c.nav`) ; les flottes ne passent pas par le repli général.
+    fn update_navy_retreat(&mut self, army: i64, now_s: f64, power: Option<retreat::Power>, (killed, lost): (i64, i64)) {
+        let nick = self.nick(army);
+        let up = self.retreat_navy.entry(army).or_insert_with(retreat::Tracker::naval).update(now_s, &[], power, killed, lost);
+        self.note_deficit_entries(army, &up.entered);
+        for id in &up.entered {
+            if let Some(e) = self.retreat_navy[&army].last.iter().find(|e| &e.id == id) {
+                println!(
+                    "[repli] t={now_s:.0} {nick} flotte {id} en déficit (axe {}) : R {:.2} < seuil {:.2} (sortie {:.2}), {} navires contre ≈ {:.0} estimés uid={}",
+                    e.axis, e.ratio, e.th.enter, e.th.exit, e.land, e.est_n, self.retreat_navy[&army].uid(id)
+                );
+            }
+        }
+        for c in &up.changes {
+            log_group_change(now_s, &nick, "naval ", c);
+        }
+        for id in &up.left {
+            println!("[repli] t={now_s:.0} {nick} flotte {id} sortie du déficit uid={}", self.retreat_navy[&army].uid(id));
+        }
+        for end in up.ends {
+            println!("[repli] t={now_s:.0} {nick} flotte {} : fin ({}) uid={}", end.id, end.reason, self.retreat_navy[&army].uid(&end.id));
+            self.queue(Action::Lever { army, kind: "retreat", fields: vec![("mode", "end".into()), ("group", end.id)] }, None);
+        }
+        let failing = self.llm_fail.get(&army).is_some_and(|t| t.elapsed() < LLM_FAIL_WINDOW)
+            || self.rate_until.is_some_and(|t| Instant::now() < t);
+        if failing {
+            for id in self.retreat_navy[&army].auto_candidates() {
+                let _ = self.start_retreat(army, Some(&id), "sans LLM");
+            }
+        }
+    }
+
     /// Commence le repli d'un groupe de l'IA `army` (nom de groupe, ou le plus faible en déficit).
     /// Un nom « CHASSE-… » ou « FRAPPE-… » désigne un groupe aérien ; sans nom, le sol passe avant l'air.
     fn start_retreat(&mut self, army: i64, id: Option<&str>, via: &str) -> Result<(), String> {
         let now_s = self.game_tick as f64 / 10.0;
         let nick = self.nick(army);
         let has_deficit = |m: &HashMap<i64, retreat::Tracker>| m.get(&army).is_some_and(|t| !t.deficits().is_empty());
-        let air = match id {
-            Some(i) => {
-                let u = i.to_uppercase();
-                u.starts_with("CHASSE-") || u.starts_with("FRAPPE-")
-            }
-            None => !has_deficit(&self.retreat) && has_deficit(&self.retreat_air),
+        let kind = match id {
+            Some(i) => retreat_kind(i),
+            None if has_deficit(&self.retreat) => RetreatKind::Land,
+            None if has_deficit(&self.retreat_air) => RetreatKind::Air,
+            None if has_deficit(&self.retreat_navy) => RetreatKind::Navy,
+            None => RetreatKind::Land,
         };
-        let map = if air { &mut self.retreat_air } else { &mut self.retreat };
+        let air = kind == RetreatKind::Air;
+        let map = match kind {
+            RetreatKind::Air => &mut self.retreat_air,
+            RetreatKind::Navy => &mut self.retreat_navy,
+            RetreatKind::Land => &mut self.retreat,
+        };
         let tr = map.get_mut(&army).ok_or("aucun groupe suivi")?;
         let e = tr.start(now_s, id)?;
         let cap = tr.cap_of(&e.id).unwrap_or(retreat::CAP_MAX_S);
@@ -3338,6 +3402,10 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
         ];
         if air {
             fields.extend([("kind", "air".into()), ("role", e.role.into())]);
+        }
+        if kind == RetreatKind::Navy {
+            // flotte : le sim ne prend que les navires du bassin et replie vers un port allié de ce bassin
+            fields.extend([("kind", "naval".into()), ("pond", e.pond.to_string())]);
         }
         self.queue(Action::Lever { army, kind: "retreat", fields }, None);
         Ok(())
@@ -3410,15 +3478,17 @@ ils sont périmés, ne cite que les chiffres de l'état actuel ci-dessus) :\n{}\
             }
         }
         let air = self.retreat_air.get(&me).map_or(&[][..], |t| &t.last[..]);
-        for e in tr.last.iter().chain(air) {
+        let navy = self.retreat_navy.get(&me).map_or(&[][..], |t| &t.last[..]);
+        for e in tr.last.iter().chain(air).chain(navy) {
+            let kind = if e.role == "mer" { "flotte" } else { "groupe" };
             if e.active {
                 parts.push(format!(
-                    "groupe {} ({} unités) en repli, R {:.2} (sortie à {:.2}) : il se termine tout seul",
+                    "{kind} {} ({} unités) en repli, R {:.2} (sortie à {:.2}) : il se termine tout seul",
                     e.id, e.land, e.ratio, e.th.exit
                 ));
             } else if e.deficit {
                 parts.push(format!(
-                    "groupe {} ({} unités) EN DÉFICIT : R {:.2} sous le seuil {:.2} (R = force du groupe ÷ ennemi estimé ; sous 1, il perd) ; outil repli possible",
+                    "{kind} {} ({} unités) EN DÉFICIT : R {:.2} sous le seuil {:.2} (R = force du groupe ÷ ennemi estimé ; sous 1, il perd) ; outil repli possible",
                     e.id, e.land, e.ratio, e.th.enter
                 ));
             }
@@ -5202,6 +5272,7 @@ fn run(cfg: Config, rx: Receiver<Ev>, tx: Sender<Ev>) {
         vtargets: vtarget::Tracker::default(),
         vmarks_sent: HashMap::new(),
         retreat_air: HashMap::new(),
+        retreat_navy: HashMap::new(),
         attack: HashMap::new(),
         deficit_due: HashMap::new(),
         llm_fail: HashMap::new(),

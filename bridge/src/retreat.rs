@@ -29,6 +29,8 @@
 use serde_json::Value;
 use std::collections::HashMap;
 
+mod navy;
+
 pub const ZONE_GRID: [[&str; 3]; 3] = [["NO", "N", "NE"], ["O", "C", "E"], ["SO", "S", "SE"]];
 /// groupe minimal : DLAIPlatoons.MarchAsPlatoon refuse moins de 6 unités vivantes
 pub const MIN_UNITS: i64 = 6;
@@ -40,6 +42,8 @@ pub const CONF_FLOOR: f64 = 0.25;
 pub const AIR_MIN_UNITS: i64 = 4;
 /// air : deux entrées de zone d'un même rôle dont les barycentres sont plus proches forment un seul groupe
 pub const AIR_MERGE_DIST: f64 = 150.0;
+/// naval (issue #110) : rayon maximal d'une flotte envoyé au sim (couvre aussi les petites flottes fusionnées)
+pub const NAVY_R_MAX: f64 = 400.0;
 pub const ENTER_MIN: f64 = 0.8;
 pub const ENTER_MAX: f64 = 1.3;
 pub const MARGIN_MIN: f64 = 0.2;
@@ -160,6 +164,9 @@ pub struct Power {
     /// air, par zone : notre force de frappe et de chasse, anti-air ennemi vu
     pub air: HashMap<String, AirZone>,
     pub conf: f64,
+    /// naval (issue #110) : relevé par (bassin, zone) et part vue des navires ennemis
+    pub navy: Vec<navy::NavyZone>,
+    pub conf_nav: f64,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -204,7 +211,12 @@ pub fn parse_forces(intel: &Value) -> Vec<ZoneForce> {
 
 pub fn parse_power(intel: &Value) -> Option<Power> {
     let p = intel.get("power").filter(|p| p.is_object())?;
-    let mut out = Power { conf: p["c"]["sol"].as_f64().unwrap_or(1.0), ..Default::default() };
+    let mut out = Power {
+        conf: p["c"]["sol"].as_f64().unwrap_or(1.0),
+        conf_nav: p["c"]["nav"].as_f64().unwrap_or(1.0),
+        navy: navy::parse(p),
+        ..Default::default()
+    };
     for z in p["zones"].as_array().into_iter().flatten() {
         let Some(name) = z["z"].as_str() else { continue };
         out.zones.insert(name.to_string(), (side(&z["sol"]["o"]), side(&z["sol"]["e"])));
@@ -239,9 +251,40 @@ pub fn around(zone: &str) -> Vec<&'static str> {
     v
 }
 
-/// Un groupe de forces terrestres alliées d'une IA.
-#[derive(Clone, Debug)]
+impl Power {
+    /// Ennemi vu dans les zones `near` d'un groupe. Une entrée `bassin:classe:zone` est navale (classe `sea` ou `asw`),
+    /// une zone seule est terrestre.
+    pub fn seen_near(&self, near: &[String]) -> Side {
+        let mut e = Side::default();
+        for nz in near {
+            let mut it = nz.splitn(3, ':');
+            match (it.next(), it.next(), it.next()) {
+                (Some(pond), Some(kind), Some(zone)) => {
+                    for z in self.navy.iter().filter(|z| z.zone == zone && z.pond.to_string() == pond) {
+                        e.add(if kind == "asw" { z.asw.1 } else { z.sea.1 });
+                    }
+                }
+                _ => {
+                    if let Some((_, s)) = self.zones.get(nz) {
+                        e.add(*s);
+                    }
+                }
+            }
+        }
+        e
+    }
+}
+
+/// Un groupe de forces terrestres (ou air, ou une flotte) alliées d'une IA.
+#[derive(Clone, Debug, Default)]
 pub struct Group {
+    /// naval : classe de l'axe le plus défavorable (`sea` surface, `asw` sous-marins) ; vide ailleurs
+    pub axis: &'static str,
+    /// naval : notre force de surface et nos sous-marins (le rapport de sortie d'un repli suit l'axe d'entrée)
+    pub own_sea: Side,
+    pub own_sub: Side,
+    /// bassin d'eau d'une flotte (0 sans maillage de navigation) ; inutilisé hors naval
+    pub pond: i64,
     /// zone la plus lourde du groupe : sert de nom (`[[repli NE]]`)
     pub id: String,
     pub x: f64,
@@ -362,6 +405,7 @@ pub fn groups(forces: &[ZoneForce], power: &Power) -> Vec<Group> {
             seen,
             est,
             ratio: ratio(own, est),
+            ..Default::default()
         });
     }
     out.sort_by(|a, b| b.land.cmp(&a.land));
@@ -432,6 +476,7 @@ pub fn air_groups(forces: &[ZoneForce], power: &Power) -> Vec<Group> {
                 seen,
                 est,
                 ratio: ratio(own, est),
+                ..Default::default()
             });
         }
     }
@@ -444,6 +489,8 @@ pub fn air_groups(forces: &[ZoneForce], power: &Power) -> Vec<Group> {
 struct Active {
     id: String,
     role: &'static str,
+    /// naval : axe de l'entrée (`sea`/`asw`), le rapport de sortie suit le même axe
+    axis: &'static str,
     x: f64,
     z: f64,
     since: f64,
@@ -463,6 +510,8 @@ struct Active {
 pub struct Eval {
     pub id: String,
     pub role: &'static str,
+    pub axis: &'static str,
+    pub pond: i64,
     pub x: f64,
     pub z: f64,
     pub r: f64,
@@ -492,6 +541,8 @@ pub struct End {
 pub struct Tracker {
     /// suit les groupes aériens (issue #111) au lieu des groupes terrestres
     pub air: bool,
+    /// suit les flottes (issue #110) au lieu des groupes terrestres
+    pub navy: bool,
     power: Option<Power>,
     active: Vec<Active>,
     streak: HashMap<String, u32>,
@@ -576,6 +627,16 @@ impl Tracker {
         Tracker { air, ..Default::default() }
     }
 
+    /// Suivi des flottes d'une IA.
+    pub fn naval() -> Self {
+        Tracker { navy: true, ..Default::default() }
+    }
+
+    /// part vue de l'ennemi pour ce suivi
+    fn conf_of(&self, p: &Power) -> f64 {
+        if self.navy { p.conf_nav } else { p.conf }
+    }
+
     fn min_units(&self) -> i64 {
         if self.air { AIR_MIN_UNITS } else { MIN_UNITS }
     }
@@ -607,12 +668,18 @@ impl Tracker {
             return Update::default();
         };
         self.power = Some(p.clone());
-        let gs = if self.air { air_groups(forces, &p) } else { groups(forces, &p) };
+        let gs = if self.air {
+            air_groups(forces, &p)
+        } else if self.navy {
+            navy::fleets(&p)
+        } else {
+            groups(forces, &p)
+        };
         let total: f64 = gs.iter().map(|g| g.land as f64).sum();
         self.measure_rate(now, total);
         let press = pressure(killed, lost);
         let flips = self.flips(now);
-        let th = thresholds(p.conf, press, flips);
+        let th = thresholds(self.conf_of(&p), press, flips);
         let mut up = Update::default();
         let mut evals = Vec::new();
         let mut keep = Vec::new();
@@ -626,7 +693,7 @@ impl Tracker {
             let streak = if deficit { self.streak.get(&g.id).copied().unwrap_or(0) + 1 } else { 0 };
             streaks.insert(g.id.clone(), streak);
             let md = self.merge_dist() * 1.5;
-            let act = self.active.iter().position(|a| a.id == g.id || (a.role == g.role && dist(a.x, a.z, g.x, g.z) < md));
+            let act = self.active.iter().position(|a| a.id == g.id || (a.role == g.role && a.axis.is_empty() == g.axis.is_empty() && dist(a.x, a.z, g.x, g.z) < md));
             if let Some(k) = act {
                 let mut a = self.active.remove(k);
                 a.x = g.x;
@@ -640,16 +707,16 @@ impl Tracker {
                     }
                 } else {
                     // la menace figée ne change que si de l'ennemi est revu autour de la zone d'origine
-                    let mut e = Side::default();
-                    for nz in &a.near {
-                        if let Some((_, s)) = p.zones.get(nz) {
-                            e.add(*s);
-                        }
-                    }
+                    let e = p.seen_near(&a.near);
                     if e.n > 0.0 {
-                        a.threat = e.scale(1.0 / p.conf.clamp(CONF_FLOOR, 1.0));
+                        a.threat = e.scale(1.0 / self.conf_of(&p).clamp(CONF_FLOOR, 1.0));
                     }
-                    let r = ratio(g.own, a.threat);
+                    let own = match a.axis {
+                        "sea" => g.own_sea,
+                        "asw" => g.own_sub,
+                        _ => g.own,
+                    };
+                    let r = ratio(own, a.threat);
                     a.ok = if r >= th.exit { a.ok + 1 } else { 0 };
                     reason = if now - a.since >= a.cap_s {
                         Some("plafond de sécurité")
@@ -676,6 +743,8 @@ impl Tracker {
             evals.push(Eval {
                 id: g.id.clone(),
                 role: g.role,
+                axis: g.axis,
+                pond: g.pond,
                 x: g.x,
                 z: g.z,
                 r: g.r,
@@ -703,7 +772,7 @@ impl Tracker {
         let total: f64 = evals.iter().map(|e| e.land as f64).sum();
         let def: f64 = evals.iter().filter(|e| e.deficit).map(|e| e.land as f64).sum();
         self.share = if total > 0.0 { def / total } else { 0.0 };
-        (self.share_in, self.share_out) = general_thresholds(p.conf, press, flips);
+        (self.share_in, self.share_out) = general_thresholds(self.conf_of(&p), press, flips);
         if let Some((since, calm)) = self.general {
             let calm = if self.share <= self.share_out { calm + 1 } else { 0 };
             self.general = Some((since, calm));
@@ -742,7 +811,13 @@ impl Tracker {
                 taken.push(uid);
             }
         }
-        let prefix = if self.air { 'A' } else { 'G' };
+        let prefix = if self.air {
+            'A'
+        } else if self.navy {
+            'N'
+        } else {
+            'G'
+        };
         for u in cur_uid.iter_mut() {
             if u.is_none() {
                 self.next_uid += 1;
@@ -839,7 +914,7 @@ impl Tracker {
                 .last
                 .iter()
                 .find(|e| e.id.eq_ignore_ascii_case(id))
-                .ok_or_else(|| format!("aucun groupe {} de {} unités ou plus nommé {id}", if self.air { "aérien" } else { "terrestre" }, self.min_units()))?,
+                .ok_or_else(|| format!("aucun groupe {} de {} unités ou plus nommé {id}", if self.air { "aérien" } else if self.navy { "naval" } else { "terrestre" }, self.min_units()))?,
             None => *self.deficits().first().ok_or("aucun groupe en déficit")?,
         };
         if cand.active {
@@ -856,6 +931,7 @@ impl Tracker {
         self.active.push(Active {
             id: e.id.clone(),
             role: e.role,
+            axis: e.axis,
             x: e.x,
             z: e.z,
             since: now,
