@@ -1927,8 +1927,12 @@ local function AcuCmdTick()
                     local mh = u:GetMaxHealth()
                     if ring then
                         local rp = u:GetPosition()
+                        -- amelioration en cours (etat moteur 'Enhancing', vrai meme si la file ne la montre plus) :
+                        -- l'ACU qui se deplace pendant une amelioration (parties 28275027, 28278151) ; suffixe ' UPG' dans `cmd` (donc `ordre` de l'audit)
+                        local upg = nil
+                        pcall(function() upg = u:IsUnitState('Enhancing') end)
                         table.insert(ring, { t = Round(now), hp = mh and mh > 0 and math.floor(u:GetHealth() / mh * 100) or nil,
-                            cmd = sig, ord = ord, ttd = u.WAFL_TtdInfo, x = Round(rp[1]), z = Round(rp[3]) })
+                            cmd = upg and (sig .. ' UPG') or sig, ord = ord, ttd = u.WAFL_TtdInfo, x = Round(rp[1]), z = Round(rp[3]) })
                         if table.getn(ring) > 90 then table.remove(ring, 1) end
                     end
                     local old = AcuCmd[e]
