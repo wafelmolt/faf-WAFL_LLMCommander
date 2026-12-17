@@ -6,7 +6,10 @@ Toutes les évolutions du mod `WAFL_LLMCommander` et du pont `wafl-llm-bridge`.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Depuis la 0.1.0-preview, la version est celle du fichier `VERSION` (semver) ; avant, vN (`version` de `mod_info.lua`, suffixe `vN` de l'uid).
 Les archives non validées en partie s'appellent `-SNAPSHOT.aaaammjj+SHA`.
 
-## [0.4.0-preview] — non publiée (non validée en jeu)
+## [0.4.0-preview] — non publiée
+
+### Ajouté
+- Refuge de l'ACU et sécurité de zone, étapes 1-2a (brouillon, #201, racine #114). `bridge/src/safety.rs` : sécurité de zone par classe (terre, air, naval) à partir des défenses alliées selon le type de menace, des murs, des boucliers et des ennemis en approche, et choix du refuge avec hystérésis (`docs/acu-refuge.md`). Le sim remonte sur les bases et postes avancés `def` (valeur des défenses alliées par classe `l`/`a`/`n`, boucliers `s`, murs `w`, à 45 du point) et, dans `danger`, la masse ennemie par classe présente (`cl`) et en approche (`ci`). Le pont choisit le refuge de chaque ACU M28 (`safety::plan`, journalisé `[refuge]`) et l'envoie par le levier `refuge`, que le sim range dans `brain.WAFL_Refuge` pour le Coop Patch (PR jumelle faf-WAFL_DarkLegacyAIPatch#14). Le sim remonte aussi `mob` (valeur des forces mobiles alliées près de chaque base ou poste, par classe) et la vitesse réelle de l'ACU `spd`. Un refuge à plus de 90 s de trajet est écarté et un ACU dont le lieu tient déjà (ratio >= 1,5) ne bouge pas (partie 28278151 : refuges à 40-275 s sur 8 ACU, souvent sans siège réel). Non testé en jeu.
 - Trace de mort d'ACU : l'`ordre` de chaque relevé finit par ` UPG` tant que le moteur place l'ACU dans l'état `Enhancing`, même si sa file d'ordres ne montre plus l'amélioration (ACU vu en déplacement pendant une amélioration, parties 28275027 et 28278151). Diagnostic seul, aucune décision modifiée.
 
 ## [0.3.1-preview] — non publiée (non validée en jeu)

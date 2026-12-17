@@ -8,7 +8,10 @@ Archives not yet validated in a game are named `-SNAPSHOT.yyyymmdd+SHA`.
 
 > Identifiers, lobby options, tool names, log lines and in-game keywords (`ordre`, `frapper`, `defendre`, `point stratégique`…) are kept in French, as they appear in the code and logs.
 
-## [0.4.0-preview] — unreleased (not validated in a game)
+## [0.4.0-preview] — unreleased
+
+### Added
+- ACU refuge and zone safety, step 1-2a (draft, #201, root #114). `bridge/src/safety.rs`: per-class (land, air, naval) zone safety from allied defenses by threat type, walls, shields and incoming enemies, and refuge choice with hysteresis (`docs/acu-refuge.md`). The sim now reports, on base and advanced-post entries, `def` (allied defense value by class `l`/`a`/`n`, shields `s`, walls `w`, within 45 of the point) and, in `danger`, the enemy mass by class now (`cl`) and incoming (`ci`). The bridge picks the refuge of each M28 ACU (`safety::plan`, logged as `[refuge]`) and sends it as the `refuge` lever, which the sim stores in `brain.WAFL_Refuge` for the Coop Patch (companion PR faf-WAFL_DarkLegacyAIPatch#14). The sim also reports `mob` (allied mobile combat value near each base or post, by class) and the ACU's real speed `spd`. A refuge farther than 90 s of travel is dropped and an ACU whose place already holds (ratio >= 1.5) does not move (game 28278151: refuges 40-275 s away on 8 ACUs, often with no real siege). Not tested in a game.
 - ACU death trace: each sample's `ordre` ends with ` UPG` while the engine reports the ACU in the `Enhancing` state, even if its command queue no longer shows the enhancement (ACU seen moving during an upgrade, games 28275027 and 28278151). Diagnosis only, no decision changed.
 
 ## [0.3.1-preview] — unreleased (not validated in a game)

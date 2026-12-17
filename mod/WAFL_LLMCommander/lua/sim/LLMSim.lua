@@ -557,8 +557,14 @@ end
 --- moins de 60 s. Risque = ennemis qui pourraient y etre en moins de 60 s mais ne s'en rapprochent
 --- pas (immobiles, qui s'eloignent, ou plus vus depuis le releve). Seul le danger fait le niveau.
 --- Unite d'un blob suivi : le vecteur du blob (cap, distance de passage minimale) remplace le test par unite.
+-- Masse par classe de menace (land, air, naval) : une structure menace le sol. Globale (limite de locales).
+function ClassAdd(t, f)
+    local c = (f.kind == 'air' or f.kind == 'naval') and f.kind or 'land'
+    t[c] = (t[c] or 0) + f.prof.m
+end
+
 local function Danger(threats, x, z, now)
-    local d = { n = 0, m = 0, an = 0, am = 0, eta = nil, rn = 0, rm = 0, k = {} }
+    local d = { n = 0, m = 0, an = 0, am = 0, eta = nil, rn = 0, rm = 0, k = {}, cl = {}, ci = {} }
     for _, f in ipairs(threats) do
         local dx, dz = f.pos[1] - x, f.pos[3] - z
         local dist = math.sqrt(dx * dx + dz * dz)
@@ -570,6 +576,7 @@ local function Danger(threats, x, z, now)
         elseif dist <= r then
             d.n = d.n + 1
             d.m = d.m + f.prof.m
+            ClassAdd(d.cl, f)
             d.k[f.kind] = (d.k[f.kind] or 0) + 1
         elseif f.kind ~= 'struct' and f.prof.v > 0 then
             local eta = (dist - r) / f.prof.v
@@ -583,6 +590,7 @@ local function Danger(threats, x, z, now)
                 if along > 0 and cpa <= r + b.rad + 20 and beta <= DANGER_ETA then
                     d.an = d.an + 1
                     d.am = d.am + f.prof.m
+                    ClassAdd(d.ci, f)
                     if not d.eta or beta < d.eta then d.eta = Round(beta) end
                 elseif eta <= DANGER_ETA then
                     d.rn = d.rn + 1
@@ -597,6 +605,7 @@ local function Danger(threats, x, z, now)
                 if closing then
                     d.an = d.an + 1
                     d.am = d.am + f.prof.m
+                    ClassAdd(d.ci, f)
                     if not d.eta or eta < d.eta then d.eta = Round(eta) end
                 else
                     d.rn = d.rn + 1
@@ -610,6 +619,9 @@ local function Danger(threats, x, z, now)
     d.m = Round(d.m)
     d.am = Round(d.am)
     d.rm = Round(d.rm)
+    for _, t in ipairs({ d.cl, d.ci }) do
+        for key, v in pairs(t) do t[key] = Round(v) end
+    end
     return d
 end
 
@@ -917,6 +929,105 @@ local function TeamArmies(i)
     return team
 end
 
+-- Defenses alliees autour d'un point (valeur en masse par classe de menace repondue, boucliers, murs),
+-- pour la securite de zone du pont (bridge/src/safety.rs). Globales (limite de locales). Une structure
+-- anti-air compte pour l'air, anti-sous-marin pour le naval, le reste des armes sol pour la terre.
+DefProfiles = {}
+function DefClass(u)
+    local ok, bp = pcall(u.GetBlueprint, u)
+    if not ok or not bp then return nil end
+    local id = bp.BlueprintId or 'x'
+    local c = DefProfiles[id]
+    if c ~= nil then return c end
+    c = false
+    if EntityCategoryContains(categories.WALL, u) then c = 'wall'
+    elseif EntityCategoryContains(categories.SHIELD, u) then c = 'shield'
+    else
+        local l, a, n = false, false, false
+        for _, w in ipairs(bp.Weapon or {}) do
+            local rc = w.RangeCategory or ''
+            if rc == 'UWRC_AntiAir' then a = true
+            elseif rc == 'UWRC_AntiNavy' then n = true
+            elseif rc == 'UWRC_DirectFire' or rc == 'UWRC_IndirectFire' then l = true end
+        end
+        if a or n or l then c = { l = l, a = a, n = n } end
+    end
+    DefProfiles[id] = c
+    return c
+end
+
+DEF_RADIUS = 45
+DEF_MAX_UNITS = 600
+function DefScan(brain)
+    local out = {}
+    local cat = Memo('def_scan', function() return categories.STRUCTURE * (categories.DEFENSE + categories.SHIELD + categories.WALL) end)
+    for n, u in ipairs(brain:GetListOfUnits(cat, false) or {}) do
+        if n > DEF_MAX_UNITS then break end
+        if not u.Dead then
+            local c = DefClass(u)
+            if c then
+                local pos = u:GetPosition()
+                local ok, bp = pcall(u.GetBlueprint, u)
+                local m = (ok and bp and bp.Economy and bp.Economy.BuildCostMass) or 0
+                local hp = 1
+                pcall(function() hp = u:GetHealth() / math.max(1, u:GetMaxHealth()) end)
+                table.insert(out, { c = c, x = pos[1], z = pos[3], m = m * hp })
+            end
+        end
+    end
+    return out
+end
+
+-- Forces mobiles alliees de combat de l'armee (masse par classe), pour la tenue d'un lieu. Hors ACU et ingenieurs.
+MOB_MAX_UNITS = 500
+function MobScan(brain)
+    local out = {}
+    local cat = Memo('combat_nosacu', function()
+        return categories.MOBILE * (categories.LAND + categories.NAVAL + categories.AIR)
+            - categories.ENGINEER - categories.COMMAND - Cat('SUBCOMMANDER')
+    end)
+    for n, u in ipairs(brain:GetListOfUnits(cat, false) or {}) do
+        if n > MOB_MAX_UNITS then break end
+        if not u.Dead then
+            local m = Profile(u).m
+            if m > 0 then
+                local pos = u:GetPosition()
+                local c = EntityCategoryContains(categories.AIR, u) and 'a' or EntityCategoryContains(categories.NAVAL, u) and 'n' or 'l'
+                table.insert(out, { c = c, x = pos[1], z = pos[3], m = m })
+            end
+        end
+    end
+    return out
+end
+
+function MobAround(scan, x, z)
+    local d = { l = 0, a = 0, n = 0 }
+    local r2 = DEF_RADIUS * DEF_RADIUS
+    for _, e in ipairs(scan) do
+        if (e.x - x) ^ 2 + (e.z - z) ^ 2 <= r2 then d[e.c] = d[e.c] + e.m end
+    end
+    for key, v in pairs(d) do d[key] = Round(v) end
+    return d
+end
+
+function DefAround(scan, x, z)
+    local d = { l = 0, a = 0, n = 0, s = 0, w = 0 }
+    local r2 = DEF_RADIUS * DEF_RADIUS
+    for _, e in ipairs(scan) do
+        if (e.x - x) ^ 2 + (e.z - z) ^ 2 <= r2 then
+            if e.c == 'wall' then d.w = d.w + e.m
+            elseif e.c == 'shield' then d.s = d.s + e.m
+            else
+                if e.c.l then d.l = d.l + e.m end
+                if e.c.a then d.a = d.a + e.m end
+                if e.c.n then d.n = d.n + e.m end
+            end
+        end
+    end
+    for key, v in pairs(d) do d[key] = Round(v) end
+    return d
+end
+
 --- Fiche d'un point cle de l'equipe.
 local function PoiEntry(k, army, x, z, threats, extra)
     local e = { k = k, o = army, x = Round(x), z = Round(z), zone = ZoneOf(x, z), danger = Danger(threats, x, z, GetGameTick()) }
@@ -1190,6 +1301,10 @@ function Poi(i)
                         pcall(function() done = u:GetFractionComplete() >= 1 end)
                         if done then
                             local extra = { hp = Pct(u), m = Profile(u).m }
+                            if k == 'acu' then
+                                local oks, sbp = pcall(u.GetBlueprint, u)
+                                extra.spd = oks and sbp and sbp.Physics and sbp.Physics.MaxSpeed or nil
+                            end
                             local res = Reserve(u)
                             if res and res < 100 then extra.res = Round(res) end
                             table.insert(list, PoiEntry(k, j, pos[1], pos[3], threats, extra))
@@ -1208,7 +1323,8 @@ function Poi(i)
         end
         -- base de depart et postes avances (usines loin de la base, regroupees par zone)
         local bx, bz = StartPos(brain)
-        if bx then table.insert(team, PoiEntry('base', j, bx, bz, threats)) end
+        local dscan, mscan = DefScan(brain), MobScan(brain)
+        if bx then table.insert(team, PoiEntry('base', j, bx, bz, threats, { def = DefAround(dscan, bx, bz), mob = MobAround(mscan, bx, bz) })) end
         local far2 = (math.max(w, h) * POSTE_DIST) ^ 2
         local postes, porder = {}, {}
         for _, u in ipairs(brain:GetListOfUnits(Memo('fact_struct', function() return categories.FACTORY * categories.STRUCTURE end), false) or {}) do
@@ -1225,7 +1341,7 @@ function Poi(i)
         table.sort(porder)
         for n = 1, math.min(table.getn(porder), MAX_POI.poste) do
             local pt = postes[porder[n]]
-            table.insert(team, PoiEntry('poste', j, pt.x / pt.n, pt.z / pt.n, threats, { usines = pt.n }))
+            table.insert(team, PoiEntry('poste', j, pt.x / pt.n, pt.z / pt.n, threats, { usines = pt.n, def = DefAround(dscan, pt.x / pt.n, pt.z / pt.n), mob = MobAround(mscan, pt.x / pt.n, pt.z / pt.n) }))
         end
     end
     -- cibles ennemies connues : ACU et experimentaux (vus depuis peu), batiments strategiques et
@@ -3048,6 +3164,22 @@ Actions.acu = function(a)
     AcuPush[i] = { untilTick = GetGameTick() + minutes * 600, ratio = ratio }
     return Lever(a, true, minutes .. ' min, marge de fuite x' .. string.format('%.1f', ratio)
         .. (table.getn(parts) > 0 and (' (' .. table.concat(parts, ', ') .. ')') or ''))
+end
+
+-- Refuge de l'ACU (issue #114, bridge/src/safety.rs) : le pont choisit le lieu le plus sur, le sim ne fait que
+-- le poser sur l'IA. Le Coop Patch (M28ACU) le lit et retombe sur la base la plus proche s'il est absent ou perime.
+Actions.refuge = function(a)
+    local brain = FindAIBrain(a.army)
+    if not brain or not brain.M28AI then return Lever(a, false, 'pas une IA M28', true) end
+    if a.clear then
+        brain.WAFL_Refuge = nil
+        return Lever(a, true, 'retire', true)
+    end
+    local x, z = tonumber(a.x), tonumber(a.z)
+    if not x or not z then return Lever(a, false, 'position manquante', true) end
+    local minutes = math.max(1, math.min(MAX_MINUTES, tonumber(a.minutes) or 3))
+    brain.WAFL_Refuge = { x, z, tonumber(a.safety) or 0, GetGameTimeSeconds() + minutes * 60 }
+    return Lever(a, true, string.format('(%d, %d) sécurité %s', x, z, tostring(a.safety)), true)
 end
 
 -- Eco : priorite a l'economie pendant quelques minutes. Regroupe des reglages deja verifies :
