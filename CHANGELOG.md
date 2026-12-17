@@ -8,6 +8,9 @@ Archives not yet validated in a game are named `-SNAPSHOT.yyyymmdd+SHA`.
 
 > Identifiers, lobby options, tool names, log lines and in-game keywords (`ordre`, `frapper`, `defendre`, `point stratégique`…) are kept in French, as they appear in the code and logs.
 
+## [0.4.0-preview] — unreleased (not validated in a game)
+- ACU death trace: each sample's `ordre` ends with ` UPG` while the engine reports the ACU in the `Enhancing` state, even if its command queue no longer shows the enhancement (ACU seen moving during an upgrade, games 28275027 and 28278151). Diagnosis only, no decision changed.
+
 ## [0.3.1-preview] — unreleased (not validated in a game)
 - ACU death trace: each sample also carries the Coop Patch v13 time-to-death estimate (`ttd`, XML `fuite` on `<trace>`: health+shield, damage/s, time to death, time to escape, distance to the safe zone, attackers' health, ACU DPS; `base` in a core base). The trace now covers the last 180 s (90 samples) and each sample has the ACU position (`x`, `z`), to see where the ACU came from. `sans base` / `erreur` flag why the estimate could not run. Measurement only. Needs Coop Patch v13 with the diagnostic (empty otherwise).
 - Live alert when the LLM key is refused (issue #199): the first HTTP 401, 402 or 403 call error of a game (e.g. OpenRouter "daily limit" at $0.50, game 28273203: ~119 of 154 calls refused, AIs silent) writes one line in the "all" chat (`⚠ Appels LLM refusés (HTTP 403, quota journalier de la clé atteint) : les IA ne répondent plus.`) and `[alerte]` in the bridge log; once per code per game. The audit (Rust plugin and `tools/audit.py`) now keeps the HTTP code of the daily-limit error (it was filed under `autre`), so `erreurs_http` counts it per model and code. Not tested in a game.
